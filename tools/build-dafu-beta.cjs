@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.4.3";
+const version = "0.4.4";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -127,7 +127,7 @@ function installDemo(sample) {
         machines: sample.list.machines.map(row => {
           const shipping = currentShipping(ledger, row.machine);
           const prepared = Object.values(shipping).flatMap(lane => lane.orders);
-          const orders = row.orders.filter(order => !prepared.some(saved => saved.pallet === order.pallet && saved.box === order.box));
+          const orders = row.orders.filter(order => !shipping.equipment?.orders.some(saved => saved.pallet === order.pallet && saved.box === order.box));
           return { ...row, shipping, orders: [...orders, ...prepared] };
         }),
       };

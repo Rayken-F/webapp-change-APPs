@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-parts-020">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-043">
+  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-044">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-parts-020"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-042"></script>
+  <script defer src="./machines.js?v=dafu-dispatch-044"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -84,9 +84,19 @@
             <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
             <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
           </dl>
-          <div class="resume-orders">
-            <div class="resume-order-row resume-order-heading"><span>P 單號</span><span>B 單號（BOX No.）</span></div>
-            <div id="resume-order-pairs"></div>
+          <div class="resume-orders" id="resume-order-pairs">
+            <section class="resume-order-group" id="resume-equipment-order-group" aria-labelledby="resume-equipment-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-equipment-pallet-heading">設備 P 單號</span><span id="resume-equipment-box-heading" hidden>設備 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-equipment-orders"></div>
+            </section>
+            <section class="resume-order-group" id="resume-parts-order-group" aria-labelledby="resume-parts-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-parts-pallet-heading">單品 P 單號</span><span id="resume-parts-box-heading" hidden>單品 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-parts-orders"></div>
+            </section>
           </div>
         </div>
 

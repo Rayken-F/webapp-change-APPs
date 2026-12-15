@@ -62,9 +62,10 @@
 .resume-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .resume-facts dt, .resume-order-heading { font-size: .83rem; color: var(--muted); }
 .resume-facts dd { margin: 4px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.resume-orders { border-top: 1px solid var(--line); padding-top: 10px; }
-.resume-order-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
-#resume-order-pairs .resume-order-row { margin-top: 7px; overflow-wrap: anywhere; }
+.resume-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; border-top: 1px solid var(--line); padding-top: 10px; }
+.resume-order-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.resume-order-group[data-has-boxes="false"] .resume-order-row { grid-template-columns: minmax(0, 1fr); }
+.resume-order-entries { display: grid; gap: 5px; margin-top: 5px; overflow-wrap: anywhere; }
 .resume-content { margin-top: 14px; }
 .resume-tabs { display: flex; gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
 .resume-tabs button {
@@ -110,6 +111,7 @@
   .resume-summary { padding: 14px; }
   .resume-facts { gap: 8px; }
   .resume-facts dd { font-size: .9rem; }
+  .resume-orders { grid-template-columns: minmax(0, 1fr); }
   .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
   .resume-actions { flex-wrap: wrap; }
   #ship-form { grid-template-columns: minmax(0, 1fr); }

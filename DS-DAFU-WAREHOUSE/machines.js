@@ -183,26 +183,31 @@
   }
 
   function renderOrders(orders) {
-    const groups = new Map();
+    const groups = { equipment: new Map(), parts: new Map() };
     for (const order of orders) {
+      const kind = order.kind === "parts" ? "parts" : "equipment";
+      const pallets = groups[kind];
       const key = order.pallet || "未填";
-      if (!groups.has(key)) groups.set(key, { notes: new Set(), boxes: new Set() });
-      const group = groups.get(key);
-      if (dispatchLabels[order.kind]) {
-        group.notes.add(dispatchLabels[order.kind] + (order.shared ? "・跟隨設備出貨" : ""));
-      }
+      if (!pallets.has(key)) pallets.set(key, { shared: false, boxes: new Set() });
+      const group = pallets.get(key);
+      group.shared ||= kind === "parts" && order.shared === true;
       if (order.box) {
         group.boxes.add(order.item ? `${order.box}（${order.item}）` : order.box);
       }
     }
-    const rows = [...groups].map(([pallet, { notes, boxes }]) => {
-      const row = element("div", undefined, "resume-order-row");
-      const label = notes.size ? `${pallet}（${[...notes].join("、")}）` : pallet;
-      row.append(element("span", label), element("span", [...boxes].join("、") || "—"));
-      return row;
-    });
-    if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
-    byId("resume-order-pairs").replaceChildren(...rows);
+    for (const [kind, pallets] of Object.entries(groups)) {
+      const hasBoxes = [...pallets.values()].some(row => row.boxes.size > 0);
+      byId(`resume-${kind}-order-group`).dataset.hasBoxes = String(hasBoxes);
+      byId(`resume-${kind}-box-heading`).hidden = !hasBoxes;
+      const rows = [...pallets].map(([pallet, { shared, boxes }]) => {
+        const row = element("div", undefined, "resume-order-row");
+        row.append(element("span", shared ? `${pallet}（跟隨設備出貨）` : pallet));
+        if (hasBoxes) row.append(element("span", [...boxes].join("、") || "—"));
+        return row;
+      });
+      if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
+      byId(`resume-${kind}-orders`).replaceChildren(...rows);
+    }
   }
 
   function openResume(machine) {
