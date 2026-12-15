@@ -797,7 +797,7 @@ window.DS_PORTAL_BRIDGE=Object.freeze({
   getClientVersion:()=>CFG.CLIENT_VERSION,
   getSessionContext:()=>({token:getToken(),profile:state.profile,clientVersion:CFG.CLIENT_VERSION}),
   readDafuWarehouse:(account,action,payload,signal)=>{
-    const api={list:"portal_dafu_machines_list",parts:"portal_dafu_machine_parts",log:"portal_dafu_machine_log",catalog:"portal_dafu_parts_catalog"}[action];
+    const api={list:"portal_dafu_machines_list",parts:"portal_dafu_machine_parts",log:"portal_dafu_machine_log",catalog:"portal_dafu_parts_catalog",barcode:"portal_dafu_barcode_lookup"}[action];
     if(typeof api!=="string")throw new Error("不支援的大福查詢");
     if(!getToken()||!permission("dafu_warehouse_enabled")||state.authUser?.account!==account){
       const error=new Error("請回 DS 工作台確認大福倉儲權限");
@@ -812,7 +812,8 @@ window.DS_PORTAL_BRIDGE=Object.freeze({
       error.code="DAFU_PERMISSION_DENIED";
       throw error;
     }
-    return portalPost("portal_dafu_receipts_save",{records},{signal});
+    const api=records.some(record=>record.partChoice)?"portal_dafu_receipts_save_parts":"portal_dafu_receipts_save";
+    return portalPost(api,{records},{signal});
   }
 });
 

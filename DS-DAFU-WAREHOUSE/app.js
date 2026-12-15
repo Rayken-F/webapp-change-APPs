@@ -15,6 +15,13 @@ const note = $("note");
 const save = $("save");
 const rescan = $("rescan");
 const syncButton = $("sync-now");
+const categorySelect = $("part-category");
+const typeSelect = $("part-type");
+const specificationSelect = $("part-specification");
+const partSelects = [categorySelect, typeSelect, specificationSelect];
+const manualFields = ["category", "type", "item", "unit"].map(field => $("manual-" + field));
+const partNameOrder = new Intl.Collator("zh-Hant", { numeric: true });
+const bindingCode = /^DSP[0-9]{6}$/;
 
 let saving = false;
 let syncing = false;
@@ -29,6 +36,9 @@ let draftId = "";
 let draftTimer;
 let draftVersion = 0;
 let partReference = null;
+let partChoice = null;
+let partPath = [];
+let barcodeLookup;
 let catalog;
 let catalogLoading = false;
 
@@ -133,12 +143,12 @@ function writeDraft(draft, id) {
   }, { withDraft: true, durable: true });
 }
 
-async function catalogCache(snapshot) {
+async function catalogCache(snapshot, key = "source") {
   const db = await database;
   return new Promise((resolve, reject) => {
     const tx = db.transaction("catalog", snapshot ? "readwrite" : "readonly");
     const store = tx.objectStore("catalog");
-    const request = snapshot ? store.put(snapshot, "source") : store.get("source");
+    const request = snapshot ? store.put(snapshot, key) : store.get(key);
     tx.oncomplete = () => resolve(request.result);
     tx.onabort = () => reject(tx.error);
   });
@@ -148,14 +158,54 @@ function searchKey(value) {
   return String(value ?? "").normalize("NFKC").toUpperCase();
 }
 
+function excelPart({ partNumber, category, type, item, spec, unit }) {
+  return { origin: "excel", partNumber, category, type, item, spec, unit };
+}
+
+function partKey(part) {
+  return JSON.stringify([part.partNumber, part.category, part.type, part.item, part.spec, part.unit]);
+}
+
+function specificationLabel(part) {
+  return [...new Set([part.spec, part.item, part.partNumber].filter(Boolean))].join(" · ");
+}
+
+function fillSelect(select, placeholder, options, selected) {
+  select.replaceChildren(new Option(placeholder, ""), ...options.map(([value, label]) => new Option(label, value)));
+  select.value = selected || "";
+  if (select.selectedIndex < 0) select.selectedIndex = 0;
+  select.disabled = partChoice?.origin === "known" || !options.length;
+}
+
+function renderPartSelects() {
+  const choices = new Map(catalog?.choices);
+  if (partChoice) choices.set(partKey(partChoice), partChoice);
+  const parts = [...choices.values()];
+  const options = values => [...new Set(values)].sort(partNameOrder.compare).map(value => [value, value]);
+  const [category, type, key] = partPath;
+  fillSelect(categorySelect, "請選大類別", options(parts.map(part => part.category)), category);
+  const group = parts.filter(part => part.category === category);
+  fillSelect(typeSelect, "請選部品名稱", options(group.map(part => part.type)), type);
+  const specifications = group.filter(part => part.type === type)
+    .map(part => [partKey(part), specificationLabel(part)])
+    .sort((left, right) => partNameOrder.compare(left[1], right[1]));
+  fillSelect(specificationSelect, "請選部品規格", specifications, key);
+}
+
 function setCatalog(data, cached) {
+  const parts = [...data.items.map(excelPart), ...(data.manual || [])];
   catalog = {
-    cached, canLink: data.canLink, items: data.items.map((part) => ({
+    cached, canLink: data.canLink, choices: new Map(parts
+      .filter(part => part.category && part.type && part.item)
+      .map(part => [partKey(part), part])), items: data.items.map((part) => ({
       part, key: searchKey([
         part.partNumber, part.item, part.orderNo, part.lineNo, part.fabrication, part.spec, part.category, part.type,
       ].join(" ")),
     })),
   };
+  $("parts-picker-status").textContent = `${catalog.choices.size} 種部品${cached ? "（本機快取）" : ""}` +
+    (data.canBind === false ? "。後台尚未啟用條碼綁定，入料會先保留待同步" : "");
+  renderPartSelects();
   renderCatalog();
 }
 
@@ -179,7 +229,7 @@ function renderCatalog() {
     const choice = document.createElement("button");
     choice.type = "button";
     choice.className = "catalog-result";
-    choice.disabled = !catalog.canLink;
+    choice.disabled = !catalog.canLink || partChoice?.origin === "known";
     const label = document.createElement("strong");
     label.textContent = `${part.partNumber} · ${part.item}`;
     const detail = document.createElement("span");
@@ -190,9 +240,8 @@ function renderCatalog() {
     ].filter(Boolean).join(" · ");
     choice.append(label, detail);
     choice.addEventListener("click", () => {
-      if (saving || workstationAccess()?.account !== operator) return;
-      item.value = part.item;
-      setPartReference(part);
+      if (saving || partChoice?.origin === "known" || workstationAccess()?.account !== operator) return;
+      setPartChoice(excelPart(part), part);
       $("intake-catalog").open = false;
       (machine.value.trim() ? quantity : machine).focus();
       void flushDraft();
@@ -210,7 +259,7 @@ async function loadCatalog(force = false) {
   if (!database || catalogLoading || (!force && catalog)) return;
   catalogLoading = true;
   const update = $("catalog-update");
-  const status = $("catalog-status");
+  const status = $("parts-picker-status");
   update.disabled = true;
   status.textContent = "正在讀取料件資料…";
   const controller = new AbortController();
@@ -220,7 +269,7 @@ async function loadCatalog(force = false) {
       const cached = await catalogCache().catch(() => null);
       if (cached) {
         setCatalog(cached, true);
-        return;
+        if (!navigator.onLine || typeof cached.canBind === "boolean") return;
       }
     }
     const session = workstationAccess();
@@ -228,7 +277,7 @@ async function loadCatalog(force = false) {
     if (!navigator.onLine) throw new Error("目前離線，還沒有可用的本機料件資料");
     const data = await session.bridge.readDafuWarehouse(operator, "catalog", {}, controller.signal);
     if (!Array.isArray(data.items) || typeof data.canLink !== "boolean") throw new Error("料件資料回應不完整");
-    const copy = { items: data.items, canLink: data.canLink };
+    const copy = { items: data.items, canLink: data.canLink, canBind: data.canBind, manual: data.manual };
     setCatalog(copy, false);
     await catalogCache(copy).catch(() => {
       status.textContent = "已讀到料件資料，本機暫存未完成";
@@ -243,17 +292,25 @@ async function loadCatalog(force = false) {
   }
 }
 
-function setPartReference(part) {
-  partReference = part ? {
-    partNumber: part.partNumber, orderNo: part.orderNo, lineNo: part.lineNo,
-    fabrication: part.fabrication || "", unit: part.unit || "",
+function setPartChoice(part, reference, legacyItem = "", path = []) {
+  partChoice = part || null;
+  partPath = part ? [part.category, part.type, partKey(part)] : path;
+  partReference = reference ? {
+    partNumber: reference.partNumber, orderNo: reference.orderNo, lineNo: reference.lineNo,
+    fabrication: reference.fabrication || "", unit: reference.unit || "",
   } : null;
-  item.readOnly = !!partReference;
-  $("catalog-selection").hidden = !partReference;
-  $("catalog-selected-label").textContent = partReference
-    ? `${partReference.partNumber} · 採購 ${partReference.orderNo}／${partReference.lineNo}${partReference.fabrication ? " · 製番 " + partReference.fabrication : ""}`
-    : "";
-  $("quantity-hint").textContent = partReference?.unit ? `限正整數 · ${partReference.unit}` : "限正整數";
+  item.value = part?.item || legacyItem;
+  const known = part?.origin === "known";
+  const selection = part ? [part.category, part.type, part.item, part.partNumber || "新部品"] : [legacyItem, partReference?.partNumber];
+  if (partReference) selection.push(`採購 ${partReference.orderNo}／${partReference.lineNo}`);
+  $("catalog-selection").hidden = !item.value;
+  $("catalog-selected-label").textContent = selection.filter(Boolean).join(" · ");
+  $("catalog-unlink").hidden = known;
+  $("manual-part").hidden = known;
+  $("intake-catalog").hidden = known;
+  const unit = part?.unit || partReference?.unit;
+  $("quantity-hint").textContent = unit ? `限正整數 · ${unit}` : "限正整數";
+  renderPartSelects();
 }
 
 function showDraftMessage(message) {
@@ -267,10 +324,11 @@ function restoreDraft(draft) {
   barcode.readOnly = draft.scanned;
   rescan.disabled = !draft.scanned;
   machine.value = draft.machine;
-  item.value = draft.item;
   quantity.value = draft.quantity;
   note.value = draft.note;
-  setPartReference(draft.partReference);
+  setPartChoice(draft.partChoice, draft.partReference, draft.item, draft.partPath);
+  manualFields.forEach((field, index) => { field.value = draft.manual?.[index] || ""; });
+  if (draft.manual?.some(Boolean)) $("manual-part").open = true;
   showDraftMessage("已恢復上次保留的入料草稿");
 }
 
@@ -278,11 +336,12 @@ async function flushDraft() {
   clearTimeout(draftTimer);
   if (!formReady || saving || workstationAccess()?.account !== operator) return;
   const values = { barcode: barcode.value, machine: machine.value, item: item.value, quantity: quantity.value, note: note.value };
-  const hasInputs = Object.values(values).some(Boolean);
+  const manual = manualFields.map(field => field.value);
+  const hasInputs = Object.values(values).some(Boolean) || partPath.some(Boolean) || manual.some(Boolean);
   if (!draftId && !hasInputs) return;
   draftId ||= crypto.randomUUID();
   const id = draftId;
-  const draft = hasInputs ? { id, ...values, scanned: barcode.readOnly, partReference } : null;
+  const draft = hasInputs ? { id, ...values, scanned: barcode.readOnly, partReference, partChoice, partPath, manual } : null;
   const version = ++draftVersion;
   try {
     const outcome = await writeDraft(draft, id);
@@ -347,6 +406,21 @@ function saveAcknowledgements(results) {
   });
 }
 
+async function rememberBindings(records, results) {
+  await Promise.all(results.map(async ({ binding }, index) => {
+    if (!binding) return;
+    await catalogCache(binding, "barcode:" + records[index].barcode).catch(() => {});
+  }));
+  const manual = results.map(result => result.binding).filter(part => part?.origin === "manual");
+  if (!manual.length) return;
+  const source = await catalogCache().catch(() => null);
+  if (!source) return;
+  const parts = new Map([...(source.manual || []), ...manual].map(part => [partKey(part), part]));
+  const copy = { ...source, manual: [...parts.values()] };
+  await catalogCache(copy).catch(() => {});
+  setCatalog(copy, catalog?.cached ?? true);
+}
+
 function taipeiDate(date) {
   const parts = Object.fromEntries(dateFormatter.formatToParts(date).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
@@ -401,10 +475,11 @@ function renderRows(rows) {
     const tr = document.createElement("tr");
     const values = [row.barcode, row.machine, row.item, row.quantity, row.inboundDate, row.note || "—"];
     for (const value of values) tr.insertCell().textContent = value;
-    if (row.partReference?.partNumber) {
+    const partNumber = row.binding?.partNumber || row.partChoice?.partNumber || row.partReference?.partNumber;
+    if (partNumber) {
       const label = document.createElement("span");
       label.className = "field-hint";
-      label.textContent = row.partReference.partNumber;
+      label.textContent = partNumber;
       tr.cells[2].append(label);
     }
     const status = tr.insertCell();
@@ -466,13 +541,15 @@ async function postBatch(records) {
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(), 12000);
   try {
-    const payload = records.map(({ id, barcode, machine, item, quantity, note, recordedAt, partReference }) => ({
-      id, barcode, machine, item, quantity, note, recordedAt, partReference: partReference || undefined,
+    const payload = records.map(({ id, barcode, machine, item, quantity, note, recordedAt, partReference, partChoice }) => ({
+      id, barcode, machine, item, quantity, note, recordedAt,
+      partReference: partReference || undefined, partChoice: partChoice || undefined,
     }));
     const { results } = await session.bridge.saveDafuReceipts(operator, payload, controller.signal);
     const valid = Array.isArray(results) && results.length === records.length &&
       results.every((result, index) => result?.id === records[index].id && (
-        (result.state === "synced" && typeof result.inboundDate === "string" && typeof result.receivedAt === "string") ||
+        (result.state === "synced" && typeof result.inboundDate === "string" && typeof result.receivedAt === "string" &&
+          (!records[index].partChoice || !!result.binding?.partNumber)) ||
         (["error", "retry"].includes(result.state) && typeof result.message === "string")
       ));
     if (!valid) throw new Error("後台確認資料不完整");
@@ -493,6 +570,7 @@ async function syncQueue() {
       if (!records.length) break;
       const results = await postBatch(records);
       await saveAcknowledgements(results);
+      await rememberBindings(records, results);
       const held = results.find(result => result.state === "retry");
       if (held) {
         const error = new Error(held.message);
@@ -525,24 +603,69 @@ async function syncQueue() {
   }
 }
 
+async function lookupBarcode(code) {
+  barcodeLookup?.abort();
+  if (!bindingCode.test(code)) return;
+  const controller = new AbortController();
+  barcodeLookup = controller;
+  const status = $("barcode-match");
+  status.textContent = "正在查詢條碼…";
+  const active = () => barcodeLookup === controller && barcode.readOnly && barcode.value === code && !saving;
+  const usePart = part => {
+    if (!active()) return;
+    setPartChoice({ ...part, origin: "known" });
+    status.textContent = "已帶入條碼對應的部品，請確認機番與這次入料數量";
+    void flushDraft();
+  };
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const cached = await catalogCache(undefined, "barcode:" + code).catch(() => null);
+    if (!active()) return;
+    if (cached) {
+      usePart(cached);
+      return;
+    }
+    const session = workstationAccess();
+    if (!navigator.onLine || session?.account !== operator) throw new Error("暫時無法查詢條碼");
+    const result = await session.bridge.readDafuWarehouse(operator, "barcode", { barcode: code }, controller.signal);
+    if (!active()) return;
+    if (result.part) {
+      usePart(result.part);
+      void catalogCache(result.part, "barcode:" + code).catch(() => {});
+    } else {
+      status.textContent = "首次登錄此條碼，請選擇部品或手動新增";
+    }
+  } catch {
+    if (active()) status.textContent = partChoice?.origin === "known"
+      ? "已保留草稿中的條碼與部品，入料同步時會再核對"
+      : "暫時無法查詢條碼，可先選料，入料同步時會核對";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function clearScan() {
+  barcodeLookup?.abort();
+  barcodeLookup = undefined;
   barcode.readOnly = false;
   barcode.value = "";
+  $("barcode-match").textContent = "";
+  if (partChoice?.origin === "known") setPartChoice(null);
   rescan.disabled = true;
   barcode.focus();
 }
 
 barcode.addEventListener("keydown", (event) => {
   if (!formReady || saving || event.isComposing || barcode.readOnly || !["Enter", "Tab"].includes(event.key)) return;
-  const scanned = barcode.value.trim();
+  const scanned = barcode.value.trim().toUpperCase();
   if (!scanned && event.key === "Tab") return;
   event.preventDefault();
   if (!scanned) {
     setEntryMessage("請先掃描條碼", true);
     return;
   }
-  if (scanned.length > 200) {
-    setEntryMessage("條碼超過 200 字元，請確認條碼後重新掃描", true);
+  if (!bindingCode.test(scanned)) {
+    setEntryMessage("請掃描 DSP 加六位數字的條碼", true);
     barcode.select();
     return;
   }
@@ -552,6 +675,7 @@ barcode.addEventListener("keydown", (event) => {
   setEntryMessage("");
   machine.focus();
   void flushDraft();
+  void lookupBarcode(scanned);
 });
 
 rescan.addEventListener("click", () => {
@@ -561,6 +685,7 @@ rescan.addEventListener("click", () => {
 });
 
 $("intake-catalog").addEventListener("toggle", (event) => { if (event.currentTarget.open) void loadCatalog(); });
+$("show-intake").addEventListener("click", () => { void loadCatalog(); });
 $("catalog-update").addEventListener("click", () => { void loadCatalog(true); });
 $("catalog-search").addEventListener("input", renderCatalog);
 $("catalog-search").addEventListener("keydown", (event) => {
@@ -571,10 +696,35 @@ $("catalog-search").addEventListener("keydown", (event) => {
 });
 $("catalog-unlink").addEventListener("click", () => {
   if (saving) return;
-  setPartReference(null);
-  item.focus();
+  setPartChoice(null);
+  categorySelect.focus();
   void flushDraft();
 });
+for (const [index, select] of partSelects.entries()) {
+  select.addEventListener("change", () => {
+    if (saving || partChoice?.origin === "known") return;
+    const path = partSelects.slice(0, index + 1).map(field => field.value);
+    const selected = index === 2 ? catalog?.choices.get(path[2]) : null;
+    setPartChoice(selected, null, "", path);
+    void flushDraft();
+  });
+}
+$("manual-use").addEventListener("click", () => {
+  if (!formReady || saving || partChoice?.origin === "known") return;
+  const [category, type, item, unit] = manualFields.map(field => field.value.trim());
+  const missing = [category, type, item].findIndex(value => !value);
+  if (missing >= 0) {
+    $("manual-status").textContent = "請填寫大類別、部品名稱與部品規格";
+    manualFields[missing].focus();
+    return;
+  }
+  setPartChoice({ origin: "new", partNumber: "", category, type, item, spec: "", unit });
+  $("manual-part").open = false;
+  $("manual-status").textContent = "";
+  setEntryMessage("已帶入新部品，儲存入料並同步後會建立部品與條碼對照");
+  void flushDraft();
+});
+renderPartSelects();
 entry.addEventListener("input", (event) => { if (event.target.id !== "catalog-search") scheduleDraft(); });
 entry.addEventListener("change", (event) => { if (event.target !== barcode && event.target.id !== "catalog-search") void flushDraft(); });
 window.addEventListener("pagehide", () => { void flushDraft(); });
@@ -592,8 +742,8 @@ entry.addEventListener("submit", async (event) => {
     return;
   }
   if (!machine.value.trim() || !item.value.trim()) {
-    setEntryMessage("請填寫機番和品名", true);
-    (machine.value.trim() ? item : machine).focus();
+    setEntryMessage("請填寫機番並選擇部品規格，或手動新增部品", true);
+    (machine.value.trim() ? partSelects.find(select => !select.disabled && !select.value) || $("manual-part").querySelector("summary") : machine).focus();
     return;
   }
   const amount = Number(quantity.value);
@@ -621,11 +771,14 @@ entry.addEventListener("submit", async (event) => {
       inboundDate: taipeiDate(now),
       state: "pending",
       partReference,
+      partChoice,
     };
     const inserted = await commitEntry(row);
     draftId = "";
     entry.reset();
-    setPartReference(null);
+    setPartChoice(null);
+    $("manual-part").open = false;
+    $("manual-status").textContent = "";
     renderCatalog();
     clearScan();
     setDate();
@@ -643,7 +796,12 @@ entry.addEventListener("submit", async (event) => {
 });
 
 syncButton.addEventListener("click", syncNow);
-window.addEventListener("online", () => { if (database) syncNow(); });
+window.addEventListener("online", () => {
+  if (!database) return;
+  if (!$("intake-view").hidden && !catalog) void loadCatalog();
+  if (barcode.readOnly) void lookupBarcode(barcode.value);
+  syncNow();
+});
 window.addEventListener("offline", () => { if (database) void refreshView().catch(showStorageError); });
 window.addEventListener("ds-iqc-session-restored", () => { if (database) syncNow(); });
 document.addEventListener("visibilitychange", () => {
@@ -670,6 +828,8 @@ function start() {
     $("warehouse").hidden = false;
     formReady = true;
     save.disabled = false;
+    if (!$("intake-view").hidden) void loadCatalog();
+    if (barcode.readOnly) void lookupBarcode(barcode.value);
     if (!barcode.readOnly) barcode.focus({ preventScroll: true });
     if (pending) scheduleSync();
   }).catch(() => {

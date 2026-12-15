@@ -2,12 +2,12 @@
 
 大福程式在 `beta/dafu-warehouse`。公開的 GitHub Pages 預覽只部署 `DS-DAFU-WAREHOUSE-BETA/`，網址固定為 `https://rayken-f.github.io/webapp-change-APPs/DS-DAFU-WAREHOUSE-BETA/`。
 
-頁面使用生成腳本內的範例機台、採購與領料資料。掃描、搜尋和表單可試操作，按儲存只顯示試填訊息。公司工作簿、正式資料、帳號、Portal 或試用後台連線不能加到這個公開頁面。
+頁面使用生成腳本內的範例機台、採購與領料資料。試填入料、部品與條碼對照保留在當前瀏覽器，由本機模擬後台回覆。公開頁面只使用生成腳本內的範例資料。
 
 ## 更新與 HOTFIX
 
 1. 從 `beta/dafu-warehouse` 修正模組。更新生成腳本中的 BETA 版號。
-2. 執行 `node tools/build-dafu-beta.cjs` 及 `node tools/build-dafu-beta.cjs --check`。驗證搜尋 `P-DEMO-001` 或 `B-DEMO-041` 能找到 `BETA-M01`，履歷三個頁籤能切換，入料頁能查 `DEMO-C001`，按儲存應提示沒有提交。
+2. 執行 `node tools/build-dafu-beta.cjs` 及 `node tools/build-dafu-beta.cjs --check`。驗證搜尋 `P-DEMO-001` 或 `B-DEMO-041` 能找到 `BETA-M01`，履歷三個頁籤能切換。到入料頁掃 `DSP000123`，選鋁擠、矩形鋁擠及其中一種規格，填機番、數量後儲存。確認已同步再掃同碼，檢查部品自動帶入及數量可重新填寫。可用另一個測試條碼新增部品，再重開確認條碼能查到。
 3. 提交 BETA 分支。從最新的 `main` 開發布分支，只帶入重建後的 `DS-DAFU-WAREHOUSE-BETA/index.html`，以 PR 發布。核對 PR 只含 BETA 目錄，合併後確認 Pages 已部署、網址回應的是本次版號。
 4. 已測試的正式改動另行審核。BETA 預覽不會接通正式工作台的選單、登入、入料 API 或 Sheets。
 
