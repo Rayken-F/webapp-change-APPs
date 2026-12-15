@@ -1,14 +1,7 @@
 .dafu-view-switch {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 10px 16px;
-  background: #141f51;
-  border-bottom: 1px solid var(--line);
 }
 .dafu-view-switch button { min-height: 42px; }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
@@ -147,7 +140,6 @@
 .log-more { margin: 0 14px 14px; }
 
 @media (max-width: 540px) {
-  .dafu-view-switch { padding-inline: 12px; }
   .machine-workspace { padding-bottom: 100px; }
   .machine-table { font-size: .79rem; }
   .machine-table th, .machine-table td { padding: 7px 6px; }

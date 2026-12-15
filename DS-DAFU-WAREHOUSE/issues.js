@@ -1,6 +1,6 @@
 "use strict";
 
-window.createDafuIssueWorkbench = function ({ byId, element, access, machines, shipmentStatus, formatTime }) {
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
@@ -10,7 +10,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
   let snapshot = { items: [], canReview: false };
   let activeTab = "workbench";
   let resumeMachine = "";
-  let lookupRevision = 0;
   let reviewBusy = false;
 
   function message(id, text, error = false) {
@@ -70,13 +69,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
     try {
       if (available) snapshot = await bridge.listDafuIssues(account);
       renderLists();
-      return true;
     } catch {
       const problem = "讀取異常單失敗。請更新後重試。";
       for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
         byId(id).replaceChildren(element("p", problem, "machine-note"));
       }
-      return false;
     }
   }
 
@@ -90,55 +87,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
       button.setAttribute("aria-selected", String(active));
       byId("issue-" + key).hidden = !active;
     }
-  }
-
-  function chooseMachine(machine, reference) {
-    const field = byId("issue-machine");
-    if (reference || code(field.value) !== code(machine)) byId("issue-reference").value = reference || "";
-    field.value = machine;
-  }
-
-  function machineCard(machine, reference) {
-    const article = element("article", undefined, "issue-result");
-    const title = [machine.machine, machine.model].filter(Boolean).join(" · ");
-    const statuses = "設備 " + shipmentStatus(machine, "equipment") + "　單品 " + shipmentStatus(machine, "parts");
-    const orders = [...new Set(machine.orders.flatMap(order => [order.pallet, order.box]).filter(Boolean))];
-    const actions = element("div", undefined, "issue-actions");
-    actions.append(action("帶入提報", () => {
-      chooseMachine(machine.machine, reference);
-      message("issue-report-status", "");
-      byId("issue-type").focus();
-    }));
-    article.append(element("strong", title), element("p", statuses, "machine-note"));
-    if (orders.length) article.append(element("p", orders.join("、"), "machine-note"));
-    article.append(actions);
-    return article;
-  }
-
-  async function lookup(event) {
-    event.preventDefault();
-    const keyword = code(byId("issue-keyword").value);
-    if (!keyword) {
-      message("issue-lookup-status", "請輸入查詢關鍵字。", true);
-      return;
-    }
-    const revision = ++lookupRevision;
-    message("issue-lookup-status", "查詢中…");
-    const loaded = await refresh();
-    if (revision !== lookupRevision) return;
-
-    const foundMachines = machines().filter(machine => code(machine.machine).includes(keyword) ||
-      machine.orders.some(order => [order.pallet, order.box].some(value => code(value).includes(keyword))));
-    const foundIssues = loaded ? snapshot.items.filter(item =>
-      [item.id, item.machine, item.reference].some(value => code(value).includes(keyword))) : [];
-    const cards = foundMachines.map(machine => {
-      const reference = machine.orders.flatMap(order => [order.pallet, order.box]).find(value => code(value) === keyword);
-      return machineCard(machine, reference);
-    });
-    byId("issue-lookup-results").replaceChildren(...cards, ...foundIssues.map(item => issueCard(item)));
-    const matches = foundMachines.length || foundIssues.length;
-    const count = foundMachines.length + " 台機台" + (available ? "、" + foundIssues.length + " 張異常單" : "");
-    message("issue-lookup-status", !loaded ? "異常單暫時無法查詢。" : matches ? "找到 " + count + "。" : "沒有符合的資料。", !loaded);
   }
 
   async function report(event) {
@@ -184,14 +132,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
 
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
-  byId("issue-lookup").addEventListener("submit", lookup);
-  byId("issue-clear").addEventListener("click", () => {
-    lookupRevision++;
-    byId("issue-lookup").reset();
-    byId("issue-lookup-results").replaceChildren();
-    message("issue-lookup-status", "");
-    byId("issue-keyword").focus();
-  });
   byId("issue-report").addEventListener("submit", report);
   for (const tab of tabs) {
     const button = byId("issue-tab-" + tab);
@@ -221,7 +161,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
     open(machine) {
       if (machine) {
         selectTab("workbench");
-        chooseMachine(machine);
+        const field = byId("issue-machine");
+        if (code(field.value) !== code(machine)) byId("issue-reference").value = "";
+        field.value = machine;
         byId("issue-type").focus();
       }
       void refresh();

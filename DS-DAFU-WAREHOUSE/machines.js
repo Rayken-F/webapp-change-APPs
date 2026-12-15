@@ -772,7 +772,7 @@
     if (!access || account) return;
     account = access.active;
     issueWorkbench = window.createDafuIssueWorkbench({
-      byId, element, access, machines: () => plan?.machines || [], shipmentStatus,
+      byId, element, access, machines: () => plan?.machines || [],
       formatTime: at => eventTime.format(new Date(at)),
     });
     const label = byId("warehouse-user");

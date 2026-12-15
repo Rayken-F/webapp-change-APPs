@@ -1,7 +1,10 @@
 .warehouse-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   max-width: 980px;
   margin: 0 auto;
-  padding: 18px 16px 6px;
+  padding: 0 16px;
 }
 .warehouse-header {
   display: flex;
@@ -9,7 +12,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: 16px 18px;
+  padding: 12px 18px;
+  background: #141f51;
 }
 .warehouse-brand, .warehouse-meta {
   display: flex;
@@ -39,13 +43,20 @@
   color: #d7e0ff;
   font-size: .82rem;
 }
-#warehouse-preview-note { flex-basis: 100%; }
+.warehouse-toolbar {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-inline-start: 56px;
+}
 .issue-workspace { padding-top: 12px; padding-bottom: 100px; }
 .issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .issue-tabs { margin-bottom: 14px; }
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
 .issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
-.issue-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; }
 .issue-card { min-width: 0; padding: 16px; }
 .issue-card > .machine-note { margin-top: 6px; }
 .issue-fields { display: grid; gap: 12px; margin-top: 16px; }
@@ -74,12 +85,12 @@
 .issue-state[data-state="approved"] { background: #153428; color: #79e1a8; }
 .issue-state[data-state="returned"] { background: #482542; color: #ffa8ba; }
 .issue-workspace [data-error="true"] { color: #ff9aac; }
-@media (max-width: 680px) {
-  .issue-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 540px) {
   .warehouse-header-wrap { padding-inline: 12px; }
-  .warehouse-header { padding: 12px; }
+  .warehouse-header { padding: 10px 12px; gap: 8px; }
+  .warehouse-toolbar { padding-inline-start: 0; }
+  .warehouse-meta { gap: 6px; }
+  .warehouse-pill { padding: 4px 7px; }
   .dafu-view-switch { gap: 6px; }
   .dafu-view-switch button { padding-inline: 8px; font-size: .86rem; }
   .issue-card { padding: 13px; }
