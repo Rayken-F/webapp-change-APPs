@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.5.4</title>
+  <title>倉儲管理系統 BETA 0.6.0</title>
+
 
 
 
@@ -575,6 +576,145 @@ td.empty { text-align: center; color: var(--muted); }
   .issue-result { padding: 12px; }
 }
 
+:root {
+  color-scheme: light;
+  --text: #271d3d;
+  --muted: #5e526f;
+  --accent: #543a91;
+  --success: #1b654c;
+  --danger: #9d2b50;
+  --warning: #794815;
+  --line: rgba(86, 62, 130, .2);
+  --surface: rgba(255, 255, 255, .73);
+  --violet-fill: linear-gradient(135deg, #694bb2, #4f3291);
+  --surface-shadow: 0 10px 28px rgba(64, 39, 104, .11), inset 0 1px 0 #fff;
+  --control-border: #9686b0;
+}
+
+html {
+  background:
+    radial-gradient(43rem 36rem at 8% 8rem, #d8c7f6, transparent),
+    radial-gradient(41rem 30rem at 92% 6rem, #ffe0ca, transparent),
+    radial-gradient(36rem 32rem at 68% 27rem, #e8d6f8, transparent),
+    linear-gradient(150deg, #f5effb, #f0f2fb 70%, #f6edf8);
+}
+body { background: transparent; }
+
+.card {
+  background: var(--surface);
+  border-color: rgba(255, 255, 255, .92);
+  box-shadow: var(--surface-shadow);
+}
+
+.warehouse-header {
+  background: linear-gradient(120deg, #fcf9ff, #f0e8fa 57%, #fff0e5);
+  box-shadow: 0 9px 24px rgba(64, 39, 104, .15), inset 0 1px 0 #fff;
+}
+.warehouse-brand h1 { letter-spacing: .02em; }
+.warehouse-mark {
+  color: #fff;
+  background: var(--violet-fill);
+  box-shadow: 0 4px 10px rgba(72, 43, 127, .24), inset 0 1px 0 rgba(255, 255, 255, .4);
+}
+.warehouse-pill {
+  color: var(--muted);
+  background: rgba(255, 255, 255, .64);
+}
+#warehouse-version { color: var(--accent); font-weight: 750; }
+.warehouse-notification {
+  background: #fff5e4;
+  border: 1px solid #ebd6b8;
+  border-radius: 50%;
+  padding: 5px;
+}
+
+.primary-btn,
+.dafu-view-switch button[aria-pressed="true"],
+#complete-pickup[aria-pressed="true"],
+.issue-tabs button[aria-selected="true"],
+.resume-tabs button[aria-selected="true"] {
+  color: #fff;
+  background: var(--violet-fill);
+  border-color: #553a98;
+  box-shadow: 0 3px 10px rgba(76, 44, 139, .18), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.secondary-btn {
+  color: var(--accent);
+  border-color: #c3b4de;
+  background: linear-gradient(165deg, #fff, #f0e9fa);
+  box-shadow: inset 0 1px 0 #fff;
+}
+.text-btn, .machine-link, .event-header strong { color: var(--accent); }
+.machine-link:hover, .text-btn:hover { background: #eee6fa; }
+
+label { color: var(--text); }
+input:not([type="checkbox"]), select, textarea {
+  color: var(--text);
+  border-color: var(--control-border);
+  background: rgba(255, 255, 255, .86);
+}
+input::placeholder, textarea::placeholder { color: #6e627e; opacity: 1; }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+button:focus-visible, .table-scroll:focus-visible { outline-color: var(--accent); }
+.machine-check input { accent-color: var(--accent); }
+#barcode[readonly] { color: var(--accent); background: #f1eafa; }
+
+th { color: #4b386b; background: #eee6f8; }
+.machine-table tbody tr:nth-child(even) { background: rgba(234, 227, 248, .36); }
+.machine-table tbody tr:has(button):hover { background: #ece2f8; }
+.machine-model-reused { color: #90345b; }
+.machine-status.none { background: #eeeaf2; color: #585265; }
+.machine-status.processing, .badge.pending, .issue-state { background: #fae9d4; color: var(--warning); }
+.machine-status.ready, .parts-state.sufficient, .badge.synced, .issue-state[data-state="approved"] {
+  background: #e1f2e9;
+  color: var(--success);
+}
+.machine-status.delivery { background: #e5edfc; color: #284e8c; }
+.parts-state.short, .issue-state[data-state="returned"] { background: #f9e2eb; color: var(--danger); }
+
+.scan-panel { background: linear-gradient(135deg, #ede4fa, #f7eff9); border-color: #d7c6ed; }
+.date-chip { background: #f4ecfa; }
+.part-picker, .catalog-selection { background: rgba(250, 247, 255, .65); }
+.counters dd { color: var(--accent); }
+.sync-message[data-state="waiting"] { color: var(--warning); }
+#entry-message[data-error="true"], .sync-message[data-state="error"], .badge.error, .row-error,
+#ship-status[data-error="true"], #pickup-status[data-error="true"], .issue-workspace [data-error="true"] { color: var(--danger); }
+
+.resume-summary { background: linear-gradient(126deg, #fdf9ff, #ede2f8 64%, #fff0e6); }
+#resume-machine { color: var(--text); }
+.pickup-actions, .pickup-review {
+  color: var(--text);
+  background: #fbf7ff;
+  box-shadow: var(--surface-shadow);
+}
+.pickup-review-kind { color: var(--accent); }
+.pickup-review::backdrop { background: rgba(42, 28, 67, .36); }
+
+.issue-result { background: #fdfaff; border-color: #d9cde9; }
+.issue-result[data-unread="true"] {
+  background: linear-gradient(120deg, #f2e7fe, #fff8fc);
+  border-color: #ad94d5;
+  box-shadow: inset 3px 0 0 #7953b1;
+}
+.issue-facts { background: rgba(238, 229, 249, .66); }
+.issue-read-state { background: #eee9f4; color: #5b516b; }
+.issue-result[data-unread="true"] .issue-read-state {
+  background: #e4d5f5;
+  border-color: #b196d4;
+  color: #4d2b83;
+}
+.issue-result[data-unread="true"] .issue-read-state::before { background: #6f47a7; }
+.issue-unread-count { background: #f6c4d7; color: #642744; }
+.issue-workspace [data-success="true"] {
+  background: #e5f4ec;
+  border-color: #a6cdb8;
+}
+
 </style>
 </head>
 <body>
@@ -587,7 +727,7 @@ td.empty { text-align: center; color: var(--muted); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.4</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.0</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
