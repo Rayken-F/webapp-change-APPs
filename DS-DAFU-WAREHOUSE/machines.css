@@ -25,10 +25,13 @@
 .machine-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
 #machine-list-status { margin-top: 8px; }
 .machine-table { min-width: 640px; }
+.machine-model-reused { color: #ea93aa; }
 .machine-status-cell { white-space: nowrap; }
 .machine-status { display: inline-block; border-radius: 7px; padding: 3px 7px; font-weight: 700; background: #263260; color: #d3ddfb; }
-.machine-status.ready { background: #424375; color: #e3d9ff; }
-.machine-status.delivery { background: #204a52; color: #9bf4c5; }
+.machine-status.none { background: #252b3b; color: #a3aab8; }
+.machine-status.processing { background: #3a2b18; color: #f59e0b; }
+.machine-status.ready { background: #153428; color: #22c55e; }
+.machine-status.delivery { background: #101a33; color: #3b82f6; }
 .machine-check { display: inline-flex; align-items: center; gap: 7px; }
 .machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
 .pickup-actions {

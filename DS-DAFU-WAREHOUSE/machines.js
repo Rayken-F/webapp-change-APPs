@@ -76,7 +76,17 @@
     if (!intake && !selected) void loadMachines();
   }
 
+  function isReuseModel(model) {
+    return code(model) === "流用";
+  }
+
+  function renderMachineModel(target, model) {
+    target.textContent = model || "未填";
+    target.classList.toggle("machine-model-reused", isReuseModel(model));
+  }
+
   function shipmentStatus(row, kind) {
+    if (kind === "equipment" && isReuseModel(row.model)) return "None";
     return row.shipping?.[kind]?.status || "Processing";
   }
 
@@ -99,10 +109,12 @@
     byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
     byId("pickup-status").hidden = !manager;
     if (!manager && byId("pickup-review").open) byId("pickup-review").close();
-    const visible = new Map(candidates.map(row => [row.machine, row.shipping]));
+    const visible = new Map(candidates.map(row => [row.machine, row]));
     for (const [key, entry] of pickupSelection) {
-      const lane = visible.get(entry.machine)?.[entry.kind];
-      if (lane?.status !== "Ready" || lane.revision !== entry.revision) pickupSelection.delete(key);
+      const row = visible.get(entry.machine);
+      if (!row || shipmentStatus(row, entry.kind) !== "Ready" || row.shipping?.[entry.kind]?.revision !== entry.revision) {
+        pickupSelection.delete(key);
+      }
     }
     renderPickupCount();
     if (!candidates.length) {
@@ -117,14 +129,15 @@
       trigger.dataset.machine = machine.machine;
       trigger.addEventListener("click", () => openResume(machine));
       row.insertCell().append(trigger);
-      for (const value of [machine.model, machine.startDate, machine.deliveryDate]) {
+      renderMachineModel(row.insertCell(), machine.model);
+      for (const value of [machine.startDate, machine.deliveryDate]) {
         row.insertCell().textContent = value || "未填";
       }
       for (const kind of Object.keys(dispatchLabels)) {
         const cell = row.insertCell();
         cell.className = "machine-status-cell";
         const state = shipmentStatus(machine, kind);
-        if (manager && pickupMode) {
+        if (manager && pickupMode && state !== "None") {
           const box = element("input");
           box.type = "checkbox";
           box.setAttribute("aria-label", machine.machine + " " + dispatchLabels[kind] + " 提貨完成");
@@ -167,7 +180,7 @@
       const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
       if (refreshed) {
         selected.machine = refreshed;
-        byId("resume-model").textContent = refreshed.model || "未填";
+        renderMachineModel(byId("resume-model"), refreshed.model);
         renderOrders(refreshed.orders);
         renderShipmentForm(selected);
       }
@@ -216,7 +229,7 @@
     listScroll = window.scrollY;
     selected = { machine, activeTab: "parts", partsLoaded: false, before: null };
     byId("resume-machine").textContent = machine.machine;
-    byId("resume-model").textContent = machine.model;
+    renderMachineModel(byId("resume-model"), machine.model);
     byId("resume-start").textContent = machine.startDate || "未填";
     byId("resume-delivery").textContent = machine.deliveryDate || "未填";
     renderOrders(machine.orders);
@@ -445,7 +458,7 @@
   function renderShipmentForm(detail) {
     const pending = detail.shipmentPending;
     const kind = detail.shipKind;
-    const reuse = code(detail.machine.model) === "流用";
+    const reuse = shipmentStatus(detail.machine, "equipment") === "None";
     const panel = byId("ship-panel");
     if (reuse && kind === "equipment" && !pending) panel.hidden = true;
     const open = !panel.hidden;

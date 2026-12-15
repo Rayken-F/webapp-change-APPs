@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.4.7</title>
+  <title>大福倉儲 BETA 0.4.8</title>
 
 
 
@@ -277,10 +277,13 @@ td.empty { text-align: center; color: var(--muted); }
 .machine-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
 #machine-list-status { margin-top: 8px; }
 .machine-table { min-width: 640px; }
+.machine-model-reused { color: #ea93aa; }
 .machine-status-cell { white-space: nowrap; }
 .machine-status { display: inline-block; border-radius: 7px; padding: 3px 7px; font-weight: 700; background: #263260; color: #d3ddfb; }
-.machine-status.ready { background: #424375; color: #e3d9ff; }
-.machine-status.delivery { background: #204a52; color: #9bf4c5; }
+.machine-status.none { background: #252b3b; color: #a3aab8; }
+.machine-status.processing { background: #3a2b18; color: #f59e0b; }
+.machine-status.ready { background: #153428; color: #22c55e; }
+.machine-status.delivery { background: #101a33; color: #3b82f6; }
 .machine-check { display: inline-flex; align-items: center; gap: 7px; }
 .machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
 .pickup-actions {
@@ -414,7 +417,7 @@ td.empty { text-align: center; color: var(--muted); }
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.4.7</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.4.8</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -1676,7 +1679,17 @@ start();
     if (!intake && !selected) void loadMachines();
   }
 
+  function isReuseModel(model) {
+    return code(model) === "流用";
+  }
+
+  function renderMachineModel(target, model) {
+    target.textContent = model || "未填";
+    target.classList.toggle("machine-model-reused", isReuseModel(model));
+  }
+
   function shipmentStatus(row, kind) {
+    if (kind === "equipment" && isReuseModel(row.model)) return "None";
     return row.shipping?.[kind]?.status || "Processing";
   }
 
@@ -1699,10 +1712,12 @@ start();
     byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
     byId("pickup-status").hidden = !manager;
     if (!manager && byId("pickup-review").open) byId("pickup-review").close();
-    const visible = new Map(candidates.map(row => [row.machine, row.shipping]));
+    const visible = new Map(candidates.map(row => [row.machine, row]));
     for (const [key, entry] of pickupSelection) {
-      const lane = visible.get(entry.machine)?.[entry.kind];
-      if (lane?.status !== "Ready" || lane.revision !== entry.revision) pickupSelection.delete(key);
+      const row = visible.get(entry.machine);
+      if (!row || shipmentStatus(row, entry.kind) !== "Ready" || row.shipping?.[entry.kind]?.revision !== entry.revision) {
+        pickupSelection.delete(key);
+      }
     }
     renderPickupCount();
     if (!candidates.length) {
@@ -1717,14 +1732,15 @@ start();
       trigger.dataset.machine = machine.machine;
       trigger.addEventListener("click", () => openResume(machine));
       row.insertCell().append(trigger);
-      for (const value of [machine.model, machine.startDate, machine.deliveryDate]) {
+      renderMachineModel(row.insertCell(), machine.model);
+      for (const value of [machine.startDate, machine.deliveryDate]) {
         row.insertCell().textContent = value || "未填";
       }
       for (const kind of Object.keys(dispatchLabels)) {
         const cell = row.insertCell();
         cell.className = "machine-status-cell";
         const state = shipmentStatus(machine, kind);
-        if (manager && pickupMode) {
+        if (manager && pickupMode && state !== "None") {
           const box = element("input");
           box.type = "checkbox";
           box.setAttribute("aria-label", machine.machine + " " + dispatchLabels[kind] + " 提貨完成");
@@ -1767,7 +1783,7 @@ start();
       const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
       if (refreshed) {
         selected.machine = refreshed;
-        byId("resume-model").textContent = refreshed.model || "未填";
+        renderMachineModel(byId("resume-model"), refreshed.model);
         renderOrders(refreshed.orders);
         renderShipmentForm(selected);
       }
@@ -1816,7 +1832,7 @@ start();
     listScroll = window.scrollY;
     selected = { machine, activeTab: "parts", partsLoaded: false, before: null };
     byId("resume-machine").textContent = machine.machine;
-    byId("resume-model").textContent = machine.model;
+    renderMachineModel(byId("resume-model"), machine.model);
     byId("resume-start").textContent = machine.startDate || "未填";
     byId("resume-delivery").textContent = machine.deliveryDate || "未填";
     renderOrders(machine.orders);
@@ -2045,7 +2061,7 @@ start();
   function renderShipmentForm(detail) {
     const pending = detail.shipmentPending;
     const kind = detail.shipKind;
-    const reuse = code(detail.machine.model) === "流用";
+    const reuse = shipmentStatus(detail.machine, "equipment") === "None";
     const panel = byId("ship-panel");
     if (reuse && kind === "equipment" && !pending) panel.hidden = true;
     const open = !panel.hidden;
