@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.4.3</title>
+  <title>大福倉儲 BETA 0.4.4</title>
 
 
 
@@ -334,9 +334,10 @@ td.empty { text-align: center; color: var(--muted); }
 .resume-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .resume-facts dt, .resume-order-heading { font-size: .83rem; color: var(--muted); }
 .resume-facts dd { margin: 4px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.resume-orders { border-top: 1px solid var(--line); padding-top: 10px; }
-.resume-order-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
-#resume-order-pairs .resume-order-row { margin-top: 7px; overflow-wrap: anywhere; }
+.resume-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; border-top: 1px solid var(--line); padding-top: 10px; }
+.resume-order-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.resume-order-group[data-has-boxes="false"] .resume-order-row { grid-template-columns: minmax(0, 1fr); }
+.resume-order-entries { display: grid; gap: 5px; margin-top: 5px; overflow-wrap: anywhere; }
 .resume-content { margin-top: 14px; }
 .resume-tabs { display: flex; gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
 .resume-tabs button {
@@ -382,6 +383,7 @@ td.empty { text-align: center; color: var(--muted); }
   .resume-summary { padding: 14px; }
   .resume-facts { gap: 8px; }
   .resume-facts dd { font-size: .9rem; }
+  .resume-orders { grid-template-columns: minmax(0, 1fr); }
   .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
   .resume-actions { flex-wrap: wrap; }
   #ship-form { grid-template-columns: minmax(0, 1fr); }
@@ -391,7 +393,7 @@ td.empty { text-align: center; color: var(--muted); }
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.4.3</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.4.4</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -463,9 +465,19 @@ td.empty { text-align: center; color: var(--muted); }
             <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
             <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
           </dl>
-          <div class="resume-orders">
-            <div class="resume-order-row resume-order-heading"><span>P 單號</span><span>B 單號（BOX No.）</span></div>
-            <div id="resume-order-pairs"></div>
+          <div class="resume-orders" id="resume-order-pairs">
+            <section class="resume-order-group" id="resume-equipment-order-group" aria-labelledby="resume-equipment-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-equipment-pallet-heading">設備 P 單號</span><span id="resume-equipment-box-heading" hidden>設備 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-equipment-orders"></div>
+            </section>
+            <section class="resume-order-group" id="resume-parts-order-group" aria-labelledby="resume-parts-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-parts-pallet-heading">單品 P 單號</span><span id="resume-parts-box-heading" hidden>單品 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-parts-orders"></div>
+            </section>
           </div>
         </div>
 
@@ -683,7 +695,7 @@ td.empty { text-align: center; color: var(--muted); }
         machines: sample.list.machines.map(row => {
           const shipping = currentShipping(ledger, row.machine);
           const prepared = Object.values(shipping).flatMap(lane => lane.orders);
-          const orders = row.orders.filter(order => !prepared.some(saved => saved.pallet === order.pallet && saved.box === order.box));
+          const orders = row.orders.filter(order => !shipping.equipment?.orders.some(saved => saved.pallet === order.pallet && saved.box === order.box));
           return { ...row, shipping, orders: [...orders, ...prepared] };
         }),
       };
@@ -1846,26 +1858,31 @@ start();
   }
 
   function renderOrders(orders) {
-    const groups = new Map();
+    const groups = { equipment: new Map(), parts: new Map() };
     for (const order of orders) {
+      const kind = order.kind === "parts" ? "parts" : "equipment";
+      const pallets = groups[kind];
       const key = order.pallet || "未填";
-      if (!groups.has(key)) groups.set(key, { notes: new Set(), boxes: new Set() });
-      const group = groups.get(key);
-      if (dispatchLabels[order.kind]) {
-        group.notes.add(dispatchLabels[order.kind] + (order.shared ? "・跟隨設備出貨" : ""));
-      }
+      if (!pallets.has(key)) pallets.set(key, { shared: false, boxes: new Set() });
+      const group = pallets.get(key);
+      group.shared ||= kind === "parts" && order.shared === true;
       if (order.box) {
         group.boxes.add(order.item ? `${order.box}（${order.item}）` : order.box);
       }
     }
-    const rows = [...groups].map(([pallet, { notes, boxes }]) => {
-      const row = element("div", undefined, "resume-order-row");
-      const label = notes.size ? `${pallet}（${[...notes].join("、")}）` : pallet;
-      row.append(element("span", label), element("span", [...boxes].join("、") || "—"));
-      return row;
-    });
-    if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
-    byId("resume-order-pairs").replaceChildren(...rows);
+    for (const [kind, pallets] of Object.entries(groups)) {
+      const hasBoxes = [...pallets.values()].some(row => row.boxes.size > 0);
+      byId(`resume-${kind}-order-group`).dataset.hasBoxes = String(hasBoxes);
+      byId(`resume-${kind}-box-heading`).hidden = !hasBoxes;
+      const rows = [...pallets].map(([pallet, { shared, boxes }]) => {
+        const row = element("div", undefined, "resume-order-row");
+        row.append(element("span", shared ? `${pallet}（跟隨設備出貨）` : pallet));
+        if (hasBoxes) row.append(element("span", [...boxes].join("、") || "—"));
+        return row;
+      });
+      if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
+      byId(`resume-${kind}-orders`).replaceChildren(...rows);
+    }
   }
 
   function openResume(machine) {
