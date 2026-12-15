@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.4.0";
+const version = "0.4.1";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -28,7 +28,7 @@ function sampleData() {
           orders: [{ pallet, box, item: aluminum }, { pallet, box: "B-DEMO-042", item: bracket }] },
         { machine: "BETA-M02", model: "範例機型 B", startDate: "2026-01-07", deliveryDate: "2026-01-20",
           orders: [] },
-        { machine: "BETA-M03", model: "範例機型 A", startDate: "2026-01-15", deliveryDate: "2026-01-29",
+        { machine: "BETA-M03", model: "流用", startDate: "2026-01-15", deliveryDate: "2026-01-29",
           orders: [] },
       ],
     },

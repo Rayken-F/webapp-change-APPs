@@ -164,6 +164,7 @@
       const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
       if (refreshed) {
         selected.machine = refreshed;
+        byId("resume-model").textContent = refreshed.model || "未填";
         renderOrders(refreshed.orders);
         renderShipmentForm(selected);
       }
@@ -424,12 +425,16 @@
   function renderShipmentForm(detail) {
     const pending = detail.shipmentPending;
     const kind = detail.shipKind;
-    const open = !byId("ship-panel").hidden;
+    const reuse = code(detail.machine.model) === "流用";
+    const panel = byId("ship-panel");
+    if (reuse && kind === "equipment" && !pending) panel.hidden = true;
+    const open = !panel.hidden;
     for (const lane of Object.keys(dispatchLabels)) {
       const button = byId("ship-" + lane);
       const pendingKind = pending?.kind || "parts";
-      button.disabled = pending ? lane !== pendingKind : !plan?.dispatchAvailable || shipmentStatus(detail.machine, lane) === "Delivery";
-      button.setAttribute("aria-expanded", String(open && kind === lane));
+      button.hidden = reuse && lane === "equipment";
+      button.disabled = button.hidden || (pending ? lane !== pendingKind : !plan?.dispatchAvailable || shipmentStatus(detail.machine, lane) === "Delivery");
+      button.setAttribute("aria-expanded", String(!button.hidden && open && kind === lane));
     }
     if (!open) return;
     byId("ship-title").textContent = dispatchLabels[kind];
