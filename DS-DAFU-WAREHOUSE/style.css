@@ -56,27 +56,7 @@ button:disabled { opacity: .5; cursor: default; }
   .part-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .part-picker .part-selects > :last-child { grid-column: 1 / -1; }
 }
-.catalog-panel { border: 1px solid var(--line); border-radius: 14px; margin: 0 0 12px; }
-.catalog-panel summary { cursor: pointer; min-height: 44px; padding: 11px 12px; font-weight: 750; }
-.catalog-search { padding: 0 12px 10px; }
-.catalog-search label { font-size: .88rem; margin-bottom: 6px; }
-.catalog-search .secondary-btn { margin-top: 7px; }
-.catalog-results { list-style: none; margin: 0; padding: 0; }
-.catalog-result {
-  width: 100%;
-  text-align: left;
-  display: grid;
-  gap: 4px;
-  min-height: 48px;
-  padding: 10px 12px;
-  border: 0;
-  border-top: 1px solid var(--line);
-  background: transparent;
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-.catalog-result:hover:not(:disabled) { background: rgba(96, 117, 233, .15); }
-.catalog-result span, .catalog-selection p { color: var(--muted); font-size: .83rem; line-height: 1.45; }
+.catalog-selection p { color: var(--muted); font-size: .83rem; line-height: 1.45; }
 .catalog-selection {
   display: flex;
   align-items: center;

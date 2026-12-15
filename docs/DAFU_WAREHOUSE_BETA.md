@@ -7,7 +7,7 @@
 ## 更新與 HOTFIX
 
 1. 從 `beta/dafu-warehouse` 修正模組。更新生成腳本中的 BETA 版號。
-2. 執行 `node tools/build-dafu-beta.cjs` 及 `node tools/build-dafu-beta.cjs --check`。驗證搜尋 `P-DEMO-001` 或 `B-DEMO-041` 能找到 `BETA-M01`，履歷三個頁籤能切換。到入料頁掃 `DSP000123`，選鋁擠、矩形鋁擠及其中一種規格，填機番、數量後儲存。確認已同步再掃同碼，檢查部品自動帶入及數量可重新填寫。可用另一個測試條碼新增部品，再重開確認條碼能查到。
+2. 執行 `node tools/build-dafu-beta.cjs` 及 `node tools/build-dafu-beta.cjs --check`。驗證搜尋 `P-DEMO-001` 或 `B-DEMO-041` 能找到 `BETA-M01`，履歷三個頁籤能切換。到入料頁掃 `DSP000123`，選鋁擠、矩形鋁擠及其中一種規格，填機番、數量後儲存。確認已同步再掃同碼，檢查部品自動帶入及數量可重新填寫。
 3. 提交 BETA 分支。從最新的 `main` 開發布分支，只帶入重建後的 `DS-DAFU-WAREHOUSE-BETA/index.html`，以 PR 發布。核對 PR 只含 BETA 目錄，合併後確認 Pages 已部署、網址回應的是本次版號。
 4. 已測試的正式改動另行審核。BETA 預覽不會接通正式工作台的選單、登入、入料 API 或 Sheets。
 
