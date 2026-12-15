@@ -15,6 +15,9 @@
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.machine-list-heading { flex-wrap: wrap; }
+.machine-list-actions { align-items: center; margin-inline-start: auto; }
+.machine-list-actions button { min-height: 42px; }
 .machine-heading p { color: var(--muted); font-size: .89rem; margin-top: 4px; overflow-wrap: anywhere; }
 .machine-search { padding: 14px; }
 .machine-search label { margin-bottom: 6px; font-size: .91rem; }
@@ -28,7 +31,10 @@
 .machine-status.delivery { background: #204a52; color: #9bf4c5; }
 .machine-check { display: inline-flex; align-items: center; gap: 7px; }
 .machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
-.pickup-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pickup-controls, .pickup-actions { display: flex; align-items: center; gap: 8px; }
+.pickup-controls { flex-wrap: wrap; }
+.pickup-controls:has(> #complete-pickup[hidden]) { display: none; }
+.pickup-actions .machine-note { margin: 0; white-space: nowrap; }
 .pickup-status:not(:empty) { margin-bottom: 10px; }
 #complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }

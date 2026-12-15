@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.4.2</title>
+  <title>大福倉儲 BETA 0.4.3</title>
 
 
 
@@ -287,6 +287,9 @@ td.empty { text-align: center; color: var(--muted); }
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.machine-list-heading { flex-wrap: wrap; }
+.machine-list-actions { align-items: center; margin-inline-start: auto; }
+.machine-list-actions button { min-height: 42px; }
 .machine-heading p { color: var(--muted); font-size: .89rem; margin-top: 4px; overflow-wrap: anywhere; }
 .machine-search { padding: 14px; }
 .machine-search label { margin-bottom: 6px; font-size: .91rem; }
@@ -300,7 +303,10 @@ td.empty { text-align: center; color: var(--muted); }
 .machine-status.delivery { background: #204a52; color: #9bf4c5; }
 .machine-check { display: inline-flex; align-items: center; gap: 7px; }
 .machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
-.pickup-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pickup-controls, .pickup-actions { display: flex; align-items: center; gap: 8px; }
+.pickup-controls { flex-wrap: wrap; }
+.pickup-controls:has(> #complete-pickup[hidden]) { display: none; }
+.pickup-actions .machine-note { margin: 0; white-space: nowrap; }
 .pickup-status:not(:empty) { margin-bottom: 10px; }
 #complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
@@ -385,7 +391,7 @@ td.empty { text-align: center; color: var(--muted); }
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.4.2</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.4.3</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -394,17 +400,19 @@ td.empty { text-align: center; color: var(--muted); }
     </nav>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
-        <header class="machine-heading">
+        <header class="machine-heading machine-list-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
-          <div class="machine-actions">
-            <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
+          <div class="machine-actions machine-list-actions">
+            <div class="pickup-controls">
+              <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
+              <div class="pickup-actions" id="pickup-actions" hidden>
+                <button type="button" class="primary-btn" id="confirm-pickup" disabled>確認交付</button>
+                <p id="pickup-selection" class="machine-note"></p>
+              </div>
+            </div>
             <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
           </div>
         </header>
-        <div class="pickup-actions" id="pickup-actions" hidden>
-          <button type="button" class="primary-btn" id="confirm-pickup" disabled>確認交付</button>
-          <p id="pickup-selection" class="machine-note"></p>
-        </div>
         <p id="pickup-status" class="machine-note pickup-status" role="status" hidden></p>
         <div class="card machine-list-card">
           <div class="machine-search">
