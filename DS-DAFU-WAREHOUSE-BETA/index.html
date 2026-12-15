@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.3.0</title>
+  <title>大福倉儲 BETA 0.4.0</title>
 
 
 
@@ -286,13 +286,23 @@ td.empty { text-align: center; color: var(--muted); }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .machine-heading p { color: var(--muted); font-size: .89rem; margin-top: 4px; overflow-wrap: anywhere; }
 .machine-search { padding: 14px; }
 .machine-search label { margin-bottom: 6px; font-size: .91rem; }
 .machine-search input { min-height: 44px; }
 .machine-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
 #machine-list-status { margin-top: 8px; }
-.machine-table { min-width: 0; }
+.machine-table { min-width: 640px; }
+.machine-status-cell { white-space: nowrap; }
+.machine-status { display: inline-block; border-radius: 7px; padding: 3px 7px; font-weight: 700; background: #263260; color: #d3ddfb; }
+.machine-status.ready { background: #424375; color: #e3d9ff; }
+.machine-status.delivery { background: #204a52; color: #9bf4c5; }
+.machine-check { display: inline-flex; align-items: center; gap: 7px; }
+.machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
+.pickup-actions { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pickup-status:not(:empty) { margin-bottom: 10px; }
+#complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
 .machine-table th, .machine-table td { padding: 8px 10px; }
 .machine-link {
@@ -342,13 +352,13 @@ td.empty { text-align: center; color: var(--muted); }
 .parts-state { display: inline-block; border-radius: 7px; padding: 2px 6px; white-space: nowrap; }
 .parts-state.sufficient { background: rgba(117, 226, 174, .16); color: var(--success); }
 .parts-state.short { background: rgba(241, 83, 111, .18); color: #ff9aac; }
-.shipment-panel { margin: 14px; }
+.shipment-panel { margin-bottom: 14px; padding: 14px; }
 .shipment-panel summary { width: fit-content; cursor: pointer; font-weight: 700; }
-#ship-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 10px; margin: 10px 0; }
+#ship-form, .shipment-stock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; margin: 10px 0; }
 .shipment-part { grid-column: 1 / -1; }
 #ship-form > div { min-width: 0; }
-#ship-form :is(input, select) { width: 100%; }
-#ship-status[data-error="true"] { color: #ff9aac; }
+#ship-save { grid-column: 1 / -1; justify-self: start; }
+#ship-status[data-error="true"], #pickup-status[data-error="true"] { color: #ff9aac; }
 .machine-events { list-style: none; margin: 0; padding: 0 14px; }
 .machine-events li { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
 .event-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; margin-bottom: 5px; }
@@ -367,15 +377,15 @@ td.empty { text-align: center; color: var(--muted); }
   .resume-facts { gap: 8px; }
   .resume-facts dd { font-size: .9rem; }
   .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
-  #ship-form { grid-template-columns: 1fr 1fr; }
-  #ship-save { grid-column: 1 / -1; justify-self: start; }
+  .resume-actions { flex-wrap: wrap; }
+  #ship-form { grid-template-columns: minmax(0, 1fr); }
 }
 
 .beta-banner{display:flex;justify-content:space-between;gap:8px;align-items:center;max-width:980px;margin:0 auto;padding:12px 16px;background:#121f53}.beta-banner span{color:#c6d0ef;font-size:.84rem}
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.3.0</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.4.0</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -386,8 +396,16 @@ td.empty { text-align: center; color: var(--muted); }
       <section id="machine-list" aria-labelledby="machine-list-title">
         <header class="machine-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
-          <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
+          <div class="machine-actions">
+            <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
+            <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
+          </div>
         </header>
+        <div class="pickup-actions" id="pickup-actions" hidden>
+          <button type="button" class="primary-btn" id="confirm-pickup" disabled>確認交付</button>
+          <p id="pickup-selection" class="machine-note"></p>
+        </div>
+        <p id="pickup-status" class="machine-note pickup-status" role="status" hidden></p>
         <div class="card machine-list-card">
           <div class="machine-search">
             <label for="machine-search">搜尋機番、P 單或 B 單</label>
@@ -396,7 +414,7 @@ td.empty { text-align: center; color: var(--muted); }
           </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
             <table class="machine-table">
-              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th></tr></thead>
+              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
               <tbody id="machine-rows"></tbody>
             </table>
           </div>
@@ -406,8 +424,35 @@ td.empty { text-align: center; color: var(--muted); }
       <section id="machine-resume" aria-labelledby="resume-machine" hidden>
         <div class="resume-actions">
           <button type="button" class="text-btn" id="back-to-machines">← 返回機台清單</button>
-          <button type="button" class="secondary-btn" id="refresh-resume">更新履歷</button>
+          <div class="machine-actions">
+            <button type="button" class="secondary-btn" id="ship-parts" aria-controls="ship-panel" aria-expanded="false">單品出貨</button>
+            <button type="button" class="secondary-btn" id="ship-equipment" aria-controls="ship-panel" aria-expanded="false">設備出貨</button>
+            <button type="button" class="secondary-btn" id="refresh-resume">更新履歷</button>
+          </div>
         </div>
+        <section class="card shipment-panel" id="ship-panel" aria-labelledby="ship-title" hidden>
+          <div class="machine-heading">
+            <h2 id="ship-title"></h2>
+            <button type="button" class="text-btn" id="ship-close">關閉</button>
+          </div>
+          <form id="ship-form">
+            <label class="machine-check shipment-part" id="ship-shared-label" hidden><input id="ship-shared" type="checkbox">跟隨設備出貨</label>
+            <div><label for="ship-pallet">P 單號（Pallet）</label><input id="ship-pallet" maxlength="80" autocomplete="off" required></div>
+            <div id="ship-equipment-pallet-wrap" hidden><label for="ship-equipment-pallet">沿用設備 P 單</label><select id="ship-equipment-pallet" required></select></div>
+            <div><label for="ship-boxes">B 單號（BOX No.）</label><input id="ship-boxes" maxlength="2450" autocomplete="off" placeholder="多張 B 單以逗號分隔" required></div>
+            <details class="shipment-part" id="ship-stock-fields">
+              <summary>登記出貨部品與數量（選填）</summary>
+              <p class="machine-note">填寫部品與數量後，出貨確認時會扣除庫存。</p>
+              <div class="shipment-stock-grid">
+                <div class="shipment-part"><label for="ship-part">出貨部品</label><select id="ship-part"></select></div>
+                <div><label for="ship-quantity">出貨數量</label><input id="ship-quantity" type="number" inputmode="numeric" min="1" max="999999999" step="1"></div>
+                <div><label for="ship-by">領料人</label><input id="ship-by" maxlength="100"></div>
+              </div>
+            </details>
+            <button class="primary-btn" type="submit" id="ship-save">送出</button>
+          </form>
+          <p id="ship-status" class="field-hint" role="status"></p>
+        </section>
         <div class="card resume-summary">
           <span class="machine-note">機台番號</span>
           <h1 id="resume-machine" tabindex="-1"></h1>
@@ -436,16 +481,6 @@ td.empty { text-align: center; color: var(--muted); }
                 <tbody id="parts-rows"></tbody>
               </table>
             </div>
-            <details class="shipment-panel" id="ship-panel" hidden>
-              <summary>出貨 KEY IN</summary>
-              <form id="ship-form">
-                <div class="shipment-part"><label for="ship-part">出貨部品</label><select id="ship-part" required></select></div>
-                <div><label for="ship-quantity">出貨數量</label><input id="ship-quantity" type="number" inputmode="numeric" min="1" max="999999999" step="1" required></div>
-                <div><label for="ship-by">領料人</label><input id="ship-by" maxlength="100" required></div>
-                <button class="primary-btn" type="submit" id="ship-save">確認出貨</button>
-              </form>
-              <p id="ship-status" class="field-hint" role="status"></p>
-            </details>
           </section>
           <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
             <p class="panel-status machine-note">異常單功能規劃中。</p>
@@ -596,6 +631,22 @@ td.empty { text-align: center; color: var(--muted); }
   const excel = sample.catalog.items.map(({ partNumber, category, type, item, spec, unit }) =>
     ({ origin: "excel", partNumber, category, type, item, spec, unit }));
   const shipments = ledger => Object.values(ledger.shipments || {});
+  const dispatches = ledger => Object.values(ledger.dispatches || {}).flatMap(operation => operation.events);
+  const manager = new URLSearchParams(location.search).get("role") !== "operator";
+  function currentShipping(ledger, machine) {
+    const shipping = {};
+    for (const entry of dispatches(ledger).filter(row => row.machine === machine)) {
+      const lane = shipping[entry.kind] ||= { orders: [] };
+      if (entry.action === "prepare") {
+        lane.orders.push(...entry.boxes.map(box => ({
+          pallet: entry.pallet, box, item: entry.stock?.item, kind: entry.kind, shared: entry.shared,
+        })));
+      }
+      lane.revision = entry.revision;
+      lane.status = entry.action === "prepare" ? "Ready" : "Delivery";
+    }
+    return shipping;
+  }
   const inbound = ledger => Object.values(ledger.receipts).map(({ fingerprint, ack }) => ({
     ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber,
   }));
@@ -603,6 +654,9 @@ td.empty { text-align: center; color: var(--muted); }
     const balances = new Map(Object.entries(sample.initialStock));
     for (const row of inbound(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) + row.quantity);
     for (const row of shipments(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) - row.quantity);
+    for (const { stock } of dispatches(ledger)) {
+      if (stock) balances.set(stock.partNumber, (balances.get(stock.partNumber) || 0) - stock.quantity);
+    }
     const parts = (sample.parts[machine] || []).map(part => {
       const available = balances.get(part.partNumber) || 0;
       return { ...part, available, status: available >= part.expected ? "sufficient" : "short" };
@@ -614,20 +668,87 @@ td.empty { text-align: center; color: var(--muted); }
   window.DS_PORTAL_BRIDGE = {
     getSessionContext: () => ({
       token: "beta-ui-only",
-      profile: { user: { account: "dafu-public-beta-020" }, permissions: { dafu_warehouse_enabled: true } },
+      profile: { user: { account: "dafu-public-beta-020", role: manager ? "Manager" : "Operator" },
+        permissions: { dafu_warehouse_enabled: true } },
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
       if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
-      if (action === "list") return sample.list;
       const ledger = read();
+      if (action === "list") return {
+        ...sample.list, dispatchAvailable: true, canCompletePickup: manager,
+        machines: sample.list.machines.map(row => {
+          const shipping = currentShipping(ledger, row.machine);
+          const prepared = Object.values(shipping).flatMap(lane => lane.orders);
+          const orders = row.orders.filter(order => !prepared.some(saved => saved.pallet === order.pallet && saved.box === order.box));
+          return { ...row, shipping, orders: [...orders, ...prepared] };
+        }),
+      };
       if (action === "parts") return stock(ledger, input.machine);
       const received = inbound(ledger).filter(row => row.machine === input.machine)
         .map(row => ({ ...row, at: row.recordedAt, direction: "inbound", enteredBy: "範例倉管" }));
       const sent = shipments(ledger).filter(row => row.machine === input.machine)
         .map(row => ({ ...row, at: row.shippedAt, direction: "pickup", releasedBy: "範例倉管" }));
-      const events = [...received, ...sent, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
-      return { events, hasPickup: events.some(row => row.direction === "pickup"), nextBefore: null, ledgerAvailable: true };
+      const prepared = dispatches(ledger).filter(row => row.machine === input.machine).map(row => ({
+        ...row.stock, ...row, direction: row.action, box: row.boxes?.join("、"),
+        releasedBy: row.action === "complete" ? "範例 Manager" : "範例倉管",
+      }));
+      const events = [...received, ...sent, ...prepared, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
+      return { events, hasPickup: events.some(row => row.direction !== "inbound"), nextBefore: null, ledgerAvailable: true };
+    },
+    saveDafuDispatch: async (_account, change) => {
+      if (change.action === "complete" && !manager) throw new Error("只有 Manager 可確認提貨完成");
+      const ledger = read();
+      ledger.dispatches ||= {};
+      const fail = message => ({ state: "error", message });
+      const fingerprint = JSON.stringify(change);
+      const prior = ledger.dispatches[change.id];
+      if (prior) return prior.fingerprint === fingerprint ? prior.ack : fail("出貨作業編號與既有資料衝突");
+      const at = new Date().toISOString();
+      let events;
+      if (change.action === "complete") {
+        if (!change.selections?.length || change.selections.some(row => {
+          const lane = currentShipping(ledger, row.machine)[row.kind];
+          return lane?.status !== "Ready" || lane.revision !== row.revision;
+        })) return fail("選取的出貨狀態已更新，請重新勾選");
+        events = change.selections.map((row, index) => ({
+          ...row, action: "complete", at, revision: change.id + ":" + index,
+        }));
+      } else {
+        const { machine, kind, pallet, boxes, shared, stock: item } = change;
+        if (change.action !== "prepare" || !sample.list.machines.some(row => row.machine === machine) ||
+            !["equipment", "parts"].includes(kind) || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(pallet) ||
+            !boxes?.length || boxes.length > 30 || new Set(boxes.map(box => box.toUpperCase())).size !== boxes.length) {
+          return fail("請核對機番與 P／B 單");
+        }
+        const normalizedPallet = pallet.toUpperCase();
+        const normalizedBoxes = boxes.map(box => box.toUpperCase());
+        if (normalizedBoxes.some(box => !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/.test(box))) return fail("請核對 B 單");
+        const shipping = currentShipping(ledger, machine);
+        const lane = shipping[kind];
+        if (lane?.status === "Delivery") return fail("此類出貨已確認提貨完成");
+        const equipmentHasPallet = shipping.equipment?.orders.some(order => order.pallet === normalizedPallet);
+        if (shared && (kind !== "parts" || shipping.equipment?.status !== "Ready" || !equipmentHasPallet)) {
+          return fail("請先送出設備出貨，再選擇可共用的設備 P 單");
+        }
+        const partsHasOwnPallet = shipping.parts?.orders.some(order => !order.shared && order.pallet === normalizedPallet);
+        if ((kind === "parts" && !shared && equipmentHasPallet) || (kind === "equipment" && partsHasOwnPallet)) {
+          return fail("此 P 單已有其他種類使用，請核對「跟隨設備出貨」");
+        }
+        if (lane?.orders.some(order => order.pallet === normalizedPallet && normalizedBoxes.includes(order.box))) return fail("此 P／B 單已登錄");
+        if (item) {
+          const part = stock(ledger, machine).parts.find(row => row.partNumber === item.partNumber && row.item === item.item &&
+            row.fabrication === item.fabrication && row.tracking === item.tracking);
+          if (!part || !item.takenBy?.trim() || !Number.isSafeInteger(item.quantity) || item.quantity <= 0 || item.quantity > part.available) {
+            return fail("部品或出貨數量不符，請核對庫存");
+          }
+        }
+        events = [{ ...change, pallet: normalizedPallet, boxes: normalizedBoxes, at, revision: change.id }];
+      }
+      const ack = { state: "synced", id: change.id, shippedAt: at };
+      ledger.dispatches[change.id] = { fingerprint, events, ack };
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      return ack;
     },
     saveDafuShipment: async (_account, order) => {
       const ledger = read();
@@ -1533,6 +1654,8 @@ start();
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
   const partsLabels = { sufficient: "充足", short: "短缺" };
+  const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
+  const pickupSelection = new Map();
   const eventTime = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -1542,6 +1665,9 @@ start();
   let selected;
   let listRequest;
   let listScroll = 0;
+  let pickupMode = false;
+  let pickupPending;
+  let pickupSending = false;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -1595,6 +1721,11 @@ start();
       byId("barcode").focus({ preventScroll: true });
     }
     if (!intake && selected?.activeTab === "parts") void loadParts(selected);
+    if (!intake && !selected) void loadMachines();
+  }
+
+  function shipmentStatus(row, kind) {
+    return row.shipping?.[kind]?.status || "Processing";
   }
 
   function renderMachines() {
@@ -1609,8 +1740,20 @@ start();
     const mapping = plan.machines.some(row => row.orders.length);
     status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。P／B 單對照尚未提供"}`;
     const body = byId("machine-rows");
+    const manager = plan.canCompletePickup === true;
+    byId("complete-pickup").hidden = !manager;
+    byId("complete-pickup").disabled = pickupSending || !!pickupPending;
+    byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
+    byId("pickup-actions").hidden = !manager || !pickupMode;
+    byId("pickup-status").hidden = !manager;
+    const visible = new Map(candidates.map(row => [row.machine, row.shipping]));
+    for (const [key, entry] of pickupSelection) {
+      const lane = visible.get(entry.machine)?.[entry.kind];
+      if (lane?.status !== "Ready" || lane.revision !== entry.revision) pickupSelection.delete(key);
+    }
+    renderPickupCount();
     if (!candidates.length) {
-      emptyRow(body, 4, needle ? "沒有符合的機台" : "生產計畫目前沒有機台");
+      emptyRow(body, 6, needle ? "沒有符合的機台" : "生產計畫目前沒有機台");
       return;
     }
     const fragment = document.createDocumentFragment();
@@ -1618,36 +1761,72 @@ start();
       const row = element("tr");
       const trigger = element("button", machine.machine, "machine-link");
       trigger.type = "button";
-      trigger.addEventListener("click", () => openResume(machine, trigger));
+      trigger.dataset.machine = machine.machine;
+      trigger.addEventListener("click", () => openResume(machine));
       row.insertCell().append(trigger);
       for (const value of [machine.model, machine.startDate, machine.deliveryDate]) {
         row.insertCell().textContent = value || "未填";
+      }
+      for (const kind of Object.keys(dispatchLabels)) {
+        const cell = row.insertCell();
+        cell.className = "machine-status-cell";
+        const state = shipmentStatus(machine, kind);
+        if (manager && pickupMode) {
+          const box = element("input");
+          box.type = "checkbox";
+          box.setAttribute("aria-label", machine.machine + " " + dispatchLabels[kind] + " 提貨完成");
+          const key = JSON.stringify([machine.machine, kind]);
+          box.disabled = state !== "Ready" || pickupSending || !!pickupPending;
+          box.checked = pickupPending?.selections?.some(row => code(row.machine) === code(machine.machine) && row.kind === kind)
+            || pickupSelection.has(key);
+          box.addEventListener("change", () => {
+            if (box.checked) pickupSelection.set(key, { machine: machine.machine, kind, revision: machine.shipping[kind].revision });
+            else pickupSelection.delete(key);
+            renderPickupCount();
+          });
+          const label = element("label", undefined, "machine-check");
+          label.append(box, element("span", state, "machine-status " + state.toLowerCase()));
+          cell.append(label);
+        } else {
+          cell.append(element("span", state, "machine-status " + state.toLowerCase()));
+        }
       }
       fragment.append(row);
     }
     body.replaceChildren(fragment);
   }
 
-  async function loadMachines() {
-    if (listRequest) return;
+  async function loadMachines(force = false) {
+    if (listRequest && force !== true) return;
+    listRequest?.abort();
     const controller = new AbortController();
     listRequest = controller;
     byId("refresh-machines").disabled = true;
     byId("machine-list-status").textContent = "正在讀取生產計畫…";
     try {
       const data = await request("list", {}, controller);
+      if (listRequest !== controller) return;
       if (!Array.isArray(data.machines)) throw new Error("機台清單回應不完整");
       plan = data;
       byId("machine-project").textContent = data.project || "";
       byId("machine-project").hidden = !data.project;
       renderMachines();
+      const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
+      if (refreshed) {
+        selected.machine = refreshed;
+        renderOrders(refreshed.orders);
+        renderShipmentForm(selected);
+      }
     } catch (error) {
-      if (!plan) emptyRow(byId("machine-rows"), 4, "尚未載入機台清單");
+      if (listRequest !== controller) return;
+      if (!plan) emptyRow(byId("machine-rows"), 6, "尚未載入機台清單");
       byId("machine-list-status").textContent =
         (controller.signal.aborted ? "讀取逾時" : error.message) + "。請按「更新清單」重試。";
     } finally {
-      byId("refresh-machines").disabled = false;
-      listRequest = null;
+      if (listRequest === controller) {
+        byId("refresh-machines").disabled = false;
+        listRequest = null;
+      }
     }
   }
 
@@ -1656,7 +1835,10 @@ start();
     for (const order of orders) {
       const key = order.pallet || "未填";
       if (!groups.has(key)) groups.set(key, new Set());
-      if (order.box) groups.get(key).add(order.item ? `${order.box}（${order.item}）` : order.box);
+      if (order.box) {
+        const details = [dispatchLabels[order.kind], order.shared && "跟隨設備", order.item].filter(Boolean);
+        groups.get(key).add(details.length ? `${order.box}（${details.join("・")}）` : order.box);
+      }
     }
     if (!groups.size) groups.set("尚未建檔", new Set(["尚未建檔"]));
     const rows = [...groups].map(([pallet, boxes]) => {
@@ -1667,9 +1849,9 @@ start();
     byId("resume-order-pairs").replaceChildren(...rows);
   }
 
-  function openResume(machine, trigger) {
+  function openResume(machine) {
     listScroll = window.scrollY;
-    selected = { machine, trigger, activeTab: "parts", partsLoaded: false, logLoaded: false, before: null };
+    selected = { machine, activeTab: "parts", partsLoaded: false, logLoaded: false, before: null };
     byId("resume-machine").textContent = machine.machine;
     byId("resume-model").textContent = machine.model;
     byId("resume-start").textContent = machine.startDate || "未填";
@@ -1682,12 +1864,12 @@ start();
     byId("log-more").hidden = true;
     byId("machine-list").hidden = true;
     byId("machine-resume").hidden = false;
-    byId("ship-panel").open = false;
+    byId("ship-panel").hidden = true;
     byId("ship-form").reset();
     shipMessage("");
     selected.shipmentPending = readPendingShipment(selected);
     if (selected.shipmentPending) {
-      byId("ship-panel").open = true;
+      openShipment(selected.shipmentPending.kind || "parts");
       shipMessage("有一筆出貨尚未確認，請重送同一筆");
     }
     renderShipmentForm(selected);
@@ -1703,8 +1885,13 @@ start();
     previous?.logRequest?.abort();
     byId("machine-resume").hidden = true;
     byId("machine-list").hidden = false;
+    if (plan) renderMachines();
     window.scrollTo(0, listScroll);
-    previous?.trigger.focus({ preventScroll: true });
+    if (previous) {
+      const trigger = Array.from(byId("machine-rows").querySelectorAll(".machine-link"))
+        .find(button => button.dataset.machine === previous.machine.machine);
+      (trigger || byId("machine-search")).focus({ preventScroll: true });
+    }
   }
 
   function setTab(tab) {
@@ -1781,17 +1968,22 @@ start();
     const inbound = event.direction === "inbound";
     const stamp = element("time", eventTime.format(new Date(event.at)));
     stamp.dateTime = event.at;
-    header.append(element("strong", inbound ? "入料" : "領料"), stamp);
+    const dispatchLabel = dispatchLabels[event.kind];
+    const title = event.direction === "prepare" ? dispatchLabel + "備妥" :
+      event.direction === "complete" ? dispatchLabel + "提貨完成" : inbound ? "入料" : "領料";
+    header.append(element("strong", title), stamp);
     paragraph.append(header);
     if (event.item || event.quantity != null) {
       paragraph.append(element("p", [event.item, event.quantity == null ? "" : `數量 ${event.quantity}`].filter(Boolean).join(" · ")));
     }
-    const actor = inbound
+    const actor = event.direction === "complete" ? "確認人 " + event.releasedBy :
+      event.direction === "prepare" ? "登錄人 " + event.releasedBy + (event.takenBy ? " · 領料人 " + event.takenBy : "") : inbound
       ? "入料 KEY IN 人員 " + (event.enteredBy || "未填")
       : "領料人 " + (event.takenBy || "未填") + " · 放行人 " + (event.releasedBy || "未填");
     paragraph.append(element("p", actor, "event-person"));
     const drawing = [event.fabrication, event.tracking].filter(Boolean).join("~");
-    const references = [event.partNumber, drawing, event.pallet && `P 單 ${event.pallet}`, event.box && `B 單 ${event.box}`, event.note].filter(Boolean);
+    const references = [event.partNumber, drawing, event.pallet && `P 單 ${event.pallet}`,
+      event.box && `B 單 ${event.box.replaceAll("\n", "、")}`, event.shared && "跟隨設備出貨", event.note].filter(Boolean);
     if (references.length) paragraph.append(element("p", references.join(" · "), "event-detail"));
     return paragraph;
   }
@@ -1831,12 +2023,16 @@ start();
     return "ds-dafu-shipment:" + JSON.stringify([account, detail.machine.machine]);
   }
 
-  function readPendingShipment(detail) {
+  function readSaved(key) {
     try {
-      return JSON.parse(localStorage.getItem(shipmentKey(detail)));
+      return JSON.parse(localStorage.getItem(key));
     } catch {
       return null;
     }
+  }
+
+  function readPendingShipment(detail) {
+    return readSaved(shipmentKey(detail));
   }
 
   function shipMessage(message, error = false) {
@@ -1845,99 +2041,190 @@ start();
     status.dataset.error = error;
   }
 
+  function pickupMessage(message, error = false) {
+    const status = byId("pickup-status");
+    status.textContent = message;
+    status.dataset.error = error;
+  }
+
   function shipPartKey({ item, partNumber, fabrication = "", tracking = "" }) {
     return JSON.stringify([item, partNumber, fabrication, tracking]);
   }
 
+  function openShipment(kind) {
+    const detail = selected;
+    if (!detail) return;
+    detail.shipKind = detail.shipmentPending?.kind || (detail.shipmentPending ? "parts" : kind);
+    byId("ship-form").reset();
+    byId("ship-panel").hidden = false;
+    byId("ship-stock-fields").open = !!detail.shipmentPending?.stock || (detail.shipmentPending && !detail.shipmentPending.action);
+    shipMessage("");
+    renderShipmentForm(detail);
+    const target = detail.shipmentPending ? byId("ship-save") : byId("ship-pallet");
+    target.focus();
+  }
+
+  function closeShipment() {
+    if (!selected) return;
+    byId("ship-panel").hidden = true;
+    renderShipmentForm(selected);
+    byId("ship-" + selected.shipKind).focus();
+  }
+
   function renderShipmentForm(detail) {
     const pending = detail.shipmentPending;
-    const panel = byId("ship-panel");
-    panel.hidden = !pending && !detail.stock?.shippingEnabled;
+    const kind = detail.shipKind;
+    const open = !byId("ship-panel").hidden;
+    for (const lane of Object.keys(dispatchLabels)) {
+      const button = byId("ship-" + lane);
+      const pendingKind = pending?.kind || "parts";
+      button.disabled = pending ? lane !== pendingKind : !plan?.dispatchAvailable || shipmentStatus(detail.machine, lane) === "Delivery";
+      button.setAttribute("aria-expanded", String(open && kind === lane));
+    }
+    if (!open) return;
+    byId("ship-title").textContent = dispatchLabels[kind];
+    const oldPending = pending && !pending.action;
+    const locked = !!pending || detail.shipmentSending;
+    const shared = byId("ship-shared");
+    const pallet = byId("ship-pallet");
+    const equipmentPallet = byId("ship-equipment-pallet");
+    const boxes = byId("ship-boxes");
+    const equipment = detail.machine.shipping?.equipment;
+    const pallets = equipment?.status === "Ready" ? [...new Set(equipment.orders.map(order => order.pallet))] : [];
+    if (pending?.shared && !pallets.includes(pending.pallet)) pallets.push(pending.pallet);
+    const previousPallet = pending?.shared ? pending.pallet : equipmentPallet.value;
+    equipmentPallet.replaceChildren(new Option("選擇設備 P 單", ""), ...pallets.map(value => new Option(value,value)));
+    equipmentPallet.value = pallets.includes(previousPallet) ? previousPallet : "";
+    if (pending?.action) {
+      shared.checked = pending.shared;
+      pallet.value = pending.pallet;
+      boxes.value = pending.boxes.join("、");
+    }
+    byId("ship-shared-label").hidden = kind !== "parts" || !!oldPending;
+    const usesEquipment = kind === "parts" && shared.checked;
+    shared.disabled = locked || kind !== "parts";
+    pallet.parentElement.hidden = usesEquipment || !!oldPending;
+    pallet.disabled = locked || usesEquipment;
+    byId("ship-equipment-pallet-wrap").hidden = !usesEquipment;
+    equipmentPallet.disabled = locked || !usesEquipment;
+    boxes.parentElement.hidden = !!oldPending;
+    boxes.disabled = locked;
+
+    const stock = oldPending ? pending : pending?.stock;
     const select = byId("ship-part");
-    const previous = pending ? shipPartKey(pending) : select.value;
+    const previous = stock ? shipPartKey(stock) : select.value;
     const choices = new Map((detail.stock?.parts || [])
       .filter(part => part.partNumber && part.available > 0)
       .map(part => [shipPartKey(part), part]));
-    if (pending && !choices.has(previous)) choices.set(previous, pending);
+    if (stock && !choices.has(previous)) choices.set(previous, stock);
     detail.shipParts = choices;
-    select.replaceChildren(new Option("請選出貨部品", ""));
+    select.replaceChildren(new Option("請選部品", ""));
     for (const [key, part] of choices) {
       const drawing = [part.fabrication, part.tracking].filter(Boolean).join("~");
       const label = [part.item, part.partNumber, drawing, part.available != null && `庫存 ${part.available}`].filter(Boolean);
       select.add(new Option(label.join(" · "), key));
     }
     select.value = choices.has(previous) ? previous : "";
-    const locked = !!pending || detail.shipmentSending || !choices.size;
-    for (const id of ["ship-part", "ship-quantity", "ship-by"]) byId(id).disabled = locked;
-    if (pending) {
-      byId("ship-quantity").value = pending.quantity;
-      byId("ship-by").value = pending.takenBy;
+    const hasStockPart = !!select.value;
+    select.disabled = locked || !choices.size;
+    for (const id of ["ship-quantity", "ship-by"]) {
+      byId(id).disabled = locked || !hasStockPart;
+      byId(id).required = hasStockPart;
     }
-    byId("ship-save").disabled = detail.shipmentSending || !choices.size;
-    byId("ship-save").textContent = pending ? "重送此筆出貨" : "確認出貨";
+    if (stock) {
+      byId("ship-quantity").value = stock.quantity;
+      byId("ship-by").value = stock.takenBy;
+    }
+    byId("ship-save").disabled = detail.shipmentSending || (!pending && (!plan?.dispatchAvailable ||
+      shipmentStatus(detail.machine, kind) === "Delivery" || (usesEquipment && !pallets.length)));
+    byId("ship-save").textContent = pending ? "重送此筆出貨" : "送出" + dispatchLabels[kind];
+    if (!pending && usesEquipment && !pallets.length) shipMessage("請先送出設備出貨，才可沿用設備 P 單");
   }
 
-  async function submitShipment(detail, draft) {
-    const key = shipmentKey(detail);
-    const saved = readPendingShipment(detail);
-    const pending = saved || detail.shipmentPending || draft;
-    if (!pending) return;
-    localStorage.setItem(key, JSON.stringify(pending));
-    detail.shipmentPending = pending;
-    if (selected === detail) renderShipmentForm(detail);
-    if (saved && draft && saved.id !== draft.id) throw new Error("這台機器已有另一筆出貨等待確認");
-    const access = session();
-    if (access?.active !== account || typeof access.bridge.saveDafuShipment !== "function") {
-      throw new Error("請重新登入 DS 工作台以送出出貨");
-    }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    let result;
-    try {
-      result = await access.bridge.saveDafuShipment(account, pending, controller.signal);
-    } finally {
-      clearTimeout(timer);
-    }
-    if (result.state !== "error" && (result.state !== "synced" || result.id !== pending.id || !result.shippedAt)) {
-      throw new Error("出貨回執不完整");
-    }
-    localStorage.removeItem(key);
-    detail.shipmentPending = null;
-    if (result.state === "synced") {
-      detail.logLoaded = false;
-      try { localStorage.setItem("ds-dafu-stock-update", pending.id); } catch {}
-    }
-    if (selected !== detail) return;
-    if (result.state === "synced") byId("ship-form").reset();
-    shipMessage(result.state === "synced" ? "出貨已確認，已扣除庫存" : result.message, result.state === "error");
-    void loadParts(detail, true);
+  async function sendStored(key, payload, onPending) {
+    const execute = async () => {
+      const existing = readSaved(key);
+      const work = existing || payload;
+      localStorage.setItem(key, JSON.stringify(work));
+      onPending(work);
+      if (existing && payload.id !== existing.id) throw new Error("此裝置另有一筆作業尚未確認");
+      const access = session();
+      if (access?.active !== account) throw new Error("請重新登入 DS 工作台");
+      const method = work.action ? "saveDafuDispatch" : "saveDafuShipment";
+      if (typeof access.bridge[method] !== "function") throw new Error("請重開新版 DS 工作台");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      let result;
+      try {
+        result = await access.bridge[method](account, work, controller.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (result.state !== "error" && (result.state !== "synced" || result.id !== work.id || !result.shippedAt)) {
+        throw new Error("出貨回執不完整");
+      }
+      localStorage.removeItem(key);
+      onPending(null);
+      if (result.state === "synced") {
+        try { localStorage.setItem("ds-dafu-stock-update", work.id); } catch {}
+      }
+      return result;
+    };
+    return navigator.locks ? navigator.locks.request(key, execute) : execute();
   }
 
   async function ship(event) {
     event.preventDefault();
     const detail = selected;
     if (!detail || detail.shipmentSending) return;
-    let draft;
-    if (!detail.shipmentPending) {
-      const part = detail.shipParts.get(byId("ship-part").value);
-      const quantity = Number(byId("ship-quantity").value);
-      const takenBy = byId("ship-by").value.trim();
-      if (!part || !takenBy || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > part.available) {
-        shipMessage("請選擇部品、填寫領料人，出貨數量不可超過庫存", true);
+    let draft = detail.shipmentPending;
+    if (!draft) {
+      const kind = detail.shipKind;
+      const shared = kind === "parts" && byId("ship-shared").checked;
+      const pallet = byId(shared ? "ship-equipment-pallet" : "ship-pallet").value.trim();
+      const boxes = byId("ship-boxes").value.trim().split(/[\s,，、;；]+/).filter(Boolean);
+      const validOrder = value => /^[A-Za-z0-9][A-Za-z0-9_.\/-]{0,79}$/.test(value);
+      if (!validOrder(pallet) || !boxes.length || boxes.length > 30 || boxes.some(box => !validOrder(box))) {
+        shipMessage("請輸入有效的 P 單和 1 至 30 張 B 單", true);
         return;
       }
-      const { item, partNumber, fabrication, tracking } = part;
-      draft = { id: crypto.randomUUID(), machine: detail.machine.machine, item, partNumber, fabrication, tracking, quantity, takenBy };
+      const part = detail.shipParts.get(byId("ship-part").value);
+      let stock = null;
+      if (part) {
+        const quantity = Number(byId("ship-quantity").value);
+        const takenBy = byId("ship-by").value.trim();
+        if (!takenBy || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > part.available) {
+          shipMessage("請填寫領料人，出貨數量不可超過庫存", true);
+          return;
+        }
+        const { item, partNumber, fabrication, tracking } = part;
+        stock = { item, partNumber, fabrication, tracking, quantity, takenBy };
+      }
+      draft = { id: crypto.randomUUID(), action: "prepare", machine: detail.machine.machine, kind, shared, pallet, boxes, stock };
     }
     detail.shipmentSending = true;
     renderShipmentForm(detail);
     shipMessage("正在等候出貨確認…");
     try {
-      if (navigator.locks) await navigator.locks.request(shipmentKey(detail), () => submitShipment(detail, draft));
-      else await submitShipment(detail, draft);
+      const result = await sendStored(shipmentKey(detail), draft, pending => {
+        detail.shipmentPending = pending;
+        if (selected === detail) renderShipmentForm(detail);
+      });
+      if (result.state === "synced") detail.logLoaded = false;
+      if (selected === detail) {
+        if (result.state === "synced") {
+          byId("ship-form").reset();
+          byId("ship-stock-fields").open = false;
+        }
+        shipMessage(result.state === "error" ? result.message : draft.action
+          ? dispatchLabels[draft.kind] + "已備妥（Ready）" : "出貨已確認，已扣除庫存", result.state === "error");
+        if (detail.activeTab === "log") void loadLog(detail, false);
+        if (detail.activeTab === "parts" || draft.stock) void loadParts(detail, true);
+      }
+      void loadMachines(true);
     } catch (error) {
       if (selected === detail) shipMessage(detail.shipmentPending
-        ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。這筆已保留，請按「重送此筆出貨」。"
+        ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。請重送此筆出貨。"
         : "本機無法保留出貨資料，請確認瀏覽器允許儲存", true);
     } finally {
       detail.shipmentSending = false;
@@ -1945,10 +2232,56 @@ start();
     }
   }
 
+  function pickupKey() {
+    return "ds-dafu-pickup:" + account;
+  }
+
+  function renderPickupCount() {
+    const count = pickupPending?.selections?.length || pickupSelection.size;
+    byId("pickup-selection").textContent = `已選 ${count} 項`;
+    byId("confirm-pickup").disabled = pickupSending || !count;
+    byId("confirm-pickup").textContent = pickupPending ? "重送提貨確認" : "確認交付";
+  }
+
+  function togglePickup() {
+    if (!plan?.canCompletePickup || pickupPending || pickupSending) return;
+    pickupMode = !pickupMode;
+    if (!pickupMode) pickupSelection.clear();
+    pickupMessage("");
+    renderMachines();
+  }
+
+  async function completePickup() {
+    if (!plan?.canCompletePickup || pickupSending || (!pickupPending && !pickupSelection.size)) return;
+    const draft = pickupPending || { id: crypto.randomUUID(), action: "complete", selections: [...pickupSelection.values()] };
+    pickupSending = true;
+    renderMachines();
+    pickupMessage("正在確認已勾選的交付項目…");
+    try {
+      const result = await sendStored(pickupKey(), draft, pending => {
+        pickupPending = pending;
+        renderMachines();
+      });
+      pickupSelection.clear();
+      if (result.state === "synced") pickupMode = false;
+      pickupMessage(result.state === "synced" ? `已確認 ${draft.selections.length} 項交付（Delivery）` : result.message, result.state === "error");
+      await loadMachines(true);
+    } catch (error) {
+      pickupMessage(pickupPending ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。請重送提貨確認。"
+        : "本機無法保留提貨資料，請確認瀏覽器允許儲存", true);
+    } finally {
+      pickupSending = false;
+      renderMachines();
+    }
+  }
+
   function start() {
     const access = session();
     if (!access || account) return;
     account = access.active;
+    pickupPending = readSaved(pickupKey());
+    pickupMode = !!pickupPending;
+    if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，請重送提貨確認");
     byId("dafu-module").hidden = false;
     byId("show-machines").addEventListener("click", () => setView(false));
     byId("show-intake").addEventListener("click", () => setView(true));
@@ -1956,8 +2289,19 @@ start();
     byId("refresh-machines").addEventListener("click", loadMachines);
     byId("back-to-machines").addEventListener("click", backToPlan);
     byId("ship-form").addEventListener("submit", ship);
+    for (const kind of Object.keys(dispatchLabels)) byId("ship-" + kind).addEventListener("click", () => openShipment(kind));
+    byId("ship-close").addEventListener("click", closeShipment);
+    for (const id of ["ship-shared", "ship-part"]) byId(id).addEventListener("change", () => {
+      if (!selected) return;
+      shipMessage("");
+      renderShipmentForm(selected);
+    });
+    byId("complete-pickup").addEventListener("click", togglePickup);
+    byId("confirm-pickup").addEventListener("click", completePickup);
     const refreshVisibleParts = () => {
-      if (!document.hidden && !byId("machine-browser").hidden && selected?.activeTab === "parts") void loadParts(selected);
+      if (document.hidden || byId("machine-browser").hidden) return;
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      void loadMachines();
     };
     document.addEventListener("visibilitychange", refreshVisibleParts);
     window.addEventListener("storage", event => { if (event.key === "ds-dafu-stock-update") refreshVisibleParts(); });
