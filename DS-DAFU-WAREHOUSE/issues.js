@@ -8,7 +8,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
   const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
-  const readKey = (notice, scope) => "read:" + scope + ":" + notice.key;
+  const issueVersion = record => record.id + ":" + record.status;
+  const readKey = (version, scope) => "read:" + scope + ":" + version;
   const deliveredKey = notice => "delivered:" + notice.key;
   let snapshot = { items: [], canReview: false, notices: [] };
   let marks = readMarks();
@@ -47,8 +48,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return navigator.locks ? navigator.locks.request(markKey, write) : write();
   }
 
-  function unreadIn(notice, scope, current = marks) {
-    return notice.scopes.includes(scope) && !current.has(readKey(notice, scope));
+  function isUnread(version, scope, current = marks) {
+    return !current.has(readKey(version, scope));
   }
 
   function showCount(id, count) {
@@ -68,7 +69,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     if (!syncPermissionIcon() || !snapshot.notices.length) return;
     await updateMarks(async current => {
       const pending = snapshot.notices.filter(notice => !current.has(deliveredKey(notice)) &&
-        notice.scopes.some(scope => unreadIn(notice, scope, current)));
+        notice.scopes.some(scope => isUnread(notice.key, scope, current)));
       if (!pending.length || !syncPermissionIcon()) return;
       const registration = await navigator.serviceWorker?.getRegistration("../ds-app/").catch(() => null);
       for (const notice of pending.reverse()) {
@@ -94,30 +95,48 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return button;
   }
 
+  function renderReadStatus(card) {
+    const { issueId, issueVersion: version, scope } = card.dataset;
+    const unread = isUnread(version, scope);
+    if (card.dataset.unread === String(unread)) return;
+    card.dataset.unread = String(unread);
+
+    const badge = card.querySelector(".issue-read-state");
+    badge.textContent = unread ? "未讀" : "已讀";
+    badge.title = unread ? "點選此卡標為已讀" : "已讀";
+    badge.setAttribute("aria-label", unread ? "將 " + issueId + " 標為已讀" : issueId + " 已讀");
+    badge.setAttribute("aria-disabled", String(!unread));
+    badge.tabIndex = unread ? 0 : -1;
+  }
+
   function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
+    const version = issueVersion(record);
+    Object.assign(article.dataset, { issueId: record.id, issueVersion: version, scope });
+
     const header = element("div", undefined, "issue-result-head");
-    const badge = element("span", labels[record.status], "issue-state");
-    badge.dataset.state = record.status;
-    header.append(element("strong", record.id), badge);
-    const notice = snapshot.notices.find(item => item.issueId === record.id && unreadIn(item, scope));
-    if (notice) {
-      article.dataset.unread = "true";
-      const viewed = action("未讀", async () => {
-        try {
-          await updateMarks(current => current.add(readKey(notice, scope)));
-          renderLists();
-        } catch {
-          viewed.title = "無法儲存已讀狀態，請重試";
-        }
-      }, "text-btn");
-      viewed.title = "標為已讀";
-      viewed.setAttribute("aria-label", "將 " + record.id + " 標為已讀");
-      header.append(viewed);
+    const identity = element("div", undefined, "issue-identity");
+    const meta = [record.type, record.reportedBy, formatTime(record.at)].filter(Boolean).join(" · ");
+    identity.append(element("h3", record.id, "issue-id"), element("p", meta, "machine-note"));
+
+    const status = element("span", labels[record.status], "issue-state");
+    status.dataset.state = record.status;
+    const read = element("button", undefined, "issue-read-state");
+    read.type = "button";
+    const badges = element("div", undefined, "issue-badges");
+    badges.append(status, read);
+    header.append(identity, badges);
+
+    const description = element("div", undefined, "issue-description");
+    description.append(element("span", "異常說明", "machine-note"), element("p", record.description));
+    const facts = element("dl", undefined, "issue-facts");
+    for (const [label, value] of [["機番", record.machine], ["料件編號", record.part], ["P 單或 B 單", record.reference]]) {
+      if (!value) continue;
+      const field = element("div");
+      field.append(element("dt", label), element("dd", value));
+      facts.append(field);
     }
-    article.append(header, element("p", [record.machine, record.type, record.part, record.reference].filter(Boolean).join(" · ")),
-      element("p", record.description, "issue-description"),
-      element("p", [formatTime(record.at), record.reportedBy].filter(Boolean).join(" · "), "machine-note"));
+    article.append(header, description, facts);
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
@@ -129,6 +148,16 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       actions.append(approve, sendBack);
       article.append(actions);
     }
+    renderReadStatus(article);
+    article.addEventListener("click", async event => {
+      if (event.target.closest(".issue-actions") || !isUnread(version, scope)) return;
+      try {
+        await updateMarks(current => current.add(readKey(version, scope)));
+        updateReadStates();
+      } catch {
+        read.title = "無法儲存已讀狀態，請重試";
+      }
+    });
     return article;
   }
 
@@ -139,16 +168,29 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     byId(id).replaceChildren(...content);
   }
 
+  function reviews() {
+    return snapshot.canReview ? snapshot.items.filter(item => item.status === "pending") : [];
+  }
+
+  function renderUnreadCounts() {
+    const records = snapshot.items.map(issueVersion).filter(key => isUnread(key, "records"));
+    const review = reviews().map(issueVersion).filter(key => isUnread(key, "review"));
+    showCount("issue-nav-unread", new Set([...records, ...review]).size);
+    showCount("issue-records-unread", records.length);
+    showCount("issue-review-unread", review.length);
+  }
+
+  function updateReadStates() {
+    renderUnreadCounts();
+    byId("dafu-module").querySelectorAll(".issue-result").forEach(renderReadStatus);
+  }
+
   function renderLists() {
     byId("issue-tab-review").hidden = !snapshot.canReview;
     if (!snapshot.canReview && activeTab === "review") selectTab("records");
-    const notices = snapshot.notices;
-    showCount("issue-nav-unread", notices.filter(notice => notice.scopes.some(scope => unreadIn(notice, scope))).length);
-    for (const scope of ["records", "review"]) {
-      showCount("issue-" + scope + "-unread", notices.filter(notice => unreadIn(notice, scope)).length);
-    }
+    renderUnreadCounts();
     renderList("issue-record-list", snapshot.items, "目前沒有異常單。");
-    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", "review");
+    renderList("issue-review-list", reviews(), "目前沒有待審核的異常單。", "review");
     if (resumeMachine) {
       renderList("resume-issues", snapshot.items.filter(item => code(item.machine) === code(resumeMachine)), "此機台目前沒有異常單。");
     }
@@ -256,7 +298,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     window.addEventListener("storage", event => {
       if (event.key !== markKey) return;
       marks = readMarks();
-      renderLists();
+      updateReadStates();
     });
     window.addEventListener("focus", refresh);
     navigator.permissions?.query({ name: "notifications" }).then(permission => {
