@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-parts-020">
-  <link rel="stylesheet" href="./machines.css?v=dafu-catalog-20261215">
+  <link rel="stylesheet" href="./machines.css?v=dafu-stock-030">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-parts-020"></script>
-  <script defer src="./machines.js?v=dafu-catalog-20261215"></script>
+  <script defer src="./machines.js?v=dafu-stock-030"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -69,10 +69,20 @@
             <p id="parts-status" class="machine-note panel-status" role="status"></p>
             <div class="table-scroll" tabindex="0" role="region" aria-label="設備 Parts 清單">
               <table class="parts-table">
-                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">應入</th><th scope="col">已入</th><th scope="col">數量核對</th></tr></thead>
+                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">料件編號</th><th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th><th scope="col">需求量</th><th scope="col">剩餘庫存</th><th scope="col">數量核對</th></tr></thead>
                 <tbody id="parts-rows"></tbody>
               </table>
             </div>
+            <details class="shipment-panel" id="ship-panel" hidden>
+              <summary>出貨 KEY IN</summary>
+              <form id="ship-form">
+                <div class="shipment-part"><label for="ship-part">出貨部品</label><select id="ship-part" required></select></div>
+                <div><label for="ship-quantity">出貨數量</label><input id="ship-quantity" type="number" inputmode="numeric" min="1" max="999999999" step="1" required></div>
+                <div><label for="ship-by">領料人</label><input id="ship-by" maxlength="100" required></div>
+                <button class="primary-btn" type="submit" id="ship-save">確認出貨</button>
+              </form>
+              <p id="ship-status" class="field-hint" role="status"></p>
+            </details>
           </section>
           <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
             <p class="panel-status machine-note">異常單功能規劃中。</p>

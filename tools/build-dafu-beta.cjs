@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.2.0";
+const version = "0.3.0";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -42,24 +42,25 @@ function sampleData() {
         item("PO-DEMO-002", "06", "DEMO-C004", "鋁擠 40×80", "鋁擠", "矩形鋁擠", "40×80", 12),
       ],
     },
+    initialStock: { "DEMO-C001": 10, "DEMO-C002": 2, "DEMO-C003": 120 },
     parts: {
-      [machine]: {
-        ledgerAvailable: true, planAvailable: true,
-        parts: [
-          { category: "鋁擠", item: aluminum, partNumber: "DEMO-C001", expected: 10, received: 10, status: "matched" },
-          { category: "鈑金件", item: bracket, partNumber: "DEMO-C002", expected: 4, received: 2, status: "short" },
-          { category: "螺絲", item: "六角螺絲 M6", partNumber: "DEMO-C003", expected: 100, received: 120, status: "over" },
-        ],
-      },
+      [machine]: [
+        { category: "鋁擠", item: aluminum, partNumber: "DEMO-C001", fabrication: "JOB-DEMO-01", tracking: "0291", expected: 10 },
+        { category: "鈑金件", item: bracket, partNumber: "DEMO-C002", fabrication: "JOB-DEMO-01", tracking: "0292", expected: 4 },
+        { category: "螺絲", item: "六角螺絲 M6", partNumber: "DEMO-C003", fabrication: "", tracking: "", expected: 100 },
+      ],
+      "BETA-M02": [
+        { category: "鋁擠", item: aluminum, partNumber: "DEMO-C001", fabrication: "JOB-DEMO-02", tracking: "0293", expected: 8 },
+      ],
     },
     log: {
       [machine]: {
         ledgerAvailable: true, hasPickup: true, nextBefore: null,
         events: [
           { id: "DEMO-OUT-1", direction: "pickup", at: "2026-01-09T05:30:00.000Z", item: aluminum,
-            quantity: 4, takenBy: "範例領料人", releasedBy: "範例放行人", pallet, box },
+            quantity: 4, takenBy: "範例領料人", releasedBy: "範例放行人", partNumber: "DEMO-C001", pallet, box },
           { id: "DEMO-IN-1", direction: "inbound", at: "2026-01-06T01:00:00.000Z", item: aluminum,
-            partNumber: "DEMO-C001", quantity: 10, enteredBy: "範例倉管", note: "範例資料" },
+            partNumber: "DEMO-C001", quantity: 14, enteredBy: "範例倉管", note: "範例資料" },
         ],
       },
     },
@@ -75,6 +76,20 @@ function installDemo(sample) {
   const descriptionKey = ({ category, type, item, unit }) => JSON.stringify([category, type, item, unit]);
   const excel = sample.catalog.items.map(({ partNumber, category, type, item, spec, unit }) =>
     ({ origin: "excel", partNumber, category, type, item, spec, unit }));
+  const shipments = ledger => Object.values(ledger.shipments || {});
+  const inbound = ledger => Object.values(ledger.receipts).map(({ fingerprint, ack }) => ({
+    ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber,
+  }));
+  function stock(ledger, machine) {
+    const balances = new Map(Object.entries(sample.initialStock));
+    for (const row of inbound(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) + row.quantity);
+    for (const row of shipments(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) - row.quantity);
+    const parts = (sample.parts[machine] || []).map(part => {
+      const available = balances.get(part.partNumber) || 0;
+      return { ...part, available, status: available >= part.expected ? "sufficient" : "short" };
+    });
+    return { parts, ledgerAvailable: true, planAvailable: !!parts.length, shippingEnabled: !!parts.length };
+  }
 
   window.DS_PORTAL_CONTEXT = { embedded: true };
   window.DS_PORTAL_BRIDGE = {
@@ -86,8 +101,33 @@ function installDemo(sample) {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
       if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
       if (action === "list") return sample.list;
-      if (action === "parts") return sample.parts[input.machine] || { parts: [], planAvailable: false, ledgerAvailable: true };
-      return sample.log[input.machine] || { events: [], hasPickup: false, nextBefore: null, ledgerAvailable: true };
+      const ledger = read();
+      if (action === "parts") return stock(ledger, input.machine);
+      const received = inbound(ledger).filter(row => row.machine === input.machine)
+        .map(row => ({ ...row, at: row.recordedAt, direction: "inbound", enteredBy: "範例倉管" }));
+      const sent = shipments(ledger).filter(row => row.machine === input.machine)
+        .map(row => ({ ...row, at: row.shippedAt, direction: "pickup", releasedBy: "範例倉管" }));
+      const events = [...received, ...sent, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
+      return { events, hasPickup: events.some(row => row.direction === "pickup"), nextBefore: null, ledgerAvailable: true };
+    },
+    saveDafuShipment: async (_account, order) => {
+      const ledger = read();
+      ledger.shipments ||= {};
+      const fail = message => ({ state: "error", message });
+      const fingerprint = JSON.stringify(order);
+      const prior = ledger.shipments[order.id];
+      if (prior) return prior.fingerprint === fingerprint ? prior.ack : fail("出貨編號與既有資料衝突");
+      const part = stock(ledger, order.machine).parts.find(row => row.partNumber === order.partNumber &&
+        row.item === order.item && row.fabrication === order.fabrication && row.tracking === order.tracking);
+      if (!part) return fail("查無這筆部品");
+      if (!order.takenBy?.trim() || !Number.isSafeInteger(order.quantity) || order.quantity <= 0 || order.quantity > part.available) {
+        return fail("請核對領料人與出貨數量");
+      }
+      const shippedAt = new Date().toISOString();
+      const ack = { id: order.id, state: "synced", shippedAt };
+      ledger.shipments[order.id] = { ...order, shippedAt, fingerprint, ack };
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      return ack;
     },
     saveDafuReceipts: async (_account, records) => {
       const ledger = read();

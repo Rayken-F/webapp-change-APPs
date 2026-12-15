@@ -3,10 +3,7 @@
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
-  const partsLabels = {
-    matched: "相符", short: "短缺", over: "超收", unknown: "待核對",
-    ambiguous: "明細重複待對應", unmatched: "待對應料件", unitConflict: "單位待核對",
-  };
+  const partsLabels = { sufficient: "充足", short: "短缺" };
   const eventTime = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -68,6 +65,7 @@
     if (intake && !byId("warehouse").hidden && !byId("barcode").readOnly) {
       byId("barcode").focus({ preventScroll: true });
     }
+    if (!intake && selected?.activeTab === "parts") void loadParts(selected);
   }
 
   function renderMachines() {
@@ -155,6 +153,15 @@
     byId("log-more").hidden = true;
     byId("machine-list").hidden = true;
     byId("machine-resume").hidden = false;
+    byId("ship-panel").open = false;
+    byId("ship-form").reset();
+    shipMessage("");
+    selected.shipmentPending = readPendingShipment(selected);
+    if (selected.shipmentPending) {
+      byId("ship-panel").open = true;
+      shipMessage("有一筆出貨尚未確認，請重送同一筆");
+    }
+    renderShipmentForm(selected);
     window.scrollTo(0, 0);
     byId("resume-machine").focus({ preventScroll: true });
     setTab("parts");
@@ -180,50 +187,62 @@
       byId("panel-" + key).hidden = key !== tab;
     }
     byId("refresh-resume").disabled = tab === "issues";
-    if (tab === "parts" && !selected.partsLoaded) void loadParts(selected);
+    if (tab === "parts") void loadParts(selected);
     if (tab === "log" && !selected.logLoaded) void loadLog(selected, false);
   }
 
   function renderParts(data) {
     const hints = [];
-    if (!data.planAvailable) hints.push("尚未提供此機台的應入清單");
-    if (!data.ledgerAvailable) hints.push("入料紀錄尚未接上");
-    if (data.ledgerAvailable) hints.push("已入數量以後台確認的 KEY IN 為準");
+    if (!data.planAvailable) hints.push("尚未建立此機台的 Parts 清單");
+    if (!data.ledgerAvailable) hints.push("入料或出貨紀錄尚未接上");
+    else if (!data.parts.every(part => Object.hasOwn(part, "available"))) hints.push("後台尚未支援庫存餘量");
+    else if (data.planAvailable) {
+      hints.push("剩餘庫存依已確認的入料與出貨計算，同料號各機台共用");
+      if (data.parts.some(part => !part.status)) hints.push("有明細缺少需求量或庫存紀錄待核對");
+    }
     byId("parts-status").textContent = hints.join("。") + "。";
     if (!data.parts.length) {
-      emptyRow(byId("parts-rows"), 5, "目前沒有可顯示的 Parts");
+      emptyRow(byId("parts-rows"), 8, "目前沒有可顯示的 Parts");
       return;
     }
     const fragment = document.createDocumentFragment();
     for (const part of data.parts) {
       const row = element("tr");
-      for (const value of [part.category || "—", part.item, part.expected ?? "—", part.received ?? "—"]) {
+      for (const value of [
+        part.category || "—", part.item, part.partNumber || "—", part.fabrication || "—",
+        part.tracking || "—", part.expected ?? "—", part.available ?? "—",
+      ]) {
         row.insertCell().textContent = value;
       }
-      if (part.partNumber) row.cells[1].append(element("div", part.partNumber, "machine-note"));
-      row.insertCell().append(element("span", partsLabels[part.status] || "待核對", "parts-state " + part.status));
+      const label = partsLabels[part.status];
+      const state = row.insertCell();
+      if (label) state.append(element("span", label, "parts-state " + part.status));
+      else state.textContent = "—";
       fragment.append(row);
     }
     byId("parts-rows").replaceChildren(fragment);
   }
 
-  async function loadParts(detail) {
-    if (detail.partsRequest) return;
+  async function loadParts(detail, refreshAfterShipment = false) {
+    if (detail.partsRequest && !refreshAfterShipment) return;
+    detail.partsRequest?.abort();
     const controller = new AbortController();
     detail.partsRequest = controller;
-    byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
+    if (!detail.partsLoaded) byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
     try {
       const data = await request("parts", { machine: detail.machine.machine }, controller);
-      if (selected !== detail) return;
+      if (selected !== detail || detail.partsRequest !== controller) return;
       if (!Array.isArray(data.parts)) throw new Error("設備 Parts 清單回應不完整");
       renderParts(data);
       detail.partsLoaded = true;
+      detail.stock = data;
+      renderShipmentForm(detail);
     } catch (error) {
-      if (selected !== detail) return;
+      if (selected !== detail || detail.partsRequest !== controller) return;
       const problem = controller.signal.aborted ? "讀取逾時" : error.message;
       byId("parts-status").textContent = problem + "。請按「更新履歷」重試。";
     } finally {
-      detail.partsRequest = null;
+      if (detail.partsRequest === controller) detail.partsRequest = null;
     }
   }
 
@@ -242,7 +261,8 @@
       ? "入料 KEY IN 人員 " + (event.enteredBy || "未填")
       : "領料人 " + (event.takenBy || "未填") + " · 放行人 " + (event.releasedBy || "未填");
     paragraph.append(element("p", actor, "event-person"));
-    const references = [event.partNumber, event.pallet && `P 單 ${event.pallet}`, event.box && `B 單 ${event.box}`, event.note].filter(Boolean);
+    const drawing = [event.fabrication, event.tracking].filter(Boolean).join("~");
+    const references = [event.partNumber, drawing, event.pallet && `P 單 ${event.pallet}`, event.box && `B 單 ${event.box}`, event.note].filter(Boolean);
     if (references.length) paragraph.append(element("p", references.join(" · "), "event-detail"));
     return paragraph;
   }
@@ -278,6 +298,124 @@
     }
   }
 
+  function shipmentKey(detail) {
+    return "ds-dafu-shipment:" + JSON.stringify([account, detail.machine.machine]);
+  }
+
+  function readPendingShipment(detail) {
+    try {
+      return JSON.parse(localStorage.getItem(shipmentKey(detail)));
+    } catch {
+      return null;
+    }
+  }
+
+  function shipMessage(message, error = false) {
+    const status = byId("ship-status");
+    status.textContent = message;
+    status.dataset.error = error;
+  }
+
+  function shipPartKey({ item, partNumber, fabrication = "", tracking = "" }) {
+    return JSON.stringify([item, partNumber, fabrication, tracking]);
+  }
+
+  function renderShipmentForm(detail) {
+    const pending = detail.shipmentPending;
+    const panel = byId("ship-panel");
+    panel.hidden = !pending && !detail.stock?.shippingEnabled;
+    const select = byId("ship-part");
+    const previous = pending ? shipPartKey(pending) : select.value;
+    const choices = new Map((detail.stock?.parts || [])
+      .filter(part => part.partNumber && part.available > 0)
+      .map(part => [shipPartKey(part), part]));
+    if (pending && !choices.has(previous)) choices.set(previous, pending);
+    detail.shipParts = choices;
+    select.replaceChildren(new Option("請選出貨部品", ""));
+    for (const [key, part] of choices) {
+      const drawing = [part.fabrication, part.tracking].filter(Boolean).join("~");
+      const label = [part.item, part.partNumber, drawing, part.available != null && `庫存 ${part.available}`].filter(Boolean);
+      select.add(new Option(label.join(" · "), key));
+    }
+    select.value = choices.has(previous) ? previous : "";
+    const locked = !!pending || detail.shipmentSending || !choices.size;
+    for (const id of ["ship-part", "ship-quantity", "ship-by"]) byId(id).disabled = locked;
+    if (pending) {
+      byId("ship-quantity").value = pending.quantity;
+      byId("ship-by").value = pending.takenBy;
+    }
+    byId("ship-save").disabled = detail.shipmentSending || !choices.size;
+    byId("ship-save").textContent = pending ? "重送此筆出貨" : "確認出貨";
+  }
+
+  async function submitShipment(detail, draft) {
+    const key = shipmentKey(detail);
+    const saved = readPendingShipment(detail);
+    const pending = saved || detail.shipmentPending || draft;
+    if (!pending) return;
+    localStorage.setItem(key, JSON.stringify(pending));
+    detail.shipmentPending = pending;
+    if (selected === detail) renderShipmentForm(detail);
+    if (saved && draft && saved.id !== draft.id) throw new Error("這台機器已有另一筆出貨等待確認");
+    const access = session();
+    if (access?.active !== account || typeof access.bridge.saveDafuShipment !== "function") {
+      throw new Error("請重新登入 DS 工作台以送出出貨");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let result;
+    try {
+      result = await access.bridge.saveDafuShipment(account, pending, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (result.state !== "error" && (result.state !== "synced" || result.id !== pending.id || !result.shippedAt)) {
+      throw new Error("出貨回執不完整");
+    }
+    localStorage.removeItem(key);
+    detail.shipmentPending = null;
+    if (result.state === "synced") {
+      detail.logLoaded = false;
+      try { localStorage.setItem("ds-dafu-stock-update", pending.id); } catch {}
+    }
+    if (selected !== detail) return;
+    if (result.state === "synced") byId("ship-form").reset();
+    shipMessage(result.state === "synced" ? "出貨已確認，已扣除庫存" : result.message, result.state === "error");
+    void loadParts(detail, true);
+  }
+
+  async function ship(event) {
+    event.preventDefault();
+    const detail = selected;
+    if (!detail || detail.shipmentSending) return;
+    let draft;
+    if (!detail.shipmentPending) {
+      const part = detail.shipParts.get(byId("ship-part").value);
+      const quantity = Number(byId("ship-quantity").value);
+      const takenBy = byId("ship-by").value.trim();
+      if (!part || !takenBy || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > part.available) {
+        shipMessage("請選擇部品、填寫領料人，出貨數量不可超過庫存", true);
+        return;
+      }
+      const { item, partNumber, fabrication, tracking } = part;
+      draft = { id: crypto.randomUUID(), machine: detail.machine.machine, item, partNumber, fabrication, tracking, quantity, takenBy };
+    }
+    detail.shipmentSending = true;
+    renderShipmentForm(detail);
+    shipMessage("正在等候出貨確認…");
+    try {
+      if (navigator.locks) await navigator.locks.request(shipmentKey(detail), () => submitShipment(detail, draft));
+      else await submitShipment(detail, draft);
+    } catch (error) {
+      if (selected === detail) shipMessage(detail.shipmentPending
+        ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。這筆已保留，請按「重送此筆出貨」。"
+        : "本機無法保留出貨資料，請確認瀏覽器允許儲存", true);
+    } finally {
+      detail.shipmentSending = false;
+      if (selected === detail) renderShipmentForm(detail);
+    }
+  }
+
   function start() {
     const access = session();
     if (!access || account) return;
@@ -288,6 +426,12 @@
     byId("machine-search").addEventListener("input", renderMachines);
     byId("refresh-machines").addEventListener("click", loadMachines);
     byId("back-to-machines").addEventListener("click", backToPlan);
+    byId("ship-form").addEventListener("submit", ship);
+    const refreshVisibleParts = () => {
+      if (!document.hidden && !byId("machine-browser").hidden && selected?.activeTab === "parts") void loadParts(selected);
+    };
+    document.addEventListener("visibilitychange", refreshVisibleParts);
+    window.addEventListener("storage", event => { if (event.key === "ds-dafu-stock-update") refreshVisibleParts(); });
     byId("refresh-resume").addEventListener("click", () => {
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);

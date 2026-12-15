@@ -814,6 +814,14 @@ window.DS_PORTAL_BRIDGE=Object.freeze({
     }
     const api=records.some(record=>record.partChoice)?"portal_dafu_receipts_save_parts":"portal_dafu_receipts_save";
     return portalPost(api,{records},{signal});
+  },
+  saveDafuShipment:(account,shipment,signal)=>{
+    if(!getToken()||!permission("dafu_warehouse_enabled")||state.authUser?.account!==account){
+      const error=new Error("請回 DS 工作台確認大福倉儲權限");
+      error.code="DAFU_PERMISSION_DENIED";
+      throw error;
+    }
+    return portalPost("portal_dafu_shipments_save",shipment,{signal});
   }
 });
 
