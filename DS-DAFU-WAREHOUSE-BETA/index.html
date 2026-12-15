@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.4.5</title>
+  <title>大福倉儲 BETA 0.4.6</title>
 
 
 
@@ -346,6 +346,9 @@ td.empty { text-align: center; color: var(--muted); }
 .pickup-review-kind { flex-shrink: 0; color: #cddaff; }
 .pickup-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .pickup-status:not(:empty) { margin-bottom: 10px; }
+.pickup-switch { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.pickup-switch .machine-note { margin: 0; }
+.pickup-switch > button { flex-shrink: 0; }
 #complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
 .machine-table th, .machine-table td { padding: 8px 10px; }
@@ -431,7 +434,7 @@ td.empty { text-align: center; color: var(--muted); }
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.4.5</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.4.6</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -443,7 +446,10 @@ td.empty { text-align: center; color: var(--muted); }
         <header class="machine-heading machine-list-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
           <div class="machine-actions machine-list-actions">
-            <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
+            <div class="pickup-switch" id="pickup-switch" hidden>
+              <p class="machine-note" id="pickup-hint" role="status" hidden>勾選已提貨的 Ready 項目。</p>
+              <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false">提貨完成</button>
+            </div>
             <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
           </div>
         </header>
@@ -1813,7 +1819,8 @@ start();
     status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。P／B 單對照尚未提供"}`;
     const body = byId("machine-rows");
     const manager = plan.canCompletePickup === true;
-    byId("complete-pickup").hidden = !manager;
+    byId("pickup-switch").hidden = !manager;
+    byId("pickup-hint").hidden = !pickupMode || !!pickupPending || pickupSending;
     byId("complete-pickup").disabled = pickupSending || !!pickupPending;
     byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
     byId("pickup-status").hidden = !manager;
@@ -2303,7 +2310,7 @@ start();
     if (!plan?.canCompletePickup || pickupPending || pickupSending) return;
     pickupMode = !pickupMode;
     if (!pickupMode) pickupSelection.clear();
-    pickupMessage(pickupMode ? "勾選已提貨的 Ready 項目。" : "");
+    pickupMessage("");
     renderMachines();
   }
 
