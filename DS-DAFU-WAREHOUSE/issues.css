@@ -92,6 +92,6 @@
   .warehouse-meta { gap: 6px; }
   .warehouse-pill { padding: 4px 7px; }
   .dafu-view-switch { gap: 6px; }
-  .dafu-view-switch button { padding-inline: 8px; font-size: .86rem; }
+  .dafu-view-switch button { min-height: 42px; padding-inline: 7px; font-size: .82rem; }
   .issue-card { padding: 13px; }
 }

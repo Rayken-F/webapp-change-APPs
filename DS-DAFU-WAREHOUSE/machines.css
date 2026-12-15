@@ -3,7 +3,7 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-.dafu-view-switch button { min-height: 42px; }
+.dafu-view-switch button { min-height: 36px; padding: 5px 9px; font-size: .875rem; }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
