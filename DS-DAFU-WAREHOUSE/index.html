@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-parts-020">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-045">
+  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-046">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-parts-020"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-045"></script>
+  <script defer src="./machines.js?v=dafu-dispatch-046"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -24,7 +24,10 @@
         <header class="machine-heading machine-list-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
           <div class="machine-actions machine-list-actions">
-            <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
+            <div class="pickup-switch" id="pickup-switch" hidden>
+              <p class="machine-note" id="pickup-hint" role="status" hidden>勾選已提貨的 Ready 項目。</p>
+              <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false">提貨完成</button>
+            </div>
             <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
           </div>
         </header>

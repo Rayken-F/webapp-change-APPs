@@ -74,6 +74,9 @@
 .pickup-review-kind { flex-shrink: 0; color: #cddaff; }
 .pickup-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .pickup-status:not(:empty) { margin-bottom: 10px; }
+.pickup-switch { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.pickup-switch .machine-note { margin: 0; }
+.pickup-switch > button { flex-shrink: 0; }
 #complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
 .machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
 .machine-table th, .machine-table td { padding: 8px 10px; }

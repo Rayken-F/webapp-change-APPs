@@ -93,7 +93,8 @@
     status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。P／B 單對照尚未提供"}`;
     const body = byId("machine-rows");
     const manager = plan.canCompletePickup === true;
-    byId("complete-pickup").hidden = !manager;
+    byId("pickup-switch").hidden = !manager;
+    byId("pickup-hint").hidden = !pickupMode || !!pickupPending || pickupSending;
     byId("complete-pickup").disabled = pickupSending || !!pickupPending;
     byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
     byId("pickup-status").hidden = !manager;
@@ -583,7 +584,7 @@
     if (!plan?.canCompletePickup || pickupPending || pickupSending) return;
     pickupMode = !pickupMode;
     if (!pickupMode) pickupSelection.clear();
-    pickupMessage(pickupMode ? "勾選已提貨的 Ready 項目。" : "");
+    pickupMessage("");
     renderMachines();
   }
 
