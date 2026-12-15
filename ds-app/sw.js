@@ -1,12 +1,12 @@
 "use strict";
 
-const CACHE="ds-app-shell-dafu-stock-030";
+const CACHE="ds-app-shell-dafu-dispatch-040";
 
 const STATIC=[
   "./",
   "./index.html",
   "./app.css",
-  "./app.js?v=dafu-stock-030",
+  "./app.js?v=dafu-dispatch-040",
   "./rt-schedule-model.js",
   "./rt-schedule-board.js",
   "./rt-schedule-board.css",
