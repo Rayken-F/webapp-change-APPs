@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-0411">
+  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-0412">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-048"></script>
+  <script defer src="./machines.js?v=dafu-dispatch-0412"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -75,6 +75,10 @@
             <button type="button" class="text-btn" id="ship-close">關閉</button>
           </div>
           <form id="ship-form">
+            <div class="shipment-full" id="ship-existing-label" hidden>
+              <label for="ship-existing">要變更的 P 單</label>
+              <select id="ship-existing"></select>
+            </div>
             <div class="shipment-full" id="ship-shared-label" hidden>
               <label class="machine-check"><input id="ship-shared" type="checkbox" aria-describedby="ship-shared-note">跟隨設備出貨</label>
               <p class="machine-note" id="ship-shared-note" hidden>共用設備的實體棧板，請填這批單品自己的 P 單。</p>
@@ -82,9 +86,21 @@
             <div><label for="ship-pallet">P 單號（必填）</label><input id="ship-pallet" maxlength="80" autocomplete="off" required></div>
             <div><label for="ship-boxes">B 單號（選填）</label><input id="ship-boxes" maxlength="2450" autocomplete="off" placeholder="多張 B 單以逗號分隔"></div>
             <p id="ship-pending-stock" class="machine-note shipment-full" hidden></p>
-            <button class="primary-btn" type="submit" id="ship-save">送出</button>
+            <div class="shipment-full machine-actions shipment-actions">
+              <button class="primary-btn" type="submit" id="ship-save">送出</button>
+              <button class="secondary-btn" type="button" id="ship-cancel" aria-haspopup="dialog" hidden>取消出貨</button>
+            </div>
           </form>
+          <p id="ship-stale" class="field-hint" role="status" hidden>出貨資料已更新，請關閉後重新開啟表單。</p>
           <p id="ship-status" class="field-hint" role="status"></p>
+          <dialog class="pickup-review" id="ship-cancel-review" aria-labelledby="ship-cancel-title" aria-describedby="ship-cancel-note">
+            <h2 id="ship-cancel-title"></h2>
+            <p class="machine-note" id="ship-cancel-note"></p>
+            <div class="pickup-review-actions">
+              <button class="secondary-btn" type="button" id="ship-cancel-back" autofocus>返回</button>
+              <button class="primary-btn" type="button" id="ship-cancel-confirm">確認取消出貨</button>
+            </div>
+          </dialog>
         </section>
         <div class="card resume-summary">
           <span class="machine-note">機台番號</span>

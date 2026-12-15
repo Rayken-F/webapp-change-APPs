@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.4.11";
+const version = "0.4.12";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -78,21 +78,58 @@ function installDemo(sample) {
     ({ origin: "excel", partNumber, category, type, item, spec, unit }));
   const shipments = ledger => Object.values(ledger.shipments || {});
   const dispatches = ledger => Object.values(ledger.dispatches || {}).flatMap(operation => operation.events);
+  const writeLedger = (write) => navigator.locks ? navigator.locks.request(storageKey, write) : write();
+  const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
+  function applyDispatch(lane, entry) {
+    const { action, previousPallet, pallet, shared, kind } = entry;
+    if (action === "update" || action === "cancel") {
+      lane.orders = lane.orders.filter(order => order.pallet !== previousPallet);
+      if (action === "cancel" || pallet !== previousPallet) lane.removedPallets.add(previousPallet);
+    }
+    if (action === "prepare" || action === "update") {
+      if (action === "update") lane.updatedPallets.add(pallet);
+      lane.removedPallets.delete(pallet);
+      const boxes = entry.boxes.length ? entry.boxes : [""];
+      lane.orders.push(...boxes.map(box => ({ pallet, box, item: entry.stock?.item, kind, shared })));
+    }
+    lane.revision = entry.revision;
+    lane.status = action === "complete" ? "Delivery" : lane.orders.length ? "Ready" : "Processing";
+  }
+
+  function emptyLane() {
+    return { orders: [], removedPallets: new Set(), updatedPallets: new Set() };
+  }
+
   function currentShipping(ledger, machine) {
     const shipping = {};
-    for (const entry of dispatches(ledger).filter(row => row.machine === machine)) {
-      const lane = shipping[entry.kind] ||= { orders: [] };
-      if (entry.action === "prepare") {
-        const boxes = entry.boxes.length ? entry.boxes : [""];
-        lane.orders.push(...boxes.map(box => ({
-          pallet: entry.pallet, box, item: entry.stock?.item, kind: entry.kind, shared: entry.shared,
-        })));
-      }
-      lane.revision = entry.revision;
-      lane.status = entry.action === "prepare" ? "Ready" : "Delivery";
+    for (const entry of dispatches(ledger)) {
+      if (entry.machine === machine) applyDispatch(shipping[entry.kind] ||= emptyLane(), entry);
     }
     return shipping;
+  }
+
+  function dispatchOrderSummary(orders) {
+    const groups = new Map();
+    for (const { pallet, box, shared } of orders) {
+      const key = JSON.stringify([pallet, shared]);
+      if (!groups.has(key)) groups.set(key, { pallet, shared, boxes: [] });
+      if (box) groups.get(key).boxes.push(box);
+    }
+    return [...groups.values()].map(({ pallet, shared, boxes }) => ({ pallet, shared, box: boxes.join("\n") }));
+  }
+
+  function palletInUse(ledger, pallet, machine, kind, previousPallet) {
+    return sample.list.machines.some(row => {
+      const ownMachine = row.machine === machine;
+      const lanes = currentShipping(ledger, row.machine);
+      const active = Object.entries(lanes).some(([laneKind, lane]) => {
+        if (ownMachine && laneKind === kind && pallet === previousPallet) return false;
+        return lane.orders.some(order => order.pallet === pallet);
+      });
+      return active || (!(ownMachine && kind === "equipment") && !lanes.equipment?.removedPallets.has(pallet) &&
+        row.orders.some(order => orderCode(order.pallet) === pallet));
+    });
   }
   const inbound = ledger => Object.values(ledger.receipts).map(({ fingerprint, ack }) => ({
     ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber, unit: ack.binding.unit, confirmedAt: ack.receivedAt,
@@ -123,11 +160,18 @@ function installDemo(sample) {
       if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
       const ledger = read();
       if (action === "list") return {
-        ...sample.list, dispatchAvailable: true, canCompletePickup: manager,
+        ...sample.list, dispatchAvailable: true, dispatchChangesAvailable: true, canCompletePickup: manager,
         machines: sample.list.machines.map(row => {
-          const shipping = currentShipping(ledger, row.machine);
+          const lanes = currentShipping(ledger, row.machine);
+          const equipment = lanes.equipment;
+          const shipping = Object.fromEntries(Object.entries(lanes).map(([kind, { orders, status, revision }]) =>
+            [kind, { orders, status, revision }]));
           const prepared = Object.values(shipping).flatMap(lane => lane.orders);
-          const orders = row.orders.filter(order => !shipping.equipment?.orders.some(saved => saved.pallet === order.pallet && saved.box === order.box));
+          const orders = row.orders.filter(order => {
+            const pallet = orderCode(order.pallet);
+            return !equipment?.removedPallets.has(pallet) && !equipment?.updatedPallets.has(pallet) &&
+              !equipment?.orders.some(saved => saved.pallet === pallet && saved.box === orderCode(order.box));
+          });
           return { ...row, shipping, orders: [...orders, ...prepared] };
         }),
       };
@@ -139,22 +183,19 @@ function installDemo(sample) {
         }));
       const sent = shipments(ledger).filter(row => row.machine === input.machine)
         .map(row => ({ ...row, at: row.shippedAt, direction: "pickup", releasedBy: "範例倉管" }));
-      const dispatchOrders = new Map();
+      const dispatchLanes = {};
       const prepared = dispatches(ledger).filter(row => row.machine === input.machine).map(row => {
-        const box = row.boxes?.join("\n");
-        if (row.action === "prepare") {
-          if (!dispatchOrders.has(row.kind)) dispatchOrders.set(row.kind, []);
-          dispatchOrders.get(row.kind).push({ pallet: row.pallet, box, shared: row.shared });
-        }
-        return { ...row.stock, ...row, direction: row.action, box,
+        const lane = dispatchLanes[row.kind] ||= emptyLane();
+        applyDispatch(lane, row);
+        return { ...row.stock, ...row, direction: row.action, box: row.boxes?.join("\n"),
           releasedBy: row.action === "complete" ? "範例 Manager" : "範例倉管",
-          orders: row.action === "complete" ? (dispatchOrders.get(row.kind) || []).slice() : undefined,
+          orders: row.action === "complete" ? dispatchOrderSummary(lane.orders) : undefined,
         };
       });
       const events = [...received, ...sent, ...prepared, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
       return { events, hasPickup: events.some(row => row.direction !== "inbound"), nextBefore: null, ledgerAvailable: true };
     },
-    saveDafuDispatch: async (_account, change) => {
+    saveDafuDispatch: (_account, change) => writeLedger(() => {
       if (change.action === "complete" && !manager) throw new Error("只有 Manager 可確認提貨完成");
       const ledger = read();
       ledger.dispatches ||= {};
@@ -165,7 +206,8 @@ function installDemo(sample) {
       const at = new Date().toISOString();
       let events;
       if (change.action === "complete") {
-        if (!change.selections?.length || change.selections.some(row => {
+        const targets = new Set(change.selections?.map(({machine, kind}) => JSON.stringify([machine, kind])));
+        if (!change.selections?.length || targets.size !== change.selections.length || change.selections.some(row => {
           const lane = currentShipping(ledger, row.machine)[row.kind];
           return lane?.status !== "Ready" || lane.revision !== row.revision;
         })) return fail("選取的出貨狀態已更新，請重新勾選");
@@ -173,41 +215,49 @@ function installDemo(sample) {
           ...row, action: "complete", at, revision: change.id + ":" + index,
         }));
       } else {
-        const { machine, kind, pallet, boxes = [], shared, stock: item } = change;
-        if (change.action !== "prepare" || !sample.list.machines.some(row => row.machine === machine) ||
-            !["equipment", "parts"].includes(kind) || typeof pallet !== "string" || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(pallet) ||
-            (shared === true && kind !== "parts") || !Array.isArray(boxes) || boxes.length > 30 ||
-            boxes.some(box => typeof box !== "string" || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(box))) {
+        const { action, machine, kind, pallet, boxes = [], shared, stock: item, revision } = change;
+        const validOrder = value => typeof value === "string" && /^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(value.trim());
+        const edit = action === "update" || action === "cancel";
+        if ((!edit && action !== "prepare") || !sample.list.machines.some(row => row.machine === machine) ||
+            !["equipment", "parts"].includes(kind) || (shared === true && kind !== "parts") ||
+            (edit && !validOrder(change.previousPallet)) || (action !== "cancel" &&
+              (!validOrder(pallet) || !Array.isArray(boxes) || boxes.length > 30 || boxes.some(box => !validOrder(box))))) {
           return fail("請核對機番與 P／B 單");
         }
-        const normalizedPallet = pallet.toUpperCase();
-        const normalizedBoxes = boxes.map(box => box.toUpperCase());
+        const previousPallet = edit ? orderCode(change.previousPallet) : "";
+        const normalizedPallet = action === "cancel" ? previousPallet : orderCode(pallet);
+        const normalizedBoxes = action === "cancel" ? [] : boxes.map(orderCode);
         if (new Set(normalizedBoxes).size !== normalizedBoxes.length) return fail("B 單輸入重複");
-        const shipping = currentShipping(ledger, machine);
-        const lane = shipping[kind];
+        const lane = currentShipping(ledger, machine)[kind];
         if (lane?.status === "Delivery") return fail("此類出貨已確認提貨完成");
-        const otherLane = shipping[kind === "parts" ? "equipment" : "parts"];
-        if (otherLane?.orders.some(order => order.pallet === normalizedPallet)) {
-          return fail("設備與單品須分別填寫各自的 P 單");
+        const previous = lane?.orders.filter(order => order.pallet === previousPallet) || [];
+        if (edit && (lane?.status !== "Ready" || lane.revision !== revision || !previous.length)) {
+          return fail("出貨資料已更新，請重新開啟出貨表單");
         }
-        if (lane?.orders.some(order => order.pallet === normalizedPallet && (!boxes.length || normalizedBoxes.includes(order.box)))) {
-          return fail("此 P／B 單已登錄");
+        if (action === "cancel") {
+          normalizedBoxes.push(...previous.map(order => order.box).filter(Boolean));
+        } else if (palletInUse(ledger, normalizedPallet, machine, kind, previousPallet)) {
+          return fail("此 P 單已登錄，請使用不同的 P 單號");
         }
-        if (item) {
+        if (!edit && item) {
           const part = stock(ledger, machine).parts.find(row => row.partNumber === item.partNumber && row.item === item.item &&
             row.fabrication === item.fabrication && row.tracking === item.tracking);
           if (!part || !item.takenBy?.trim() || !Number.isSafeInteger(item.quantity) || item.quantity <= 0 || item.quantity > part.available) {
             return fail("部品或出貨數量不符，請核對庫存");
           }
         }
-        events = [{ ...change, pallet: normalizedPallet, boxes: normalizedBoxes, at, revision: change.id }];
+        events = [{
+          action, machine, kind, id: change.id, pallet: normalizedPallet, boxes: normalizedBoxes, at, revision: change.id,
+          previousPallet, shared: action === "cancel" ? previous.some(order => order.shared) : shared,
+          stock: edit ? undefined : item,
+        }];
       }
       const ack = { state: "synced", id: change.id, shippedAt: at };
       ledger.dispatches[change.id] = { fingerprint, events, ack };
       localStorage.setItem(storageKey, JSON.stringify(ledger));
       return ack;
-    },
-    saveDafuShipment: async (_account, order) => {
+    }),
+    saveDafuShipment: (_account, order) => writeLedger(() => {
       const ledger = read();
       ledger.shipments ||= {};
       const fail = message => ({ state: "error", message });
@@ -225,8 +275,8 @@ function installDemo(sample) {
       ledger.shipments[order.id] = { ...order, shippedAt, fingerprint, ack };
       localStorage.setItem(storageKey, JSON.stringify(ledger));
       return ack;
-    },
-    saveDafuReceipts: async (_account, records) => {
+    }),
+    saveDafuReceipts: (_account, records) => writeLedger(() => {
       const ledger = read();
       const results = records.map(record => {
         const { id, barcode, partChoice } = record;
@@ -259,7 +309,7 @@ function installDemo(sample) {
       });
       localStorage.setItem(storageKey, JSON.stringify(ledger));
       return { results };
-    },
+    }),
   };
 }
 
