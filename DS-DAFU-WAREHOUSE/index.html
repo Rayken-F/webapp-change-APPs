@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-parts-020">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-044">
+  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-045">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-parts-020"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-044"></script>
+  <script defer src="./machines.js?v=dafu-dispatch-045"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -24,13 +24,7 @@
         <header class="machine-heading machine-list-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
           <div class="machine-actions machine-list-actions">
-            <div class="pickup-controls">
-              <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
-              <div class="pickup-actions" id="pickup-actions" hidden>
-                <button type="button" class="primary-btn" id="confirm-pickup" disabled>確認交付</button>
-                <p id="pickup-selection" class="machine-note"></p>
-              </div>
-            </div>
+            <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false" hidden>提貨完成</button>
             <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
           </div>
         </header>
@@ -48,6 +42,19 @@
             </table>
           </div>
         </div>
+        <div class="pickup-actions" id="pickup-actions" hidden>
+          <p id="pickup-selection" class="machine-note" role="status"></p>
+          <button type="button" class="primary-btn" id="review-pickup" aria-haspopup="dialog" aria-controls="pickup-review">檢視交付</button>
+        </div>
+        <dialog class="pickup-review" id="pickup-review" aria-labelledby="pickup-review-title" aria-describedby="pickup-review-note">
+          <h2 id="pickup-review-title">確認交付</h2>
+          <p id="pickup-review-note" class="machine-note">請核對機番及出貨類別。確認後會將下列項目標記為 Delivery。</p>
+          <ul class="pickup-review-list" id="pickup-review-list" tabindex="0" aria-label="本次交付項目"></ul>
+          <div class="pickup-review-actions">
+            <button type="button" class="secondary-btn" id="cancel-pickup-review" autofocus>返回調整</button>
+            <button type="button" class="primary-btn" id="confirm-pickup">確認交付</button>
+          </div>
+        </dialog>
       </section>
 
       <section id="machine-resume" aria-labelledby="resume-machine" hidden>

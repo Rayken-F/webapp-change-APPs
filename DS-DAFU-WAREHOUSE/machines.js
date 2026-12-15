@@ -18,6 +18,7 @@
   let pickupMode = false;
   let pickupPending;
   let pickupSending = false;
+  let pickupReview;
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -95,8 +96,8 @@
     byId("complete-pickup").hidden = !manager;
     byId("complete-pickup").disabled = pickupSending || !!pickupPending;
     byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
-    byId("pickup-actions").hidden = !manager || !pickupMode;
     byId("pickup-status").hidden = !manager;
+    if (!manager && byId("pickup-review").open) byId("pickup-review").close();
     const visible = new Map(candidates.map(row => [row.machine, row.shipping]));
     for (const [key, entry] of pickupSelection) {
       const lane = visible.get(entry.machine)?.[entry.kind];
@@ -566,24 +567,55 @@
     return "ds-dafu-pickup:" + account;
   }
 
+  function pickupItems() {
+    return pickupPending?.selections ?? [...pickupSelection.values()];
+  }
+
   function renderPickupCount() {
-    const count = pickupPending?.selections?.length || pickupSelection.size;
+    const count = pickupItems().length;
+    byId("pickup-actions").hidden = !plan?.canCompletePickup || !pickupMode || !count;
     byId("pickup-selection").textContent = `已選 ${count} 項`;
-    byId("confirm-pickup").disabled = pickupSending || !count;
-    byId("confirm-pickup").textContent = pickupPending ? "重送提貨確認" : "確認交付";
+    byId("review-pickup").disabled = pickupSending;
+    byId("review-pickup").textContent = pickupPending ? "檢視待確認項目" : "檢視交付";
   }
 
   function togglePickup() {
     if (!plan?.canCompletePickup || pickupPending || pickupSending) return;
     pickupMode = !pickupMode;
     if (!pickupMode) pickupSelection.clear();
-    pickupMessage("");
+    pickupMessage(pickupMode ? "勾選已提貨的 Ready 項目。" : "");
     renderMachines();
   }
 
+  function reviewPickup() {
+    const dialog = byId("pickup-review");
+    const items = pickupItems();
+    if (!plan?.canCompletePickup || !pickupMode || pickupSending || !items.length || dialog.open) return;
+
+    pickupReview = pickupPending || { id: crypto.randomUUID(), action: "complete", selections: items };
+    byId("pickup-review-title").textContent = `確認交付（${items.length} 項）`;
+    byId("pickup-review-note").textContent = pickupPending
+      ? "請核對上次待確認的項目，再重送同一筆交付。"
+      : "請核對機番及出貨類別。確認後會將下列項目標記為 Delivery。";
+    byId("pickup-review-list").replaceChildren(...items.map(({ machine, kind }) => {
+      const row = element("li");
+      row.append(element("strong", machine), element("span", dispatchLabels[kind], "pickup-review-kind"));
+      return row;
+    }));
+    byId("cancel-pickup-review").textContent = pickupPending ? "返回" : "返回調整";
+    byId("confirm-pickup").textContent = pickupPending ? "重送提貨確認" : "確認交付";
+    dialog.showModal();
+  }
+
   async function completePickup() {
-    if (!plan?.canCompletePickup || pickupSending || (!pickupPending && !pickupSelection.size)) return;
-    const draft = pickupPending || { id: crypto.randomUUID(), action: "complete", selections: [...pickupSelection.values()] };
+    const dialog = byId("pickup-review");
+    if (!plan?.canCompletePickup || pickupSending || !dialog.open || !pickupReview) return;
+    const draft = pickupReview;
+    dialog.close();
+    if ((pickupPending && pickupPending.id !== draft.id) || JSON.stringify(pickupItems()) !== JSON.stringify(draft.selections)) {
+      pickupMessage("勾選的項目已更新，請重新檢視交付清單。", true);
+      return;
+    }
     pickupSending = true;
     renderMachines();
     pickupMessage("正在確認已勾選的交付項目…");
@@ -594,14 +626,24 @@
       });
       pickupSelection.clear();
       if (result.state === "synced") pickupMode = false;
-      pickupMessage(result.state === "synced" ? `已確認 ${draft.selections.length} 項交付（Delivery）` : result.message, result.state === "error");
+      const counts = Object.entries(dispatchLabels).map(([kind, label]) => {
+        const count = draft.selections.filter(row => row.kind === kind).length;
+        return count ? `${label} ${count} 項` : "";
+      }).filter(Boolean);
+      pickupMessage(result.state === "synced"
+        ? `已確認 ${draft.selections.length} 項交付（${counts.join("、")}）`
+        : result.message, result.state === "error");
       await loadMachines(true);
     } catch (error) {
-      pickupMessage(pickupPending ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。請重送提貨確認。"
+      pickupMessage(pickupPending ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。可檢視原項目再重送。"
         : "本機無法保留提貨資料，請確認瀏覽器允許儲存", true);
     } finally {
       pickupSending = false;
       renderMachines();
+      if (!byId("machine-list").hidden && !byId("machine-browser").hidden) {
+        const target = pickupPending ? byId("review-pickup") : byId("complete-pickup");
+        target.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -611,7 +653,7 @@
     account = access.active;
     pickupPending = readSaved(pickupKey());
     pickupMode = !!pickupPending;
-    if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，請重送提貨確認");
+    if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
     byId("show-machines").addEventListener("click", () => setView(false));
     byId("show-intake").addEventListener("click", () => setView(true));
@@ -627,6 +669,11 @@
       renderShipmentForm(selected);
     });
     byId("complete-pickup").addEventListener("click", togglePickup);
+    byId("review-pickup").addEventListener("click", reviewPickup);
+    byId("cancel-pickup-review").addEventListener("click", () => byId("pickup-review").close());
+    byId("pickup-review").addEventListener("close", () => {
+      if (!byId("pickup-review").open) pickupReview = null;
+    });
     byId("confirm-pickup").addEventListener("click", completePickup);
     const refreshVisibleMachine = () => {
       if (document.hidden || byId("machine-browser").hidden) return;
