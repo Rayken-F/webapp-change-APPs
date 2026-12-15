@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.5.0</title>
+  <title>倉儲管理系統 BETA 0.5.1</title>
 
 
 
@@ -253,16 +253,9 @@ td.empty { text-align: center; color: var(--muted); }
 }
 
 .dafu-view-switch {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 10px 16px;
-  background: #141f51;
-  border-bottom: 1px solid var(--line);
 }
 .dafu-view-switch button { min-height: 42px; }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
@@ -401,7 +394,6 @@ td.empty { text-align: center; color: var(--muted); }
 .log-more { margin: 0 14px 14px; }
 
 @media (max-width: 540px) {
-  .dafu-view-switch { padding-inline: 12px; }
   .machine-workspace { padding-bottom: 100px; }
   .machine-table { font-size: .79rem; }
   .machine-table th, .machine-table td { padding: 7px 6px; }
@@ -416,9 +408,12 @@ td.empty { text-align: center; color: var(--muted); }
 }
 
 .warehouse-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   max-width: 980px;
   margin: 0 auto;
-  padding: 18px 16px 6px;
+  padding: 0 16px;
 }
 .warehouse-header {
   display: flex;
@@ -426,7 +421,8 @@ td.empty { text-align: center; color: var(--muted); }
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  padding: 16px 18px;
+  padding: 12px 18px;
+  background: #141f51;
 }
 .warehouse-brand, .warehouse-meta {
   display: flex;
@@ -456,13 +452,20 @@ td.empty { text-align: center; color: var(--muted); }
   color: #d7e0ff;
   font-size: .82rem;
 }
-#warehouse-preview-note { flex-basis: 100%; }
+.warehouse-toolbar {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding-inline-start: 56px;
+}
 .issue-workspace { padding-top: 12px; padding-bottom: 100px; }
 .issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .issue-tabs { margin-bottom: 14px; }
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
 .issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
-.issue-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; }
 .issue-card { min-width: 0; padding: 16px; }
 .issue-card > .machine-note { margin-top: 6px; }
 .issue-fields { display: grid; gap: 12px; margin-top: 16px; }
@@ -491,12 +494,12 @@ td.empty { text-align: center; color: var(--muted); }
 .issue-state[data-state="approved"] { background: #153428; color: #79e1a8; }
 .issue-state[data-state="returned"] { background: #482542; color: #ffa8ba; }
 .issue-workspace [data-error="true"] { color: #ff9aac; }
-@media (max-width: 680px) {
-  .issue-grid { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 540px) {
   .warehouse-header-wrap { padding-inline: 12px; }
-  .warehouse-header { padding: 12px; }
+  .warehouse-header { padding: 10px 12px; gap: 8px; }
+  .warehouse-toolbar { padding-inline-start: 0; }
+  .warehouse-meta { gap: 6px; }
+  .warehouse-pill { padding: 4px 7px; }
   .dafu-view-switch { gap: 6px; }
   .dafu-view-switch button { padding-inline: 8px; font-size: .86rem; }
   .issue-card { padding: 13px; }
@@ -514,17 +517,19 @@ td.empty { text-align: center; color: var(--muted); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.0</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.1</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
         </div>
-        <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
+        <div class="warehouse-toolbar">
+          <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+            <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
+            <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
+          </nav>
+          <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
+        </div>
       </header>
     </div>
-    <nav class="dafu-view-switch" aria-label="倉儲管理系統">
-      <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
-      <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-      <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
-    </nav>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
         <header class="machine-heading machine-list-heading">
@@ -770,74 +775,55 @@ td.empty { text-align: center; color: var(--muted); }
     <main class="workspace issue-workspace" id="issue-view" aria-label="異常處理台" hidden>
       <div class="issue-tabs" role="tablist" aria-label="異常處理台功能">
         <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
-                aria-selected="true" aria-controls="issue-workbench">查詢與提報</button>
+                aria-selected="true" aria-controls="issue-workbench">提報異常</button>
         <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
                 aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單</button>
         <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
                 aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核</button>
       </div>
       <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
-        <div class="issue-grid">
-          <section class="card issue-card" aria-labelledby="issue-lookup-title">
-            <h2 id="issue-lookup-title">資料查詢</h2>
-            <p class="machine-note">用機番、P 單、B 單或異常單號查詢。</p>
-            <form id="issue-lookup" class="issue-fields">
+        <section class="card issue-card" aria-labelledby="issue-report-title">
+          <h2 id="issue-report-title">提出異常單</h2>
+          <p class="machine-note">送出後可在「異常單」查看進度。</p>
+          <form id="issue-report" class="issue-fields">
+            <div>
+              <label for="issue-machine">機番</label>
+              <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
+                     required placeholder="輸入或選擇機番">
+              <datalist id="issue-machines"></datalist>
+            </div>
+            <div>
+              <label for="issue-type">異常類型</label>
+              <select id="issue-type" name="type" required>
+                <option value="">請選擇異常類型</option>
+                <option>入料數量不符</option>
+                <option>部品短缺</option>
+                <option>部品損傷</option>
+                <option>單號異常</option>
+                <option>其他</option>
+              </select>
+            </div>
+            <div class="issue-field-pair">
               <div>
-                <label for="issue-keyword">查詢關鍵字</label>
-                <input id="issue-keyword" type="search" maxlength="100" autocomplete="off" required
-                       placeholder="輸入機番、提貨單號或異常單號">
-              </div>
-              <div class="issue-actions">
-                <button class="primary-btn" type="submit">查詢目前狀態</button>
-                <button class="secondary-btn" id="issue-clear" type="button">清除</button>
-              </div>
-            </form>
-            <p class="field-hint" id="issue-lookup-status" role="status"></p>
-            <div id="issue-lookup-results"></div>
-          </section>
-          <section class="card issue-card" aria-labelledby="issue-report-title">
-            <h2 id="issue-report-title">提出異常單</h2>
-            <p class="machine-note">選擇異常類型並說明現場狀況，送出後可在「異常單」查看進度。</p>
-            <form id="issue-report" class="issue-fields">
-              <div>
-                <label for="issue-type">異常類型</label>
-                <select id="issue-type" name="type" required>
-                  <option value="">請選擇異常類型</option>
-                  <option>入料數量不符</option>
-                  <option>部品短缺</option>
-                  <option>部品損傷</option>
-                  <option>單號異常</option>
-                  <option>其他</option>
-                </select>
+                <label for="issue-part">料件編號 <span class="optional">選填</span></label>
+                <input id="issue-part" name="part" maxlength="120" autocomplete="off">
               </div>
               <div>
-                <label for="issue-machine">機番</label>
-                <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
-                       required placeholder="輸入機番，或從查詢結果帶入">
-                <datalist id="issue-machines"></datalist>
+                <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
+                <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
               </div>
-              <div class="issue-field-pair">
-                <div>
-                  <label for="issue-part">料件編號 <span class="optional">選填</span></label>
-                  <input id="issue-part" name="part" maxlength="120" autocomplete="off">
-                </div>
-                <div>
-                  <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
-                  <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
-                </div>
-              </div>
-              <div>
-                <label for="issue-description">異常說明</label>
-                <textarea id="issue-description" name="description" rows="3" maxlength="500" required
-                          placeholder="請說明發生的情況與影響"></textarea>
-              </div>
-              <div class="issue-actions">
-                <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
-              </div>
-            </form>
-            <p class="field-hint" id="issue-report-status" role="status"></p>
-          </section>
-        </div>
+            </div>
+            <div>
+              <label for="issue-description">異常說明</label>
+              <textarea id="issue-description" name="description" rows="3" maxlength="500" required
+                        placeholder="請說明發生的情況與影響"></textarea>
+            </div>
+            <div class="issue-actions">
+              <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
+            </div>
+          </form>
+          <p class="field-hint" id="issue-report-status" role="status"></p>
+        </section>
       </section>
       <section id="issue-records" role="tabpanel" aria-labelledby="issue-tab-records" hidden>
         <div class="card issue-card">
@@ -1909,7 +1895,7 @@ start();
 
 "use strict";
 
-window.createDafuIssueWorkbench = function ({ byId, element, access, machines, shipmentStatus, formatTime }) {
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
@@ -1919,7 +1905,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
   let snapshot = { items: [], canReview: false };
   let activeTab = "workbench";
   let resumeMachine = "";
-  let lookupRevision = 0;
   let reviewBusy = false;
 
   function message(id, text, error = false) {
@@ -1979,13 +1964,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
     try {
       if (available) snapshot = await bridge.listDafuIssues(account);
       renderLists();
-      return true;
     } catch {
       const problem = "讀取異常單失敗。請更新後重試。";
       for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
         byId(id).replaceChildren(element("p", problem, "machine-note"));
       }
-      return false;
     }
   }
 
@@ -1999,55 +1982,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
       button.setAttribute("aria-selected", String(active));
       byId("issue-" + key).hidden = !active;
     }
-  }
-
-  function chooseMachine(machine, reference) {
-    const field = byId("issue-machine");
-    if (reference || code(field.value) !== code(machine)) byId("issue-reference").value = reference || "";
-    field.value = machine;
-  }
-
-  function machineCard(machine, reference) {
-    const article = element("article", undefined, "issue-result");
-    const title = [machine.machine, machine.model].filter(Boolean).join(" · ");
-    const statuses = "設備 " + shipmentStatus(machine, "equipment") + "　單品 " + shipmentStatus(machine, "parts");
-    const orders = [...new Set(machine.orders.flatMap(order => [order.pallet, order.box]).filter(Boolean))];
-    const actions = element("div", undefined, "issue-actions");
-    actions.append(action("帶入提報", () => {
-      chooseMachine(machine.machine, reference);
-      message("issue-report-status", "");
-      byId("issue-type").focus();
-    }));
-    article.append(element("strong", title), element("p", statuses, "machine-note"));
-    if (orders.length) article.append(element("p", orders.join("、"), "machine-note"));
-    article.append(actions);
-    return article;
-  }
-
-  async function lookup(event) {
-    event.preventDefault();
-    const keyword = code(byId("issue-keyword").value);
-    if (!keyword) {
-      message("issue-lookup-status", "請輸入查詢關鍵字。", true);
-      return;
-    }
-    const revision = ++lookupRevision;
-    message("issue-lookup-status", "查詢中…");
-    const loaded = await refresh();
-    if (revision !== lookupRevision) return;
-
-    const foundMachines = machines().filter(machine => code(machine.machine).includes(keyword) ||
-      machine.orders.some(order => [order.pallet, order.box].some(value => code(value).includes(keyword))));
-    const foundIssues = loaded ? snapshot.items.filter(item =>
-      [item.id, item.machine, item.reference].some(value => code(value).includes(keyword))) : [];
-    const cards = foundMachines.map(machine => {
-      const reference = machine.orders.flatMap(order => [order.pallet, order.box]).find(value => code(value) === keyword);
-      return machineCard(machine, reference);
-    });
-    byId("issue-lookup-results").replaceChildren(...cards, ...foundIssues.map(item => issueCard(item)));
-    const matches = foundMachines.length || foundIssues.length;
-    const count = foundMachines.length + " 台機台" + (available ? "、" + foundIssues.length + " 張異常單" : "");
-    message("issue-lookup-status", !loaded ? "異常單暫時無法查詢。" : matches ? "找到 " + count + "。" : "沒有符合的資料。", !loaded);
   }
 
   async function report(event) {
@@ -2093,14 +2027,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
 
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
-  byId("issue-lookup").addEventListener("submit", lookup);
-  byId("issue-clear").addEventListener("click", () => {
-    lookupRevision++;
-    byId("issue-lookup").reset();
-    byId("issue-lookup-results").replaceChildren();
-    message("issue-lookup-status", "");
-    byId("issue-keyword").focus();
-  });
   byId("issue-report").addEventListener("submit", report);
   for (const tab of tabs) {
     const button = byId("issue-tab-" + tab);
@@ -2130,7 +2056,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
     open(machine) {
       if (machine) {
         selectTab("workbench");
-        chooseMachine(machine);
+        const field = byId("issue-machine");
+        if (code(field.value) !== code(machine)) byId("issue-reference").value = "";
+        field.value = machine;
         byId("issue-type").focus();
       }
       void refresh();
@@ -2924,7 +2852,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, s
     if (!access || account) return;
     account = access.active;
     issueWorkbench = window.createDafuIssueWorkbench({
-      byId, element, access, machines: () => plan?.machines || [], shipmentStatus,
+      byId, element, access, machines: () => plan?.machines || [],
       formatTime: at => eventTime.format(new Date(at)),
     });
     const label = byId("warehouse-user");
