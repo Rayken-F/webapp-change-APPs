@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.4.12</title>
+  <title>倉儲管理系統 BETA 0.5.0</title>
+
+
 
 
 
@@ -413,16 +415,115 @@ td.empty { text-align: center; color: var(--muted); }
   #ship-form { grid-template-columns: minmax(0, 1fr); }
 }
 
-.beta-banner{display:flex;justify-content:space-between;gap:8px;align-items:center;max-width:980px;margin:0 auto;padding:12px 16px;background:#121f53}.beta-banner span{color:#c6d0ef;font-size:.84rem}
+.warehouse-header-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 18px 16px 6px;
+}
+.warehouse-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 16px 18px;
+}
+.warehouse-brand, .warehouse-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.warehouse-brand h1 { font-size: clamp(1.15rem, 3vw, 1.42rem); }
+.warehouse-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #9caaff, #8074eb);
+  color: #14153e;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.warehouse-meta { flex-wrap: wrap; min-width: 0; }
+.warehouse-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #d7e0ff;
+  font-size: .82rem;
+}
+#warehouse-preview-note { flex-basis: 100%; }
+.issue-workspace { padding-top: 12px; padding-bottom: 100px; }
+.issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.issue-tabs { margin-bottom: 14px; }
+.issue-tabs button { min-height: 42px; border-radius: 999px; }
+.issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
+.issue-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; }
+.issue-card { min-width: 0; padding: 16px; }
+.issue-card > .machine-note { margin-top: 6px; }
+.issue-fields { display: grid; gap: 12px; margin-top: 16px; }
+.issue-fields label { display: block; margin-bottom: 5px; font-size: .89rem; }
+.issue-fields :is(input, select) { min-height: 44px; }
+.issue-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.issue-actions button { min-height: 42px; }
+.issue-result {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.issue-result p { margin: 5px 0; }
+.issue-description { white-space: pre-wrap; }
+.issue-result .issue-actions { margin-top: 8px; }
+.issue-result-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.issue-state {
+  border-radius: 7px;
+  background: #362b1b;
+  color: #ffcd83;
+  padding: 3px 7px;
+  font-size: .8rem;
+  font-weight: 750;
+}
+.issue-state[data-state="approved"] { background: #153428; color: #79e1a8; }
+.issue-state[data-state="returned"] { background: #482542; color: #ffa8ba; }
+.issue-workspace [data-error="true"] { color: #ff9aac; }
+@media (max-width: 680px) {
+  .issue-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .warehouse-header-wrap { padding-inline: 12px; }
+  .warehouse-header { padding: 12px; }
+  .dafu-view-switch { gap: 6px; }
+  .dafu-view-switch button { padding-inline: 8px; font-size: .86rem; }
+  .issue-card { padding: 13px; }
+}
+
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.4.12</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
-    <nav class="dafu-view-switch" aria-label="大福倉儲">
+    <div class="warehouse-header-wrap">
+      <header class="card warehouse-header">
+        <div class="warehouse-brand">
+          <span class="warehouse-mark" aria-hidden="true">DS</span>
+          <h1>倉儲管理系統</h1>
+        </div>
+        <div class="warehouse-meta">
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.0</span>
+          <span class="warehouse-pill" id="warehouse-user" hidden></span>
+        </div>
+        <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
+      </header>
+    </div>
+    <nav class="dafu-view-switch" aria-label="倉儲管理系統">
       <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
       <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+      <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
     </nav>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
@@ -547,7 +648,13 @@ td.empty { text-align: center; color: var(--muted); }
             </div>
           </section>
           <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
-            <p class="panel-status machine-note">異常單功能規劃中。</p>
+            <div class="issue-card">
+              <div class="machine-heading">
+                <h2>此機台的異常單</h2>
+                <button class="secondary-btn" type="button" id="report-from-resume">提報異常</button>
+              </div>
+              <div id="resume-issues"></div>
+            </div>
           </section>
           <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
             <p id="log-status" class="machine-note panel-status" role="status"></p>
@@ -660,6 +767,98 @@ td.empty { text-align: center; color: var(--muted); }
     </section>
   </main>
     </div>
+    <main class="workspace issue-workspace" id="issue-view" aria-label="異常處理台" hidden>
+      <div class="issue-tabs" role="tablist" aria-label="異常處理台功能">
+        <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
+                aria-selected="true" aria-controls="issue-workbench">查詢與提報</button>
+        <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
+                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單</button>
+        <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
+                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核</button>
+      </div>
+      <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
+        <div class="issue-grid">
+          <section class="card issue-card" aria-labelledby="issue-lookup-title">
+            <h2 id="issue-lookup-title">資料查詢</h2>
+            <p class="machine-note">用機番、P 單、B 單或異常單號查詢。</p>
+            <form id="issue-lookup" class="issue-fields">
+              <div>
+                <label for="issue-keyword">查詢關鍵字</label>
+                <input id="issue-keyword" type="search" maxlength="100" autocomplete="off" required
+                       placeholder="輸入機番、提貨單號或異常單號">
+              </div>
+              <div class="issue-actions">
+                <button class="primary-btn" type="submit">查詢目前狀態</button>
+                <button class="secondary-btn" id="issue-clear" type="button">清除</button>
+              </div>
+            </form>
+            <p class="field-hint" id="issue-lookup-status" role="status"></p>
+            <div id="issue-lookup-results"></div>
+          </section>
+          <section class="card issue-card" aria-labelledby="issue-report-title">
+            <h2 id="issue-report-title">提出異常單</h2>
+            <p class="machine-note">選擇異常類型並說明現場狀況，送出後可在「異常單」查看進度。</p>
+            <form id="issue-report" class="issue-fields">
+              <div>
+                <label for="issue-type">異常類型</label>
+                <select id="issue-type" name="type" required>
+                  <option value="">請選擇異常類型</option>
+                  <option>入料數量不符</option>
+                  <option>部品短缺</option>
+                  <option>部品損傷</option>
+                  <option>單號異常</option>
+                  <option>其他</option>
+                </select>
+              </div>
+              <div>
+                <label for="issue-machine">機番</label>
+                <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
+                       required placeholder="輸入機番，或從查詢結果帶入">
+                <datalist id="issue-machines"></datalist>
+              </div>
+              <div class="issue-field-pair">
+                <div>
+                  <label for="issue-part">料件編號 <span class="optional">選填</span></label>
+                  <input id="issue-part" name="part" maxlength="120" autocomplete="off">
+                </div>
+                <div>
+                  <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
+                  <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
+                </div>
+              </div>
+              <div>
+                <label for="issue-description">異常說明</label>
+                <textarea id="issue-description" name="description" rows="3" maxlength="500" required
+                          placeholder="請說明發生的情況與影響"></textarea>
+              </div>
+              <div class="issue-actions">
+                <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
+              </div>
+            </form>
+            <p class="field-hint" id="issue-report-status" role="status"></p>
+          </section>
+        </div>
+      </section>
+      <section id="issue-records" role="tabpanel" aria-labelledby="issue-tab-records" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>異常單清單</h2>
+            <button class="secondary-btn issue-refresh" type="button">更新</button>
+          </div>
+          <div id="issue-record-list"></div>
+        </div>
+      </section>
+      <section id="issue-review" role="tabpanel" aria-labelledby="issue-tab-review" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>待審核異常單</h2>
+            <button class="secondary-btn issue-refresh" type="button">更新</button>
+          </div>
+          <p class="field-hint" id="issue-review-status" role="status"></p>
+          <div id="issue-review-list"></div>
+        </div>
+      </section>
+    </main>
   </div>
 <script>
 'use strict';
@@ -677,6 +876,7 @@ td.empty { text-align: center; color: var(--muted); }
   const writeLedger = (write) => navigator.locks ? navigator.locks.request(storageKey, write) : write();
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
+  const displayName = manager ? "範例主管" : "範例倉管";
   function applyDispatch(lane, entry) {
     const { action, previousPallet, pallet, shared, kind } = entry;
     if (action === "update" || action === "cancel") {
@@ -748,8 +948,33 @@ td.empty { text-align: center; color: var(--muted); }
   window.DS_PORTAL_BRIDGE = {
     getSessionContext: () => ({
       token: "beta-ui-only",
-      profile: { user: { account: "dafu-public-beta-020", role: manager ? "Manager" : "Operator" },
+      profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
         permissions: { dafu_warehouse_enabled: true } },
+    }),
+    listDafuIssues: async () => ({ items: [...(read().issues || [])].reverse(), canReview: manager }),
+    saveDafuIssue: (_account, fields) => writeLedger(() => {
+      const ledger = read();
+      const items = ledger.issues ||= [];
+      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !fields.type || !fields.description?.trim()) {
+        throw new Error("請確認機番、異常類型與說明。");
+      }
+      const record = {
+        ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
+        status: "pending", reportedBy: displayName, at: new Date().toISOString(),
+      };
+      items.push(record);
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      return record;
+    }),
+    reviewDafuIssue: (_account, { id, status }) => writeLedger(() => {
+      if (!manager) throw new Error("只有 Manager 可以審核。");
+      const ledger = read();
+      const record = ledger.issues?.find(item => item.id === id);
+      if (record?.status !== "pending" || !["approved", "returned"].includes(status)) {
+        throw new Error("異常單狀態已更新，請重新整理。");
+      }
+      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString() });
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
@@ -788,8 +1013,23 @@ td.empty { text-align: center; color: var(--muted); }
           orders: row.action === "complete" ? dispatchOrderSummary(lane.orders) : undefined,
         };
       });
-      const events = [...received, ...sent, ...prepared, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
-      return { events, hasPickup: events.some(row => row.direction !== "inbound"), nextBefore: null, ledgerAvailable: true };
+      const issueEvents = (ledger.issues || []).filter(item => item.machine === input.machine).flatMap(item => {
+        const detail = { direction: "issue", issueId: item.id, issueType: item.type };
+        const events = [{ ...detail, id: item.id + ":report", issueAction: "提報異常", actor: item.reportedBy, at: item.at }];
+        if (item.reviewedAt) {
+          events.push({
+            ...detail, id: item.id + ":review", issueAction: item.status === "approved" ? "核准異常" : "退回異常",
+            actor: item.reviewedBy, at: item.reviewedAt,
+          });
+        }
+        return events;
+      });
+      const events = [...received, ...sent, ...prepared, ...issueEvents, ...(sample.log[input.machine]?.events || [])]
+        .sort((a, b) => b.at.localeCompare(a.at));
+      return {
+        events, hasPickup: events.some(row => !["inbound", "issue"].includes(row.direction)),
+        nextBefore: null, ledgerAvailable: true,
+      };
     },
     saveDafuDispatch: (_account, change) => writeLedger(() => {
       if (change.action === "complete" && !manager) throw new Error("只有 Manager 可確認提貨完成");
@@ -1669,9 +1909,253 @@ start();
 
 "use strict";
 
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, shipmentStatus, formatTime }) {
+  const { active: account, bridge } = access;
+  const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
+  const tabs = ["workbench", "records", "review"];
+  const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
+  const unavailable = "此環境尚未啟用異常單提報。";
+  const code = value => String(value ?? "").trim().toUpperCase();
+  let snapshot = { items: [], canReview: false };
+  let activeTab = "workbench";
+  let resumeMachine = "";
+  let lookupRevision = 0;
+  let reviewBusy = false;
+
+  function message(id, text, error = false) {
+    const output = byId(id);
+    output.textContent = text;
+    output.dataset.error = String(error);
+  }
+
+  function action(text, callback, style = "secondary-btn") {
+    const button = element("button", text, style);
+    button.type = "button";
+    button.addEventListener("click", callback);
+    return button;
+  }
+
+  function issueCard(record, reviewable = false) {
+    const article = element("article", undefined, "issue-result");
+    const header = element("div", undefined, "issue-result-head");
+    const badge = element("span", labels[record.status], "issue-state");
+    badge.dataset.state = record.status;
+    header.append(element("strong", record.id), badge);
+    article.append(header, element("p", [record.machine, record.type, record.part, record.reference].filter(Boolean).join(" · ")),
+      element("p", record.description, "issue-description"),
+      element("p", [formatTime(record.at), record.reportedBy].filter(Boolean).join(" · "), "machine-note"));
+    if (record.reviewedAt) {
+      article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
+    }
+    if (reviewable) {
+      const actions = element("div", undefined, "issue-actions");
+      const approve = action("核准", () => review(record.id, "approved"), "primary-btn");
+      const sendBack = action("退回", () => review(record.id, "returned"));
+      approve.disabled = sendBack.disabled = reviewBusy;
+      actions.append(approve, sendBack);
+      article.append(actions);
+    }
+    return article;
+  }
+
+  function renderList(id, items, empty, reviewable = false) {
+    const content = items.length
+      ? items.map(item => issueCard(item, reviewable))
+      : [element("p", available ? empty : unavailable, "machine-note")];
+    byId(id).replaceChildren(...content);
+  }
+
+  function renderLists() {
+    byId("issue-tab-review").hidden = !snapshot.canReview;
+    if (!snapshot.canReview && activeTab === "review") selectTab("records");
+    renderList("issue-record-list", snapshot.items, "目前沒有異常單。");
+    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", true);
+    if (resumeMachine) {
+      renderList("resume-issues", snapshot.items.filter(item => code(item.machine) === code(resumeMachine)), "此機台目前沒有異常單。");
+    }
+  }
+
+  async function refresh() {
+    try {
+      if (available) snapshot = await bridge.listDafuIssues(account);
+      renderLists();
+      return true;
+    } catch {
+      const problem = "讀取異常單失敗。請更新後重試。";
+      for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
+        byId(id).replaceChildren(element("p", problem, "machine-note"));
+      }
+      return false;
+    }
+  }
+
+  function selectTab(tab) {
+    if (tab === "review" && !snapshot.canReview) return;
+    activeTab = tab;
+    for (const key of tabs) {
+      const active = key === tab;
+      const button = byId("issue-tab-" + key);
+      button.tabIndex = active ? 0 : -1;
+      button.setAttribute("aria-selected", String(active));
+      byId("issue-" + key).hidden = !active;
+    }
+  }
+
+  function chooseMachine(machine, reference) {
+    const field = byId("issue-machine");
+    if (reference || code(field.value) !== code(machine)) byId("issue-reference").value = reference || "";
+    field.value = machine;
+  }
+
+  function machineCard(machine, reference) {
+    const article = element("article", undefined, "issue-result");
+    const title = [machine.machine, machine.model].filter(Boolean).join(" · ");
+    const statuses = "設備 " + shipmentStatus(machine, "equipment") + "　單品 " + shipmentStatus(machine, "parts");
+    const orders = [...new Set(machine.orders.flatMap(order => [order.pallet, order.box]).filter(Boolean))];
+    const actions = element("div", undefined, "issue-actions");
+    actions.append(action("帶入提報", () => {
+      chooseMachine(machine.machine, reference);
+      message("issue-report-status", "");
+      byId("issue-type").focus();
+    }));
+    article.append(element("strong", title), element("p", statuses, "machine-note"));
+    if (orders.length) article.append(element("p", orders.join("、"), "machine-note"));
+    article.append(actions);
+    return article;
+  }
+
+  async function lookup(event) {
+    event.preventDefault();
+    const keyword = code(byId("issue-keyword").value);
+    if (!keyword) {
+      message("issue-lookup-status", "請輸入查詢關鍵字。", true);
+      return;
+    }
+    const revision = ++lookupRevision;
+    message("issue-lookup-status", "查詢中…");
+    const loaded = await refresh();
+    if (revision !== lookupRevision) return;
+
+    const foundMachines = machines().filter(machine => code(machine.machine).includes(keyword) ||
+      machine.orders.some(order => [order.pallet, order.box].some(value => code(value).includes(keyword))));
+    const foundIssues = loaded ? snapshot.items.filter(item =>
+      [item.id, item.machine, item.reference].some(value => code(value).includes(keyword))) : [];
+    const cards = foundMachines.map(machine => {
+      const reference = machine.orders.flatMap(order => [order.pallet, order.box]).find(value => code(value) === keyword);
+      return machineCard(machine, reference);
+    });
+    byId("issue-lookup-results").replaceChildren(...cards, ...foundIssues.map(item => issueCard(item)));
+    const matches = foundMachines.length || foundIssues.length;
+    const count = foundMachines.length + " 台機台" + (available ? "、" + foundIssues.length + " 張異常單" : "");
+    message("issue-lookup-status", !loaded ? "異常單暫時無法查詢。" : matches ? "找到 " + count + "。" : "沒有符合的資料。", !loaded);
+  }
+
+  async function report(event) {
+    event.preventDefault();
+    const submit = byId("issue-submit");
+    if (submit.disabled) return;
+    const form = event.currentTarget;
+    const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    const machine = machines().find(row => code(row.machine) === code(fields.machine));
+    if (!machine || !fields.type || !fields.description) {
+      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", true);
+      return;
+    }
+    submit.disabled = true;
+    message("issue-report-status", "正在建立異常單…");
+    try {
+      const record = await bridge.saveDafuIssue(account, { ...fields, machine: machine.machine });
+      form.reset();
+      byId("issue-machine").value = machine.machine;
+      message("issue-report-status", "已建立 " + record.id + "，待審核。");
+      void refresh();
+    } catch (error) {
+      message("issue-report-status", error.message || "建立異常單失敗，請重試。", true);
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
+  async function review(id, status) {
+    if (!snapshot.canReview || reviewBusy) return;
+    reviewBusy = true;
+    renderLists();
+    try {
+      await bridge.reviewDafuIssue(account, { id, status });
+      message("issue-review-status", id + " " + labels[status] + "。");
+    } catch (error) {
+      message("issue-review-status", error.message || "審核失敗，請重試。", true);
+    } finally {
+      reviewBusy = false;
+      await refresh();
+    }
+  }
+
+  byId("issue-submit").disabled = !available;
+  if (!available) message("issue-report-status", unavailable);
+  byId("issue-lookup").addEventListener("submit", lookup);
+  byId("issue-clear").addEventListener("click", () => {
+    lookupRevision++;
+    byId("issue-lookup").reset();
+    byId("issue-lookup-results").replaceChildren();
+    message("issue-lookup-status", "");
+    byId("issue-keyword").focus();
+  });
+  byId("issue-report").addEventListener("submit", report);
+  for (const tab of tabs) {
+    const button = byId("issue-tab-" + tab);
+    button.addEventListener("click", () => {
+      selectTab(tab);
+      if (tab !== "workbench") void refresh();
+    });
+    button.addEventListener("keydown", event => {
+      const visible = tabs.filter(key => !byId("issue-tab-" + key).hidden);
+      const index = visible.indexOf(tab);
+      const target = {
+        ArrowLeft: (index + visible.length - 1) % visible.length, ArrowRight: (index + 1) % visible.length,
+        Home: 0, End: visible.length - 1,
+      }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      selectTab(visible[target]);
+      byId("issue-tab-" + visible[target]).focus();
+      if (visible[target] !== "workbench") void refresh();
+    });
+  }
+  for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
+    button.addEventListener("click", refresh);
+  }
+
+  return {
+    open(machine) {
+      if (machine) {
+        selectTab("workbench");
+        chooseMachine(machine);
+        byId("issue-type").focus();
+      }
+      void refresh();
+    },
+    updateMachines() {
+      byId("issue-machines").replaceChildren(...machines().map(machine => {
+        const option = element("option");
+        option.value = machine.machine;
+        return option;
+      }));
+    },
+    showResume(machine) {
+      resumeMachine = machine;
+      renderLists();
+      void refresh();
+    },
+  };
+};
+
+"use strict";
+
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
+  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view" };
   const partsLabels = { sufficient: "充足", short: "短缺" };
   const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
   const pickupSelection = new Map();
@@ -1684,6 +2168,8 @@ start();
   let selected;
   let listRequest;
   let listScroll = 0;
+  let activeView = "machines";
+  let issueWorkbench;
   let pickupMode = false;
   let pickupPending;
   let pickupSending = false;
@@ -1715,7 +2201,7 @@ start();
     const active = context?.profile?.user?.account;
     if (typeof active !== "string" || !active || !context.token ||
         context.profile.permissions?.dafu_warehouse_enabled !== true) return null;
-    return { active, bridge };
+    return { active, bridge, user: context.profile.user };
   }
 
   async function request(action, payload, controller) {
@@ -1730,19 +2216,27 @@ start();
     }
   }
 
-  function setView(intake) {
-    if (intake) listScroll = byId("machine-resume").hidden ? window.scrollY : listScroll;
-    byId("machine-browser").hidden = intake;
-    byId("intake-view").hidden = !intake;
-    byId("show-machines").setAttribute("aria-pressed", String(!intake));
-    byId("show-intake").setAttribute("aria-pressed", String(intake));
-    window.scrollTo(0, !intake && !selected ? listScroll : 0);
-    if (intake && !byId("warehouse").hidden && !byId("barcode").readOnly) {
+  function setView(view, machine) {
+    if (activeView === "machines" && view !== "machines" && !selected) listScroll = window.scrollY;
+    activeView = view;
+    for (const [key, id] of Object.entries(views)) {
+      byId(id).hidden = key !== view;
+      byId("show-" + key).setAttribute("aria-pressed", String(key === view));
+    }
+    window.scrollTo(0, view === "machines" && !selected ? listScroll : 0);
+    if (view === "intake" && !byId("warehouse").hidden && !byId("barcode").readOnly) {
       byId("barcode").focus({ preventScroll: true });
     }
-    if (!intake && selected?.activeTab === "parts") void loadParts(selected);
-    if (!intake && selected?.activeTab === "log") void loadLog(selected, false);
-    if (!intake && !selected) void loadMachines();
+    if (view === "issues") {
+      issueWorkbench.open(machine);
+      void loadMachines();
+    }
+    if (view === "machines") {
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
+      if (!selected) void loadMachines();
+    }
   }
 
   function isReuseModel(model) {
@@ -1843,6 +2337,7 @@ start();
       if (listRequest !== controller) return;
       if (!Array.isArray(data.machines)) throw new Error("機台清單回應不完整");
       plan = data;
+      issueWorkbench.updateMachines();
       byId("machine-project").textContent = data.project || "";
       byId("machine-project").hidden = !data.project;
       renderMachines();
@@ -1953,6 +2448,7 @@ start();
     }
     byId("refresh-resume").disabled = tab === "issues";
     if (tab === "parts") void loadParts(selected);
+    if (tab === "issues") issueWorkbench.showResume(selected.machine.machine);
     if (tab === "log") void loadLog(selected, false);
   }
 
@@ -2015,6 +2511,11 @@ start();
     const inbound = event.direction === "inbound";
     const stamp = element("time", eventTime.format(new Date(event.at)));
     stamp.dateTime = event.at;
+    if (event.direction === "issue") {
+      header.append(element("strong", event.issueAction + " · " + event.issueId), stamp);
+      paragraph.append(header, element("p", event.issueType, "event-detail"), element("p", event.actor, "event-person"));
+      return paragraph;
+    }
     const dispatchLabel = dispatchLabels[event.kind];
     const dispatchTitles = {
       prepare: dispatchLabel + "備妥（Ready）", complete: dispatchLabel + "提貨完成（Delivery）",
@@ -2422,12 +2923,24 @@ start();
     const access = session();
     if (!access || account) return;
     account = access.active;
+    issueWorkbench = window.createDafuIssueWorkbench({
+      byId, element, access, machines: () => plan?.machines || [], shipmentStatus,
+      formatTime: at => eventTime.format(new Date(at)),
+    });
+    const label = byId("warehouse-user");
+    const { user } = access;
+    label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
+    label.hidden = false;
     pickupPending = readSaved(pickupKey());
     pickupMode = !!pickupPending;
     if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
-    byId("show-machines").addEventListener("click", () => setView(false));
-    byId("show-intake").addEventListener("click", () => setView(true));
+    for (const view of Object.keys(views)) {
+      byId("show-" + view).addEventListener("click", () => setView(view));
+    }
+    byId("report-from-resume").addEventListener("click", () => {
+      if (selected) setView("issues", selected.machine.machine);
+    });
     byId("machine-search").addEventListener("input", renderMachines);
     byId("refresh-machines").addEventListener("click", loadMachines);
     byId("back-to-machines").addEventListener("click", backToPlan);
@@ -2466,6 +2979,7 @@ start();
       if (document.hidden || byId("machine-browser").hidden) return;
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
       void loadMachines();
     };
     document.addEventListener("visibilitychange", refreshVisibleMachine);
