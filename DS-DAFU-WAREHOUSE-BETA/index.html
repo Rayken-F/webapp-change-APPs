@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲 BETA 0.2.0</title>
+  <title>大福倉儲 BETA 0.3.0</title>
 
 
 
@@ -337,12 +337,18 @@ td.empty { text-align: center; color: var(--muted); }
 }
 .resume-tabs button[aria-selected="true"] { color: #fff; border-color: #929cff; background: #363781; }
 .panel-status { padding: 12px 14px; }
-.parts-table { min-width: 510px; }
-.parts-table td:nth-child(3), .parts-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+.parts-table { min-width: 800px; }
+.parts-table :is(th, td):nth-child(n+5) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .parts-state { display: inline-block; border-radius: 7px; padding: 2px 6px; white-space: nowrap; }
-.parts-state.matched { background: rgba(117, 226, 174, .16); color: var(--success); }
-.parts-state.short, .parts-state.over, .parts-state.ambiguous { background: rgba(239, 173, 92, .16); color: #ffd399; }
-.parts-state.unknown, .parts-state.unmatched { color: var(--muted); }
+.parts-state.sufficient { background: rgba(117, 226, 174, .16); color: var(--success); }
+.parts-state.short { background: rgba(241, 83, 111, .18); color: #ff9aac; }
+.shipment-panel { margin: 14px; }
+.shipment-panel summary { width: fit-content; cursor: pointer; font-weight: 700; }
+#ship-form { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 10px; margin: 10px 0; }
+.shipment-part { grid-column: 1 / -1; }
+#ship-form > div { min-width: 0; }
+#ship-form :is(input, select) { width: 100%; }
+#ship-status[data-error="true"] { color: #ff9aac; }
 .machine-events { list-style: none; margin: 0; padding: 0 14px; }
 .machine-events li { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
 .event-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; margin-bottom: 5px; }
@@ -361,13 +367,15 @@ td.empty { text-align: center; color: var(--muted); }
   .resume-facts { gap: 8px; }
   .resume-facts dd { font-size: .9rem; }
   .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
+  #ship-form { grid-template-columns: 1fr 1fr; }
+  #ship-save { grid-column: 1 / -1; justify-self: start; }
 }
 
 .beta-banner{display:flex;justify-content:space-between;gap:8px;align-items:center;max-width:980px;margin:0 auto;padding:12px 16px;background:#121f53}.beta-banner span{color:#c6d0ef;font-size:.84rem}
 </style>
 </head>
 <body>
-<header class="beta-banner"><strong>大福倉儲 BETA 0.2.0</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
+<header class="beta-banner"><strong>大福倉儲 BETA 0.3.0</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <nav class="dafu-view-switch" aria-label="大福倉儲">
@@ -424,10 +432,20 @@ td.empty { text-align: center; color: var(--muted); }
             <p id="parts-status" class="machine-note panel-status" role="status"></p>
             <div class="table-scroll" tabindex="0" role="region" aria-label="設備 Parts 清單">
               <table class="parts-table">
-                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">應入</th><th scope="col">已入</th><th scope="col">數量核對</th></tr></thead>
+                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">料件編號</th><th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th><th scope="col">需求量</th><th scope="col">剩餘庫存</th><th scope="col">數量核對</th></tr></thead>
                 <tbody id="parts-rows"></tbody>
               </table>
             </div>
+            <details class="shipment-panel" id="ship-panel" hidden>
+              <summary>出貨 KEY IN</summary>
+              <form id="ship-form">
+                <div class="shipment-part"><label for="ship-part">出貨部品</label><select id="ship-part" required></select></div>
+                <div><label for="ship-quantity">出貨數量</label><input id="ship-quantity" type="number" inputmode="numeric" min="1" max="999999999" step="1" required></div>
+                <div><label for="ship-by">領料人</label><input id="ship-by" maxlength="100" required></div>
+                <button class="primary-btn" type="submit" id="ship-save">確認出貨</button>
+              </form>
+              <p id="ship-status" class="field-hint" role="status"></p>
+            </details>
           </section>
           <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
             <p class="panel-status machine-note">異常單功能規劃中。</p>
@@ -577,6 +595,20 @@ td.empty { text-align: center; color: var(--muted); }
   const descriptionKey = ({ category, type, item, unit }) => JSON.stringify([category, type, item, unit]);
   const excel = sample.catalog.items.map(({ partNumber, category, type, item, spec, unit }) =>
     ({ origin: "excel", partNumber, category, type, item, spec, unit }));
+  const shipments = ledger => Object.values(ledger.shipments || {});
+  const inbound = ledger => Object.values(ledger.receipts).map(({ fingerprint, ack }) => ({
+    ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber,
+  }));
+  function stock(ledger, machine) {
+    const balances = new Map(Object.entries(sample.initialStock));
+    for (const row of inbound(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) + row.quantity);
+    for (const row of shipments(ledger)) balances.set(row.partNumber, (balances.get(row.partNumber) || 0) - row.quantity);
+    const parts = (sample.parts[machine] || []).map(part => {
+      const available = balances.get(part.partNumber) || 0;
+      return { ...part, available, status: available >= part.expected ? "sufficient" : "short" };
+    });
+    return { parts, ledgerAvailable: true, planAvailable: !!parts.length, shippingEnabled: !!parts.length };
+  }
 
   window.DS_PORTAL_CONTEXT = { embedded: true };
   window.DS_PORTAL_BRIDGE = {
@@ -588,8 +620,33 @@ td.empty { text-align: center; color: var(--muted); }
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
       if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
       if (action === "list") return sample.list;
-      if (action === "parts") return sample.parts[input.machine] || { parts: [], planAvailable: false, ledgerAvailable: true };
-      return sample.log[input.machine] || { events: [], hasPickup: false, nextBefore: null, ledgerAvailable: true };
+      const ledger = read();
+      if (action === "parts") return stock(ledger, input.machine);
+      const received = inbound(ledger).filter(row => row.machine === input.machine)
+        .map(row => ({ ...row, at: row.recordedAt, direction: "inbound", enteredBy: "範例倉管" }));
+      const sent = shipments(ledger).filter(row => row.machine === input.machine)
+        .map(row => ({ ...row, at: row.shippedAt, direction: "pickup", releasedBy: "範例倉管" }));
+      const events = [...received, ...sent, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
+      return { events, hasPickup: events.some(row => row.direction === "pickup"), nextBefore: null, ledgerAvailable: true };
+    },
+    saveDafuShipment: async (_account, order) => {
+      const ledger = read();
+      ledger.shipments ||= {};
+      const fail = message => ({ state: "error", message });
+      const fingerprint = JSON.stringify(order);
+      const prior = ledger.shipments[order.id];
+      if (prior) return prior.fingerprint === fingerprint ? prior.ack : fail("出貨編號與既有資料衝突");
+      const part = stock(ledger, order.machine).parts.find(row => row.partNumber === order.partNumber &&
+        row.item === order.item && row.fabrication === order.fabrication && row.tracking === order.tracking);
+      if (!part) return fail("查無這筆部品");
+      if (!order.takenBy?.trim() || !Number.isSafeInteger(order.quantity) || order.quantity <= 0 || order.quantity > part.available) {
+        return fail("請核對領料人與出貨數量");
+      }
+      const shippedAt = new Date().toISOString();
+      const ack = { id: order.id, state: "synced", shippedAt };
+      ledger.shipments[order.id] = { ...order, shippedAt, fingerprint, ack };
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      return ack;
     },
     saveDafuReceipts: async (_account, records) => {
       const ledger = read();
@@ -626,7 +683,7 @@ td.empty { text-align: center; color: var(--muted); }
       return { results };
     },
   };
-})({"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"範例機型 A","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"parts":{"BETA-M01":{"ledgerAvailable":true,"planAvailable":true,"parts":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","expected":10,"received":10,"status":"matched"},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","expected":4,"received":2,"status":"short"},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","expected":100,"received":120,"status":"over"}]}},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":10,"enteredBy":"範例倉管","note":"範例資料"}]}}});
+})({"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"範例機型 A","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}});
 "use strict";
 
 const BATCH_SIZE = 50;
@@ -1475,10 +1532,7 @@ start();
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
-  const partsLabels = {
-    matched: "相符", short: "短缺", over: "超收", unknown: "待核對",
-    ambiguous: "明細重複待對應", unmatched: "待對應料件", unitConflict: "單位待核對",
-  };
+  const partsLabels = { sufficient: "充足", short: "短缺" };
   const eventTime = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -1540,6 +1594,7 @@ start();
     if (intake && !byId("warehouse").hidden && !byId("barcode").readOnly) {
       byId("barcode").focus({ preventScroll: true });
     }
+    if (!intake && selected?.activeTab === "parts") void loadParts(selected);
   }
 
   function renderMachines() {
@@ -1627,6 +1682,15 @@ start();
     byId("log-more").hidden = true;
     byId("machine-list").hidden = true;
     byId("machine-resume").hidden = false;
+    byId("ship-panel").open = false;
+    byId("ship-form").reset();
+    shipMessage("");
+    selected.shipmentPending = readPendingShipment(selected);
+    if (selected.shipmentPending) {
+      byId("ship-panel").open = true;
+      shipMessage("有一筆出貨尚未確認，請重送同一筆");
+    }
+    renderShipmentForm(selected);
     window.scrollTo(0, 0);
     byId("resume-machine").focus({ preventScroll: true });
     setTab("parts");
@@ -1652,50 +1716,62 @@ start();
       byId("panel-" + key).hidden = key !== tab;
     }
     byId("refresh-resume").disabled = tab === "issues";
-    if (tab === "parts" && !selected.partsLoaded) void loadParts(selected);
+    if (tab === "parts") void loadParts(selected);
     if (tab === "log" && !selected.logLoaded) void loadLog(selected, false);
   }
 
   function renderParts(data) {
     const hints = [];
-    if (!data.planAvailable) hints.push("尚未提供此機台的應入清單");
-    if (!data.ledgerAvailable) hints.push("入料紀錄尚未接上");
-    if (data.ledgerAvailable) hints.push("已入數量以後台確認的 KEY IN 為準");
+    if (!data.planAvailable) hints.push("尚未建立此機台的 Parts 清單");
+    if (!data.ledgerAvailable) hints.push("入料或出貨紀錄尚未接上");
+    else if (!data.parts.every(part => Object.hasOwn(part, "available"))) hints.push("後台尚未支援庫存餘量");
+    else if (data.planAvailable) {
+      hints.push("剩餘庫存依已確認的入料與出貨計算，同料號各機台共用");
+      if (data.parts.some(part => !part.status)) hints.push("有明細缺少需求量或庫存紀錄待核對");
+    }
     byId("parts-status").textContent = hints.join("。") + "。";
     if (!data.parts.length) {
-      emptyRow(byId("parts-rows"), 5, "目前沒有可顯示的 Parts");
+      emptyRow(byId("parts-rows"), 8, "目前沒有可顯示的 Parts");
       return;
     }
     const fragment = document.createDocumentFragment();
     for (const part of data.parts) {
       const row = element("tr");
-      for (const value of [part.category || "—", part.item, part.expected ?? "—", part.received ?? "—"]) {
+      for (const value of [
+        part.category || "—", part.item, part.partNumber || "—", part.fabrication || "—",
+        part.tracking || "—", part.expected ?? "—", part.available ?? "—",
+      ]) {
         row.insertCell().textContent = value;
       }
-      if (part.partNumber) row.cells[1].append(element("div", part.partNumber, "machine-note"));
-      row.insertCell().append(element("span", partsLabels[part.status] || "待核對", "parts-state " + part.status));
+      const label = partsLabels[part.status];
+      const state = row.insertCell();
+      if (label) state.append(element("span", label, "parts-state " + part.status));
+      else state.textContent = "—";
       fragment.append(row);
     }
     byId("parts-rows").replaceChildren(fragment);
   }
 
-  async function loadParts(detail) {
-    if (detail.partsRequest) return;
+  async function loadParts(detail, refreshAfterShipment = false) {
+    if (detail.partsRequest && !refreshAfterShipment) return;
+    detail.partsRequest?.abort();
     const controller = new AbortController();
     detail.partsRequest = controller;
-    byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
+    if (!detail.partsLoaded) byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
     try {
       const data = await request("parts", { machine: detail.machine.machine }, controller);
-      if (selected !== detail) return;
+      if (selected !== detail || detail.partsRequest !== controller) return;
       if (!Array.isArray(data.parts)) throw new Error("設備 Parts 清單回應不完整");
       renderParts(data);
       detail.partsLoaded = true;
+      detail.stock = data;
+      renderShipmentForm(detail);
     } catch (error) {
-      if (selected !== detail) return;
+      if (selected !== detail || detail.partsRequest !== controller) return;
       const problem = controller.signal.aborted ? "讀取逾時" : error.message;
       byId("parts-status").textContent = problem + "。請按「更新履歷」重試。";
     } finally {
-      detail.partsRequest = null;
+      if (detail.partsRequest === controller) detail.partsRequest = null;
     }
   }
 
@@ -1714,7 +1790,8 @@ start();
       ? "入料 KEY IN 人員 " + (event.enteredBy || "未填")
       : "領料人 " + (event.takenBy || "未填") + " · 放行人 " + (event.releasedBy || "未填");
     paragraph.append(element("p", actor, "event-person"));
-    const references = [event.partNumber, event.pallet && `P 單 ${event.pallet}`, event.box && `B 單 ${event.box}`, event.note].filter(Boolean);
+    const drawing = [event.fabrication, event.tracking].filter(Boolean).join("~");
+    const references = [event.partNumber, drawing, event.pallet && `P 單 ${event.pallet}`, event.box && `B 單 ${event.box}`, event.note].filter(Boolean);
     if (references.length) paragraph.append(element("p", references.join(" · "), "event-detail"));
     return paragraph;
   }
@@ -1750,6 +1827,124 @@ start();
     }
   }
 
+  function shipmentKey(detail) {
+    return "ds-dafu-shipment:" + JSON.stringify([account, detail.machine.machine]);
+  }
+
+  function readPendingShipment(detail) {
+    try {
+      return JSON.parse(localStorage.getItem(shipmentKey(detail)));
+    } catch {
+      return null;
+    }
+  }
+
+  function shipMessage(message, error = false) {
+    const status = byId("ship-status");
+    status.textContent = message;
+    status.dataset.error = error;
+  }
+
+  function shipPartKey({ item, partNumber, fabrication = "", tracking = "" }) {
+    return JSON.stringify([item, partNumber, fabrication, tracking]);
+  }
+
+  function renderShipmentForm(detail) {
+    const pending = detail.shipmentPending;
+    const panel = byId("ship-panel");
+    panel.hidden = !pending && !detail.stock?.shippingEnabled;
+    const select = byId("ship-part");
+    const previous = pending ? shipPartKey(pending) : select.value;
+    const choices = new Map((detail.stock?.parts || [])
+      .filter(part => part.partNumber && part.available > 0)
+      .map(part => [shipPartKey(part), part]));
+    if (pending && !choices.has(previous)) choices.set(previous, pending);
+    detail.shipParts = choices;
+    select.replaceChildren(new Option("請選出貨部品", ""));
+    for (const [key, part] of choices) {
+      const drawing = [part.fabrication, part.tracking].filter(Boolean).join("~");
+      const label = [part.item, part.partNumber, drawing, part.available != null && `庫存 ${part.available}`].filter(Boolean);
+      select.add(new Option(label.join(" · "), key));
+    }
+    select.value = choices.has(previous) ? previous : "";
+    const locked = !!pending || detail.shipmentSending || !choices.size;
+    for (const id of ["ship-part", "ship-quantity", "ship-by"]) byId(id).disabled = locked;
+    if (pending) {
+      byId("ship-quantity").value = pending.quantity;
+      byId("ship-by").value = pending.takenBy;
+    }
+    byId("ship-save").disabled = detail.shipmentSending || !choices.size;
+    byId("ship-save").textContent = pending ? "重送此筆出貨" : "確認出貨";
+  }
+
+  async function submitShipment(detail, draft) {
+    const key = shipmentKey(detail);
+    const saved = readPendingShipment(detail);
+    const pending = saved || detail.shipmentPending || draft;
+    if (!pending) return;
+    localStorage.setItem(key, JSON.stringify(pending));
+    detail.shipmentPending = pending;
+    if (selected === detail) renderShipmentForm(detail);
+    if (saved && draft && saved.id !== draft.id) throw new Error("這台機器已有另一筆出貨等待確認");
+    const access = session();
+    if (access?.active !== account || typeof access.bridge.saveDafuShipment !== "function") {
+      throw new Error("請重新登入 DS 工作台以送出出貨");
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let result;
+    try {
+      result = await access.bridge.saveDafuShipment(account, pending, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (result.state !== "error" && (result.state !== "synced" || result.id !== pending.id || !result.shippedAt)) {
+      throw new Error("出貨回執不完整");
+    }
+    localStorage.removeItem(key);
+    detail.shipmentPending = null;
+    if (result.state === "synced") {
+      detail.logLoaded = false;
+      try { localStorage.setItem("ds-dafu-stock-update", pending.id); } catch {}
+    }
+    if (selected !== detail) return;
+    if (result.state === "synced") byId("ship-form").reset();
+    shipMessage(result.state === "synced" ? "出貨已確認，已扣除庫存" : result.message, result.state === "error");
+    void loadParts(detail, true);
+  }
+
+  async function ship(event) {
+    event.preventDefault();
+    const detail = selected;
+    if (!detail || detail.shipmentSending) return;
+    let draft;
+    if (!detail.shipmentPending) {
+      const part = detail.shipParts.get(byId("ship-part").value);
+      const quantity = Number(byId("ship-quantity").value);
+      const takenBy = byId("ship-by").value.trim();
+      if (!part || !takenBy || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > part.available) {
+        shipMessage("請選擇部品、填寫領料人，出貨數量不可超過庫存", true);
+        return;
+      }
+      const { item, partNumber, fabrication, tracking } = part;
+      draft = { id: crypto.randomUUID(), machine: detail.machine.machine, item, partNumber, fabrication, tracking, quantity, takenBy };
+    }
+    detail.shipmentSending = true;
+    renderShipmentForm(detail);
+    shipMessage("正在等候出貨確認…");
+    try {
+      if (navigator.locks) await navigator.locks.request(shipmentKey(detail), () => submitShipment(detail, draft));
+      else await submitShipment(detail, draft);
+    } catch (error) {
+      if (selected === detail) shipMessage(detail.shipmentPending
+        ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。這筆已保留，請按「重送此筆出貨」。"
+        : "本機無法保留出貨資料，請確認瀏覽器允許儲存", true);
+    } finally {
+      detail.shipmentSending = false;
+      if (selected === detail) renderShipmentForm(detail);
+    }
+  }
+
   function start() {
     const access = session();
     if (!access || account) return;
@@ -1760,6 +1955,12 @@ start();
     byId("machine-search").addEventListener("input", renderMachines);
     byId("refresh-machines").addEventListener("click", loadMachines);
     byId("back-to-machines").addEventListener("click", backToPlan);
+    byId("ship-form").addEventListener("submit", ship);
+    const refreshVisibleParts = () => {
+      if (!document.hidden && !byId("machine-browser").hidden && selected?.activeTab === "parts") void loadParts(selected);
+    };
+    document.addEventListener("visibilitychange", refreshVisibleParts);
+    window.addEventListener("storage", event => { if (event.key === "ds-dafu-stock-update") refreshVisibleParts(); });
     byId("refresh-resume").addEventListener("click", () => {
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
