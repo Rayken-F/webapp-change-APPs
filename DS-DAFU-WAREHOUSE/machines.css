@@ -82,8 +82,8 @@
 .parts-state.short { background: rgba(241, 83, 111, .18); color: #ff9aac; }
 .shipment-panel { margin-bottom: 14px; padding: 14px; }
 .shipment-panel summary { width: fit-content; cursor: pointer; font-weight: 700; }
-#ship-form, .shipment-stock-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; margin: 10px 0; }
-.shipment-part { grid-column: 1 / -1; }
+#ship-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; margin: 10px 0; }
+.shipment-full { grid-column: 1 / -1; }
 #ship-form > div { min-width: 0; }
 #ship-save { grid-column: 1 / -1; justify-self: start; }
 #ship-status[data-error="true"], #pickup-status[data-error="true"] { color: #ff9aac; }

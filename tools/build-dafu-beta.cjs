@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.4.1";
+const version = "0.4.2";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -84,7 +84,8 @@ function installDemo(sample) {
     for (const entry of dispatches(ledger).filter(row => row.machine === machine)) {
       const lane = shipping[entry.kind] ||= { orders: [] };
       if (entry.action === "prepare") {
-        lane.orders.push(...entry.boxes.map(box => ({
+        const boxes = entry.boxes.length ? entry.boxes : [""];
+        lane.orders.push(...boxes.map(box => ({
           pallet: entry.pallet, box, item: entry.stock?.item, kind: entry.kind, shared: entry.shared,
         })));
       }
@@ -94,7 +95,7 @@ function installDemo(sample) {
     return shipping;
   }
   const inbound = ledger => Object.values(ledger.receipts).map(({ fingerprint, ack }) => ({
-    ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber,
+    ...JSON.parse(fingerprint), partNumber: ack.binding.partNumber, unit: ack.binding.unit, confirmedAt: ack.receivedAt,
   }));
   function stock(ledger, machine) {
     const balances = new Map(Object.entries(sample.initialStock));
@@ -131,14 +132,25 @@ function installDemo(sample) {
         }),
       };
       if (action === "parts") return stock(ledger, input.machine);
-      const received = inbound(ledger).filter(row => row.machine === input.machine)
-        .map(row => ({ ...row, at: row.recordedAt, direction: "inbound", enteredBy: "範例倉管" }));
+      const received = inbound(ledger).filter(row => row.machine.toUpperCase() === input.machine.toUpperCase())
+        .map(row => ({ ...row, at: row.recordedAt, direction: "inbound", enteredBy: "範例倉管",
+          purchaseOrder: row.partReference?.orderNo, purchaseLine: row.partReference?.lineNo,
+          fabrication: row.partReference?.fabrication,
+        }));
       const sent = shipments(ledger).filter(row => row.machine === input.machine)
         .map(row => ({ ...row, at: row.shippedAt, direction: "pickup", releasedBy: "範例倉管" }));
-      const prepared = dispatches(ledger).filter(row => row.machine === input.machine).map(row => ({
-        ...row.stock, ...row, direction: row.action, box: row.boxes?.join("、"),
-        releasedBy: row.action === "complete" ? "範例 Manager" : "範例倉管",
-      }));
+      const dispatchOrders = new Map();
+      const prepared = dispatches(ledger).filter(row => row.machine === input.machine).map(row => {
+        const box = row.boxes?.join("\n");
+        if (row.action === "prepare") {
+          if (!dispatchOrders.has(row.kind)) dispatchOrders.set(row.kind, []);
+          dispatchOrders.get(row.kind).push({ pallet: row.pallet, box, shared: row.shared });
+        }
+        return { ...row.stock, ...row, direction: row.action, box,
+          releasedBy: row.action === "complete" ? "範例 Manager" : "範例倉管",
+          orders: row.action === "complete" ? (dispatchOrders.get(row.kind) || []).slice() : undefined,
+        };
+      });
       const events = [...received, ...sent, ...prepared, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
       return { events, hasPickup: events.some(row => row.direction !== "inbound"), nextBefore: null, ledgerAvailable: true };
     },
@@ -161,27 +173,26 @@ function installDemo(sample) {
           ...row, action: "complete", at, revision: change.id + ":" + index,
         }));
       } else {
-        const { machine, kind, pallet, boxes, shared, stock: item } = change;
+        const { machine, kind, pallet, boxes = [], shared, stock: item } = change;
         if (change.action !== "prepare" || !sample.list.machines.some(row => row.machine === machine) ||
-            !["equipment", "parts"].includes(kind) || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(pallet) ||
-            !boxes?.length || boxes.length > 30 || new Set(boxes.map(box => box.toUpperCase())).size !== boxes.length) {
+            !["equipment", "parts"].includes(kind) || typeof pallet !== "string" || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(pallet) ||
+            (shared === true && kind !== "parts") || !Array.isArray(boxes) || boxes.length > 30 ||
+            boxes.some(box => typeof box !== "string" || !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/i.test(box))) {
           return fail("請核對機番與 P／B 單");
         }
         const normalizedPallet = pallet.toUpperCase();
         const normalizedBoxes = boxes.map(box => box.toUpperCase());
-        if (normalizedBoxes.some(box => !/^[A-Z0-9][A-Z0-9_.\/-]{0,79}$/.test(box))) return fail("請核對 B 單");
+        if (new Set(normalizedBoxes).size !== normalizedBoxes.length) return fail("B 單輸入重複");
         const shipping = currentShipping(ledger, machine);
         const lane = shipping[kind];
         if (lane?.status === "Delivery") return fail("此類出貨已確認提貨完成");
-        const equipmentHasPallet = shipping.equipment?.orders.some(order => order.pallet === normalizedPallet);
-        if (shared && (kind !== "parts" || shipping.equipment?.status !== "Ready" || !equipmentHasPallet)) {
-          return fail("請先送出設備出貨，再選擇可共用的設備 P 單");
+        const otherLane = shipping[kind === "parts" ? "equipment" : "parts"];
+        if (otherLane?.orders.some(order => order.pallet === normalizedPallet)) {
+          return fail("設備與單品須分別填寫各自的 P 單");
         }
-        const partsHasOwnPallet = shipping.parts?.orders.some(order => !order.shared && order.pallet === normalizedPallet);
-        if ((kind === "parts" && !shared && equipmentHasPallet) || (kind === "equipment" && partsHasOwnPallet)) {
-          return fail("此 P 單已有其他種類使用，請核對「跟隨設備出貨」");
+        if (lane?.orders.some(order => order.pallet === normalizedPallet && (!boxes.length || normalizedBoxes.includes(order.box)))) {
+          return fail("此 P／B 單已登錄");
         }
-        if (lane?.orders.some(order => order.pallet === normalizedPallet && normalizedBoxes.includes(order.box))) return fail("此 P／B 單已登錄");
         if (item) {
           const part = stock(ledger, machine).parts.find(row => row.partNumber === item.partNumber && row.item === item.item &&
             row.fabrication === item.fabrication && row.tracking === item.tracking);

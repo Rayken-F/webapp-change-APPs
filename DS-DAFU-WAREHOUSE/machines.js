@@ -8,7 +8,7 @@
   const pickupSelection = new Map();
   const eventTime = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
   });
   let account = "";
   let plan;
@@ -71,6 +71,7 @@
       byId("barcode").focus({ preventScroll: true });
     }
     if (!intake && selected?.activeTab === "parts") void loadParts(selected);
+    if (!intake && selected?.activeTab === "log") void loadLog(selected, false);
     if (!intake && !selected) void loadMachines();
   }
 
@@ -185,24 +186,28 @@
     const groups = new Map();
     for (const order of orders) {
       const key = order.pallet || "未填";
-      if (!groups.has(key)) groups.set(key, new Set());
+      if (!groups.has(key)) groups.set(key, { notes: new Set(), boxes: new Set() });
+      const group = groups.get(key);
+      if (dispatchLabels[order.kind]) {
+        group.notes.add(dispatchLabels[order.kind] + (order.shared ? "・跟隨設備出貨" : ""));
+      }
       if (order.box) {
-        const details = [dispatchLabels[order.kind], order.shared && "跟隨設備", order.item].filter(Boolean);
-        groups.get(key).add(details.length ? `${order.box}（${details.join("・")}）` : order.box);
+        group.boxes.add(order.item ? `${order.box}（${order.item}）` : order.box);
       }
     }
-    if (!groups.size) groups.set("尚未建檔", new Set(["尚未建檔"]));
-    const rows = [...groups].map(([pallet, boxes]) => {
+    const rows = [...groups].map(([pallet, { notes, boxes }]) => {
       const row = element("div", undefined, "resume-order-row");
-      row.append(element("span", pallet), element("span", [...boxes].join("、") || "尚未建檔"));
+      const label = notes.size ? `${pallet}（${[...notes].join("、")}）` : pallet;
+      row.append(element("span", label), element("span", [...boxes].join("、") || "—"));
       return row;
     });
+    if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
     byId("resume-order-pairs").replaceChildren(...rows);
   }
 
   function openResume(machine) {
     listScroll = window.scrollY;
-    selected = { machine, activeTab: "parts", partsLoaded: false, logLoaded: false, before: null };
+    selected = { machine, activeTab: "parts", partsLoaded: false, before: null };
     byId("resume-machine").textContent = machine.machine;
     byId("resume-model").textContent = machine.model;
     byId("resume-start").textContent = machine.startDate || "未填";
@@ -255,7 +260,7 @@
     }
     byId("refresh-resume").disabled = tab === "issues";
     if (tab === "parts") void loadParts(selected);
-    if (tab === "log" && !selected.logLoaded) void loadLog(selected, false);
+    if (tab === "log") void loadLog(selected, false);
   }
 
   function renderParts(data) {
@@ -302,8 +307,6 @@
       if (!Array.isArray(data.parts)) throw new Error("設備 Parts 清單回應不完整");
       renderParts(data);
       detail.partsLoaded = true;
-      detail.stock = data;
-      renderShipmentForm(detail);
     } catch (error) {
       if (selected !== detail || detail.partsRequest !== controller) return;
       const problem = controller.signal.aborted ? "讀取逾時" : error.message;
@@ -320,12 +323,12 @@
     const stamp = element("time", eventTime.format(new Date(event.at)));
     stamp.dateTime = event.at;
     const dispatchLabel = dispatchLabels[event.kind];
-    const title = event.direction === "prepare" ? dispatchLabel + "備妥" :
-      event.direction === "complete" ? dispatchLabel + "提貨完成" : inbound ? "入料" : "領料";
+    const title = event.direction === "prepare" ? dispatchLabel + "備妥（Ready）" :
+      event.direction === "complete" ? dispatchLabel + "提貨完成（Delivery）" : inbound ? "入料" : "領料";
     header.append(element("strong", title), stamp);
     paragraph.append(header);
     if (event.item || event.quantity != null) {
-      paragraph.append(element("p", [event.item, event.quantity == null ? "" : `數量 ${event.quantity}`].filter(Boolean).join(" · ")));
+      paragraph.append(element("p", [event.item, event.quantity == null ? "" : `數量 ${event.quantity} ${event.unit || ""}`.trim()].filter(Boolean).join(" · ")));
     }
     const actor = event.direction === "complete" ? "確認人 " + event.releasedBy :
       event.direction === "prepare" ? "登錄人 " + event.releasedBy + (event.takenBy ? " · 領料人 " + event.takenBy : "") : inbound
@@ -333,21 +336,36 @@
       : "領料人 " + (event.takenBy || "未填") + " · 放行人 " + (event.releasedBy || "未填");
     paragraph.append(element("p", actor, "event-person"));
     const drawing = [event.fabrication, event.tracking].filter(Boolean).join("~");
-    const references = [event.partNumber, drawing, event.pallet && `P 單 ${event.pallet}`,
-      event.box && `B 單 ${event.box.replaceAll("\n", "、")}`, event.shared && "跟隨設備出貨", event.note].filter(Boolean);
+    const references = [event.partNumber, drawing, event.barcode && `條碼 ${event.barcode}`,
+      event.purchaseOrder && `採購單 ${event.purchaseOrder}${event.purchaseLine ? `／${event.purchaseLine}` : ""}`, event.note].filter(Boolean);
     if (references.length) paragraph.append(element("p", references.join(" · "), "event-detail"));
+    if (inbound && event.confirmedAt && event.confirmedAt !== event.at) {
+      paragraph.append(element("p", "後台確認時間 " + eventTime.format(new Date(event.confirmedAt)), "event-detail"));
+    }
+    const orders = event.orders || (event.pallet || event.box || event.shared ? [event] : []);
+    const groups = new Map();
+    for (const { pallet, box, shared } of orders) {
+      const key = JSON.stringify([pallet, !!shared]);
+      if (!groups.has(key)) groups.set(key, { pallet, shared, boxes: new Set() });
+      if (box) box.split("\n").forEach(value => groups.get(key).boxes.add(value));
+    }
+    for (const { pallet, shared, boxes } of groups.values()) {
+      const words = [pallet && `P 單 ${pallet}`, boxes.size && `B 單 ${[...boxes].join("、")}`, shared && "跟隨設備出貨"].filter(Boolean);
+      if (words.length) paragraph.append(element("p", words.join(" · "), "event-detail"));
+    }
     return paragraph;
   }
 
-  async function loadLog(detail, append) {
-    if (detail.logRequest || (append && !detail.before)) return;
+  async function loadLog(detail, append, force = false) {
+    if ((detail.logRequest && !force) || (append && !detail.before)) return;
+    detail.logRequest?.abort();
     const controller = new AbortController();
     detail.logRequest = controller;
     byId("log-more").disabled = true;
     byId("log-status").textContent = "正在讀取設備日誌…";
     try {
       const data = await request("log", { machine: detail.machine.machine, before: append ? detail.before : null }, controller);
-      if (selected !== detail) return;
+      if (selected !== detail || detail.logRequest !== controller) return;
       if (!Array.isArray(data.events)) throw new Error("設備日誌回應不完整");
       const items = data.events.map(logItem);
       if (append) byId("machine-events").append(...items);
@@ -355,18 +373,18 @@
       const messages = [];
       if (!byId("machine-events").children.length) messages.push("目前沒有設備日誌");
       if (!data.ledgerAvailable) messages.push("入料紀錄尚未接上");
-      if (!data.hasPickup) messages.push("尚無領料紀錄");
       byId("log-status").textContent = messages.length ? messages.join("。") + "。" : "時間依台灣時區顯示。";
       detail.before = data.nextBefore;
-      detail.logLoaded = true;
       byId("log-more").hidden = !detail.before;
     } catch (error) {
-      if (selected !== detail) return;
+      if (selected !== detail || detail.logRequest !== controller) return;
       const problem = controller.signal.aborted ? "讀取逾時" : error.message;
       byId("log-status").textContent = problem + (append ? "。請再按「載入更多」。" : "。請按「更新履歷」重試。");
     } finally {
-      detail.logRequest = null;
-      if (selected === detail) byId("log-more").disabled = false;
+      if (detail.logRequest === controller) {
+        detail.logRequest = null;
+        if (selected === detail) byId("log-more").disabled = false;
+      }
     }
   }
 
@@ -398,17 +416,12 @@
     status.dataset.error = error;
   }
 
-  function shipPartKey({ item, partNumber, fabrication = "", tracking = "" }) {
-    return JSON.stringify([item, partNumber, fabrication, tracking]);
-  }
-
   function openShipment(kind) {
     const detail = selected;
     if (!detail) return;
     detail.shipKind = detail.shipmentPending?.kind || (detail.shipmentPending ? "parts" : kind);
     byId("ship-form").reset();
     byId("ship-panel").hidden = false;
-    byId("ship-stock-fields").open = !!detail.shipmentPending?.stock || (detail.shipmentPending && !detail.shipmentPending.action);
     shipMessage("");
     renderShipmentForm(detail);
     const target = detail.shipmentPending ? byId("ship-save") : byId("ship-pallet");
@@ -442,58 +455,27 @@
     const locked = !!pending || detail.shipmentSending;
     const shared = byId("ship-shared");
     const pallet = byId("ship-pallet");
-    const equipmentPallet = byId("ship-equipment-pallet");
     const boxes = byId("ship-boxes");
-    const equipment = detail.machine.shipping?.equipment;
-    const pallets = equipment?.status === "Ready" ? [...new Set(equipment.orders.map(order => order.pallet))] : [];
-    if (pending?.shared && !pallets.includes(pending.pallet)) pallets.push(pending.pallet);
-    const previousPallet = pending?.shared ? pending.pallet : equipmentPallet.value;
-    equipmentPallet.replaceChildren(new Option("選擇設備 P 單", ""), ...pallets.map(value => new Option(value,value)));
-    equipmentPallet.value = pallets.includes(previousPallet) ? previousPallet : "";
     if (pending?.action) {
       shared.checked = pending.shared;
       pallet.value = pending.pallet;
       boxes.value = pending.boxes.join("、");
     }
     byId("ship-shared-label").hidden = kind !== "parts" || !!oldPending;
-    const usesEquipment = kind === "parts" && shared.checked;
+    byId("ship-shared-note").hidden = !shared.checked;
     shared.disabled = locked || kind !== "parts";
-    pallet.parentElement.hidden = usesEquipment || !!oldPending;
-    pallet.disabled = locked || usesEquipment;
-    byId("ship-equipment-pallet-wrap").hidden = !usesEquipment;
-    equipmentPallet.disabled = locked || !usesEquipment;
+    pallet.parentElement.hidden = !!oldPending;
     boxes.parentElement.hidden = !!oldPending;
+    pallet.disabled = locked;
     boxes.disabled = locked;
 
     const stock = oldPending ? pending : pending?.stock;
-    const select = byId("ship-part");
-    const previous = stock ? shipPartKey(stock) : select.value;
-    const choices = new Map((detail.stock?.parts || [])
-      .filter(part => part.partNumber && part.available > 0)
-      .map(part => [shipPartKey(part), part]));
-    if (stock && !choices.has(previous)) choices.set(previous, stock);
-    detail.shipParts = choices;
-    select.replaceChildren(new Option("請選部品", ""));
-    for (const [key, part] of choices) {
-      const drawing = [part.fabrication, part.tracking].filter(Boolean).join("~");
-      const label = [part.item, part.partNumber, drawing, part.available != null && `庫存 ${part.available}`].filter(Boolean);
-      select.add(new Option(label.join(" · "), key));
-    }
-    select.value = choices.has(previous) ? previous : "";
-    const hasStockPart = !!select.value;
-    select.disabled = locked || !choices.size;
-    for (const id of ["ship-quantity", "ship-by"]) {
-      byId(id).disabled = locked || !hasStockPart;
-      byId(id).required = hasStockPart;
-    }
-    if (stock) {
-      byId("ship-quantity").value = stock.quantity;
-      byId("ship-by").value = stock.takenBy;
-    }
+    const pendingStock = byId("ship-pending-stock");
+    pendingStock.hidden = !stock;
+    pendingStock.textContent = stock ? `先前待確認的出貨 · ${stock.item} · 數量 ${stock.quantity} · 領料人 ${stock.takenBy}` : "";
     byId("ship-save").disabled = detail.shipmentSending || (!pending && (!plan?.dispatchAvailable ||
-      shipmentStatus(detail.machine, kind) === "Delivery" || (usesEquipment && !pallets.length)));
+      shipmentStatus(detail.machine, kind) === "Delivery"));
     byId("ship-save").textContent = pending ? "重送此筆出貨" : "送出" + dispatchLabels[kind];
-    if (!pending && usesEquipment && !pallets.length) shipMessage("請先送出設備出貨，才可沿用設備 P 單");
   }
 
   async function sendStored(key, payload, onPending) {
@@ -536,26 +518,18 @@
     if (!draft) {
       const kind = detail.shipKind;
       const shared = kind === "parts" && byId("ship-shared").checked;
-      const pallet = byId(shared ? "ship-equipment-pallet" : "ship-pallet").value.trim();
+      const pallet = byId("ship-pallet").value.trim();
       const boxes = byId("ship-boxes").value.trim().split(/[\s,，、;；]+/).filter(Boolean);
       const validOrder = value => /^[A-Za-z0-9][A-Za-z0-9_.\/-]{0,79}$/.test(value);
-      if (!validOrder(pallet) || !boxes.length || boxes.length > 30 || boxes.some(box => !validOrder(box))) {
-        shipMessage("請輸入有效的 P 單和 1 至 30 張 B 單", true);
+      if (!validOrder(pallet)) {
+        shipMessage("請輸入有效的 P 單", true);
         return;
       }
-      const part = detail.shipParts.get(byId("ship-part").value);
-      let stock = null;
-      if (part) {
-        const quantity = Number(byId("ship-quantity").value);
-        const takenBy = byId("ship-by").value.trim();
-        if (!takenBy || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > part.available) {
-          shipMessage("請填寫領料人，出貨數量不可超過庫存", true);
-          return;
-        }
-        const { item, partNumber, fabrication, tracking } = part;
-        stock = { item, partNumber, fabrication, tracking, quantity, takenBy };
+      if (boxes.length > 30 || boxes.some(box => !validOrder(box))) {
+        shipMessage("B 單可選填，最多 30 張，請核對單號格式", true);
+        return;
       }
-      draft = { id: crypto.randomUUID(), action: "prepare", machine: detail.machine.machine, kind, shared, pallet, boxes, stock };
+      draft = { id: crypto.randomUUID(), action: "prepare", machine: detail.machine.machine, kind, shared, pallet, boxes };
     }
     detail.shipmentSending = true;
     renderShipmentForm(detail);
@@ -565,16 +539,12 @@
         detail.shipmentPending = pending;
         if (selected === detail) renderShipmentForm(detail);
       });
-      if (result.state === "synced") detail.logLoaded = false;
       if (selected === detail) {
-        if (result.state === "synced") {
-          byId("ship-form").reset();
-          byId("ship-stock-fields").open = false;
-        }
+        if (result.state === "synced") byId("ship-form").reset();
         shipMessage(result.state === "error" ? result.message : draft.action
           ? dispatchLabels[draft.kind] + "已備妥（Ready）" : "出貨已確認，已扣除庫存", result.state === "error");
-        if (detail.activeTab === "log") void loadLog(detail, false);
-        if (detail.activeTab === "parts" || draft.stock) void loadParts(detail, true);
+        if (detail.activeTab === "log" && result.state === "synced") void loadLog(detail, false, true);
+        if (detail.activeTab === "parts" && (draft.stock || !draft.action)) void loadParts(detail, true);
       }
       void loadMachines(true);
     } catch (error) {
@@ -646,20 +616,21 @@
     byId("ship-form").addEventListener("submit", ship);
     for (const kind of Object.keys(dispatchLabels)) byId("ship-" + kind).addEventListener("click", () => openShipment(kind));
     byId("ship-close").addEventListener("click", closeShipment);
-    for (const id of ["ship-shared", "ship-part"]) byId(id).addEventListener("change", () => {
+    byId("ship-shared").addEventListener("change", () => {
       if (!selected) return;
       shipMessage("");
       renderShipmentForm(selected);
     });
     byId("complete-pickup").addEventListener("click", togglePickup);
     byId("confirm-pickup").addEventListener("click", completePickup);
-    const refreshVisibleParts = () => {
+    const refreshVisibleMachine = () => {
       if (document.hidden || byId("machine-browser").hidden) return;
       if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
       void loadMachines();
     };
-    document.addEventListener("visibilitychange", refreshVisibleParts);
-    window.addEventListener("storage", event => { if (event.key === "ds-dafu-stock-update") refreshVisibleParts(); });
+    document.addEventListener("visibilitychange", refreshVisibleMachine);
+    window.addEventListener("storage", event => { if (event.key === "ds-dafu-stock-update") refreshVisibleMachine(); });
     byId("refresh-resume").addEventListener("click", () => {
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);

@@ -6,11 +6,11 @@
   <title>大福倉儲管理｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-parts-020">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-040">
+  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-042">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-parts-020"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-041"></script>
+  <script defer src="./machines.js?v=dafu-dispatch-042"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -63,19 +63,13 @@
             <button type="button" class="text-btn" id="ship-close">關閉</button>
           </div>
           <form id="ship-form">
-            <label class="machine-check shipment-part" id="ship-shared-label" hidden><input id="ship-shared" type="checkbox">跟隨設備出貨</label>
-            <div><label for="ship-pallet">P 單號（Pallet）</label><input id="ship-pallet" maxlength="80" autocomplete="off" required></div>
-            <div id="ship-equipment-pallet-wrap" hidden><label for="ship-equipment-pallet">沿用設備 P 單</label><select id="ship-equipment-pallet" required></select></div>
-            <div><label for="ship-boxes">B 單號（BOX No.）</label><input id="ship-boxes" maxlength="2450" autocomplete="off" placeholder="多張 B 單以逗號分隔" required></div>
-            <details class="shipment-part" id="ship-stock-fields">
-              <summary>登記出貨部品與數量（選填）</summary>
-              <p class="machine-note">填寫部品與數量後，出貨確認時會扣除庫存。</p>
-              <div class="shipment-stock-grid">
-                <div class="shipment-part"><label for="ship-part">出貨部品</label><select id="ship-part"></select></div>
-                <div><label for="ship-quantity">出貨數量</label><input id="ship-quantity" type="number" inputmode="numeric" min="1" max="999999999" step="1"></div>
-                <div><label for="ship-by">領料人</label><input id="ship-by" maxlength="100"></div>
-              </div>
-            </details>
+            <div class="shipment-full" id="ship-shared-label" hidden>
+              <label class="machine-check"><input id="ship-shared" type="checkbox" aria-describedby="ship-shared-note">跟隨設備出貨</label>
+              <p class="machine-note" id="ship-shared-note" hidden>共用設備的實體棧板，請填這批單品自己的 P 單。</p>
+            </div>
+            <div><label for="ship-pallet">P 單號（必填）</label><input id="ship-pallet" maxlength="80" autocomplete="off" required></div>
+            <div><label for="ship-boxes">B 單號（選填）</label><input id="ship-boxes" maxlength="2450" autocomplete="off" placeholder="多張 B 單以逗號分隔"></div>
+            <p id="ship-pending-stock" class="machine-note shipment-full" hidden></p>
             <button class="primary-btn" type="submit" id="ship-save">送出</button>
           </form>
           <p id="ship-status" class="field-hint" role="status"></p>
@@ -89,7 +83,7 @@
             <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
           </dl>
           <div class="resume-orders">
-            <div class="resume-order-row resume-order-heading"><span>P 單號（Pallet）</span><span>B 單號（BOX No.）</span></div>
+            <div class="resume-order-row resume-order-heading"><span>P 單號</span><span>B 單號（BOX No.）</span></div>
             <div id="resume-order-pairs"></div>
           </div>
         </div>
