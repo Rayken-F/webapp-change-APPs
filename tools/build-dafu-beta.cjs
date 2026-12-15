@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.5.4";
+const version = "0.6.0";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -387,7 +387,7 @@ function render() {
     local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), local(read(moduleDir + "machines.js"))]
     .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
-    read(moduleDir + "issues.css")].join("\n");
+    read(moduleDir + "issues.css"), read(moduleDir + "glass.css")].join("\n");
   return read(moduleDir + "index.html").replace(stripLinks, "")
     .replace(/<title>.*?<\/title>/, '<title>倉儲管理系統 BETA ' + version + '</title>')
     .replace("</head>", () => '<meta name="robots" content="noindex">\n<style>\n' + css + "\n</style>\n</head>")
