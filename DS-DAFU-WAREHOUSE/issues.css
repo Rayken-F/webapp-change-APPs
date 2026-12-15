@@ -1,0 +1,86 @@
+.warehouse-header-wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 18px 16px 6px;
+}
+.warehouse-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 16px 18px;
+}
+.warehouse-brand, .warehouse-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.warehouse-brand h1 { font-size: clamp(1.15rem, 3vw, 1.42rem); }
+.warehouse-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #9caaff, #8074eb);
+  color: #14153e;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.warehouse-meta { flex-wrap: wrap; min-width: 0; }
+.warehouse-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #d7e0ff;
+  font-size: .82rem;
+}
+#warehouse-preview-note { flex-basis: 100%; }
+.issue-workspace { padding-top: 12px; padding-bottom: 100px; }
+.issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.issue-tabs { margin-bottom: 14px; }
+.issue-tabs button { min-height: 42px; border-radius: 999px; }
+.issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
+.issue-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 14px; }
+.issue-card { min-width: 0; padding: 16px; }
+.issue-card > .machine-note { margin-top: 6px; }
+.issue-fields { display: grid; gap: 12px; margin-top: 16px; }
+.issue-fields label { display: block; margin-bottom: 5px; font-size: .89rem; }
+.issue-fields :is(input, select) { min-height: 44px; }
+.issue-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.issue-actions button { min-height: 42px; }
+.issue-result {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.issue-result p { margin: 5px 0; }
+.issue-description { white-space: pre-wrap; }
+.issue-result .issue-actions { margin-top: 8px; }
+.issue-result-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.issue-state {
+  border-radius: 7px;
+  background: #362b1b;
+  color: #ffcd83;
+  padding: 3px 7px;
+  font-size: .8rem;
+  font-weight: 750;
+}
+.issue-state[data-state="approved"] { background: #153428; color: #79e1a8; }
+.issue-state[data-state="returned"] { background: #482542; color: #ffa8ba; }
+.issue-workspace [data-error="true"] { color: #ff9aac; }
+@media (max-width: 680px) {
+  .issue-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .warehouse-header-wrap { padding-inline: 12px; }
+  .warehouse-header { padding: 12px; }
+  .dafu-view-switch { gap: 6px; }
+  .dafu-view-switch button { padding-inline: 8px; font-size: .86rem; }
+  .issue-card { padding: 13px; }
+}

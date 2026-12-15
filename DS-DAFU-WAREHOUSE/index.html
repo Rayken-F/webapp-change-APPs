@@ -3,21 +3,37 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲管理｜DS 工作台</title>
+  <title>倉儲管理系統｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
-  <link rel="stylesheet" href="./machines.css?v=dafu-dispatch-0412">
+  <link rel="stylesheet" href="./machines.css?v=dafu-050">
+  <link rel="stylesheet" href="./issues.css?v=dafu-050">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./machines.js?v=dafu-dispatch-0412"></script>
+  <script defer src="./issues.js?v=dafu-050"></script>
+  <script defer src="./machines.js?v=dafu-050"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
-    <nav class="dafu-view-switch" aria-label="大福倉儲">
+    <div class="warehouse-header-wrap">
+      <header class="card warehouse-header">
+        <div class="warehouse-brand">
+          <span class="warehouse-mark" aria-hidden="true">DS</span>
+          <h1>倉儲管理系統</h1>
+        </div>
+        <div class="warehouse-meta">
+          <span class="warehouse-pill" id="warehouse-version" hidden></span>
+          <span class="warehouse-pill" id="warehouse-user" hidden></span>
+        </div>
+        <p id="warehouse-preview-note" class="machine-note" hidden></p>
+      </header>
+    </div>
+    <nav class="dafu-view-switch" aria-label="倉儲管理系統">
       <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
       <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+      <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
     </nav>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
@@ -142,7 +158,13 @@
             </div>
           </section>
           <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
-            <p class="panel-status machine-note">異常單功能規劃中。</p>
+            <div class="issue-card">
+              <div class="machine-heading">
+                <h2>此機台的異常單</h2>
+                <button class="secondary-btn" type="button" id="report-from-resume">提報異常</button>
+              </div>
+              <div id="resume-issues"></div>
+            </div>
           </section>
           <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
             <p id="log-status" class="machine-note panel-status" role="status"></p>
@@ -255,6 +277,98 @@
     </section>
   </main>
     </div>
+    <main class="workspace issue-workspace" id="issue-view" aria-label="異常處理台" hidden>
+      <div class="issue-tabs" role="tablist" aria-label="異常處理台功能">
+        <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
+                aria-selected="true" aria-controls="issue-workbench">查詢與提報</button>
+        <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
+                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單</button>
+        <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
+                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核</button>
+      </div>
+      <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
+        <div class="issue-grid">
+          <section class="card issue-card" aria-labelledby="issue-lookup-title">
+            <h2 id="issue-lookup-title">資料查詢</h2>
+            <p class="machine-note">用機番、P 單、B 單或異常單號查詢。</p>
+            <form id="issue-lookup" class="issue-fields">
+              <div>
+                <label for="issue-keyword">查詢關鍵字</label>
+                <input id="issue-keyword" type="search" maxlength="100" autocomplete="off" required
+                       placeholder="輸入機番、提貨單號或異常單號">
+              </div>
+              <div class="issue-actions">
+                <button class="primary-btn" type="submit">查詢目前狀態</button>
+                <button class="secondary-btn" id="issue-clear" type="button">清除</button>
+              </div>
+            </form>
+            <p class="field-hint" id="issue-lookup-status" role="status"></p>
+            <div id="issue-lookup-results"></div>
+          </section>
+          <section class="card issue-card" aria-labelledby="issue-report-title">
+            <h2 id="issue-report-title">提出異常單</h2>
+            <p class="machine-note">選擇異常類型並說明現場狀況，送出後可在「異常單」查看進度。</p>
+            <form id="issue-report" class="issue-fields">
+              <div>
+                <label for="issue-type">異常類型</label>
+                <select id="issue-type" name="type" required>
+                  <option value="">請選擇異常類型</option>
+                  <option>入料數量不符</option>
+                  <option>部品短缺</option>
+                  <option>部品損傷</option>
+                  <option>單號異常</option>
+                  <option>其他</option>
+                </select>
+              </div>
+              <div>
+                <label for="issue-machine">機番</label>
+                <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
+                       required placeholder="輸入機番，或從查詢結果帶入">
+                <datalist id="issue-machines"></datalist>
+              </div>
+              <div class="issue-field-pair">
+                <div>
+                  <label for="issue-part">料件編號 <span class="optional">選填</span></label>
+                  <input id="issue-part" name="part" maxlength="120" autocomplete="off">
+                </div>
+                <div>
+                  <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
+                  <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
+                </div>
+              </div>
+              <div>
+                <label for="issue-description">異常說明</label>
+                <textarea id="issue-description" name="description" rows="3" maxlength="500" required
+                          placeholder="請說明發生的情況與影響"></textarea>
+              </div>
+              <div class="issue-actions">
+                <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
+              </div>
+            </form>
+            <p class="field-hint" id="issue-report-status" role="status"></p>
+          </section>
+        </div>
+      </section>
+      <section id="issue-records" role="tabpanel" aria-labelledby="issue-tab-records" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>異常單清單</h2>
+            <button class="secondary-btn issue-refresh" type="button">更新</button>
+          </div>
+          <div id="issue-record-list"></div>
+        </div>
+      </section>
+      <section id="issue-review" role="tabpanel" aria-labelledby="issue-tab-review" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>待審核異常單</h2>
+            <button class="secondary-btn issue-refresh" type="button">更新</button>
+          </div>
+          <p class="field-hint" id="issue-review-status" role="status"></p>
+          <div id="issue-review-list"></div>
+        </div>
+      </section>
+    </main>
   </div>
 </body>
 </html>

@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.4.12";
+const version = "0.5.0";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -81,6 +81,7 @@ function installDemo(sample) {
   const writeLedger = (write) => navigator.locks ? navigator.locks.request(storageKey, write) : write();
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
+  const displayName = manager ? "範例主管" : "範例倉管";
   function applyDispatch(lane, entry) {
     const { action, previousPallet, pallet, shared, kind } = entry;
     if (action === "update" || action === "cancel") {
@@ -152,8 +153,33 @@ function installDemo(sample) {
   window.DS_PORTAL_BRIDGE = {
     getSessionContext: () => ({
       token: "beta-ui-only",
-      profile: { user: { account: "dafu-public-beta-020", role: manager ? "Manager" : "Operator" },
+      profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
         permissions: { dafu_warehouse_enabled: true } },
+    }),
+    listDafuIssues: async () => ({ items: [...(read().issues || [])].reverse(), canReview: manager }),
+    saveDafuIssue: (_account, fields) => writeLedger(() => {
+      const ledger = read();
+      const items = ledger.issues ||= [];
+      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !fields.type || !fields.description?.trim()) {
+        throw new Error("請確認機番、異常類型與說明。");
+      }
+      const record = {
+        ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
+        status: "pending", reportedBy: displayName, at: new Date().toISOString(),
+      };
+      items.push(record);
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      return record;
+    }),
+    reviewDafuIssue: (_account, { id, status }) => writeLedger(() => {
+      if (!manager) throw new Error("只有 Manager 可以審核。");
+      const ledger = read();
+      const record = ledger.issues?.find(item => item.id === id);
+      if (record?.status !== "pending" || !["approved", "returned"].includes(status)) {
+        throw new Error("異常單狀態已更新，請重新整理。");
+      }
+      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString() });
+      localStorage.setItem(storageKey, JSON.stringify(ledger));
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
@@ -192,8 +218,23 @@ function installDemo(sample) {
           orders: row.action === "complete" ? dispatchOrderSummary(lane.orders) : undefined,
         };
       });
-      const events = [...received, ...sent, ...prepared, ...(sample.log[input.machine]?.events || [])].sort((a, b) => b.at.localeCompare(a.at));
-      return { events, hasPickup: events.some(row => row.direction !== "inbound"), nextBefore: null, ledgerAvailable: true };
+      const issueEvents = (ledger.issues || []).filter(item => item.machine === input.machine).flatMap(item => {
+        const detail = { direction: "issue", issueId: item.id, issueType: item.type };
+        const events = [{ ...detail, id: item.id + ":report", issueAction: "提報異常", actor: item.reportedBy, at: item.at }];
+        if (item.reviewedAt) {
+          events.push({
+            ...detail, id: item.id + ":review", issueAction: item.status === "approved" ? "核准異常" : "退回異常",
+            actor: item.reviewedBy, at: item.reviewedAt,
+          });
+        }
+        return events;
+      });
+      const events = [...received, ...sent, ...prepared, ...issueEvents, ...(sample.log[input.machine]?.events || [])]
+        .sort((a, b) => b.at.localeCompare(a.at));
+      return {
+        events, hasPickup: events.some(row => !["inbound", "issue"].includes(row.direction)),
+        nextBefore: null, ledgerAvailable: true,
+      };
     },
     saveDafuDispatch: (_account, change) => writeLedger(() => {
       if (change.action === "complete" && !manager) throw new Error("只有 Manager 可確認提貨完成");
@@ -322,14 +363,16 @@ function render() {
     return source.replaceAll(bridge, "window.DS_PORTAL_BRIDGE");
   };
   const script = ["'use strict';", `(${installDemo.toString()})(${data});`,
-    local(read(moduleDir + "app.js")), local(read(moduleDir + "machines.js"))]
+    local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), local(read(moduleDir + "machines.js"))]
     .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
-    ".beta-banner{display:flex;justify-content:space-between;gap:8px;align-items:center;max-width:980px;margin:0 auto;padding:12px 16px;background:#121f53}.beta-banner span{color:#c6d0ef;font-size:.84rem}"].join("\n");
+    read(moduleDir + "issues.css")].join("\n");
   return read(moduleDir + "index.html").replace(stripLinks, "")
-    .replace(/<title>.*?<\/title>/, `<title>大福倉儲 BETA ${version}</title>`)
+    .replace(/<title>.*?<\/title>/, '<title>倉儲管理系統 BETA ' + version + '</title>')
     .replace("</head>", () => '<meta name="robots" content="noindex">\n<style>\n' + css + "\n</style>\n</head>")
-    .replace("<body>", () => `<body>\n<header class="beta-banner"><strong>大福倉儲 BETA ${version}</strong><span>範例資料 · 試填只存於此瀏覽器</span></header>`)
+    .replace('id="warehouse-version" hidden></span>', 'id="warehouse-version">BETA ' + version + '</span>')
+    .replace('id="warehouse-preview-note" class="machine-note" hidden></p>',
+      'id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>')
     .replace("儲存後即可掃下一筆。斷線時資料留在此裝置，頁面開啟後會自動補送。",
       "試填使用瀏覽器內的範例後台。顯示已同步後，可重掃同一條碼試用。")
     .replace("</body>", () => "<script>\n" + script + "\n</script>\n</body>");

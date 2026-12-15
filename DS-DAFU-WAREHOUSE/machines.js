@@ -3,6 +3,7 @@
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
+  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view" };
   const partsLabels = { sufficient: "充足", short: "短缺" };
   const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
   const pickupSelection = new Map();
@@ -15,6 +16,8 @@
   let selected;
   let listRequest;
   let listScroll = 0;
+  let activeView = "machines";
+  let issueWorkbench;
   let pickupMode = false;
   let pickupPending;
   let pickupSending = false;
@@ -46,7 +49,7 @@
     const active = context?.profile?.user?.account;
     if (typeof active !== "string" || !active || !context.token ||
         context.profile.permissions?.dafu_warehouse_enabled !== true) return null;
-    return { active, bridge };
+    return { active, bridge, user: context.profile.user };
   }
 
   async function request(action, payload, controller) {
@@ -61,19 +64,27 @@
     }
   }
 
-  function setView(intake) {
-    if (intake) listScroll = byId("machine-resume").hidden ? window.scrollY : listScroll;
-    byId("machine-browser").hidden = intake;
-    byId("intake-view").hidden = !intake;
-    byId("show-machines").setAttribute("aria-pressed", String(!intake));
-    byId("show-intake").setAttribute("aria-pressed", String(intake));
-    window.scrollTo(0, !intake && !selected ? listScroll : 0);
-    if (intake && !byId("warehouse").hidden && !byId("barcode").readOnly) {
+  function setView(view, machine) {
+    if (activeView === "machines" && view !== "machines" && !selected) listScroll = window.scrollY;
+    activeView = view;
+    for (const [key, id] of Object.entries(views)) {
+      byId(id).hidden = key !== view;
+      byId("show-" + key).setAttribute("aria-pressed", String(key === view));
+    }
+    window.scrollTo(0, view === "machines" && !selected ? listScroll : 0);
+    if (view === "intake" && !byId("warehouse").hidden && !byId("barcode").readOnly) {
       byId("barcode").focus({ preventScroll: true });
     }
-    if (!intake && selected?.activeTab === "parts") void loadParts(selected);
-    if (!intake && selected?.activeTab === "log") void loadLog(selected, false);
-    if (!intake && !selected) void loadMachines();
+    if (view === "issues") {
+      issueWorkbench.open(machine);
+      void loadMachines();
+    }
+    if (view === "machines") {
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
+      if (!selected) void loadMachines();
+    }
   }
 
   function isReuseModel(model) {
@@ -174,6 +185,7 @@
       if (listRequest !== controller) return;
       if (!Array.isArray(data.machines)) throw new Error("機台清單回應不完整");
       plan = data;
+      issueWorkbench.updateMachines();
       byId("machine-project").textContent = data.project || "";
       byId("machine-project").hidden = !data.project;
       renderMachines();
@@ -284,6 +296,7 @@
     }
     byId("refresh-resume").disabled = tab === "issues";
     if (tab === "parts") void loadParts(selected);
+    if (tab === "issues") issueWorkbench.showResume(selected.machine.machine);
     if (tab === "log") void loadLog(selected, false);
   }
 
@@ -346,6 +359,11 @@
     const inbound = event.direction === "inbound";
     const stamp = element("time", eventTime.format(new Date(event.at)));
     stamp.dateTime = event.at;
+    if (event.direction === "issue") {
+      header.append(element("strong", event.issueAction + " · " + event.issueId), stamp);
+      paragraph.append(header, element("p", event.issueType, "event-detail"), element("p", event.actor, "event-person"));
+      return paragraph;
+    }
     const dispatchLabel = dispatchLabels[event.kind];
     const dispatchTitles = {
       prepare: dispatchLabel + "備妥（Ready）", complete: dispatchLabel + "提貨完成（Delivery）",
@@ -753,12 +771,24 @@
     const access = session();
     if (!access || account) return;
     account = access.active;
+    issueWorkbench = window.createDafuIssueWorkbench({
+      byId, element, access, machines: () => plan?.machines || [], shipmentStatus,
+      formatTime: at => eventTime.format(new Date(at)),
+    });
+    const label = byId("warehouse-user");
+    const { user } = access;
+    label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
+    label.hidden = false;
     pickupPending = readSaved(pickupKey());
     pickupMode = !!pickupPending;
     if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
-    byId("show-machines").addEventListener("click", () => setView(false));
-    byId("show-intake").addEventListener("click", () => setView(true));
+    for (const view of Object.keys(views)) {
+      byId("show-" + view).addEventListener("click", () => setView(view));
+    }
+    byId("report-from-resume").addEventListener("click", () => {
+      if (selected) setView("issues", selected.machine.machine);
+    });
     byId("machine-search").addEventListener("input", renderMachines);
     byId("refresh-machines").addEventListener("click", loadMachines);
     byId("back-to-machines").addEventListener("click", backToPlan);
@@ -797,6 +827,7 @@
       if (document.hidden || byId("machine-browser").hidden) return;
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
       void loadMachines();
     };
     document.addEventListener("visibilitychange", refreshVisibleMachine);
