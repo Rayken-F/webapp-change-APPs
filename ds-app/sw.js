@@ -1,12 +1,12 @@
 "use strict";
 
-const CACHE="ds-app-shell-rt-schedule-p21-20261004";
+const CACHE="ds-app-shell-dafu-catalog-20261215";
 
 const STATIC=[
   "./",
   "./index.html",
   "./app.css",
-  "./app.js",
+  "./app.js?v=dafu-catalog-20261215",
   "./rt-schedule-model.js",
   "./rt-schedule-board.js",
   "./rt-schedule-board.css",
@@ -17,7 +17,7 @@ const STATIC=[
   "./shell-ux.js",
   "./production-enhancements.css",
   "./production-enhancements.js",
-  "./production-keyboard-guard.js",
+  "./production-keyboard-guard.js?v=dafu-20261204",
   "../ds-app-grinding-recovery-rc/rc-line-nav-v8.css",
   "../ds-app-grinding-recovery-rc/rc-shell-stability-v9.css",
   "../ds-app-grinding-recovery-rc/rc-nav-visibility-guard-v12.js",
@@ -25,7 +25,7 @@ const STATIC=[
   "../ds-app-grinding-recovery-rc/rc-quickbar-keeper-v6.js",
   "../ds-app-grinding-recovery-rc/grinding-ui-safe-rc.js",
   "../ds-app-grinding-recovery-rc/operator-session-rc-v5.js",
-  "./config.js",
+  "./config.js?v=dafu-20261204",
   "./manifest.json",
   "./portal-gate.js",
   "./icons/apple-touch-icon.png",

@@ -17,6 +17,7 @@
     IQC_CORRECTION_URL: "../DS-IQC-WIP/",
     IQC_IMAGE_URL: "../DS-IQC-IMAGE/",
     OQC_SHIPPING_URL: "../DS-OQC-SHIPPING/",
+    DAFU_WAREHOUSE_URL: "../DS-DAFU-WAREHOUSE/",
     OQC_API_URL: "https://script.google.com/macros/s/AKfycby6gxD2dSO1GuP2v-zIVKQR9M5d3lI-2P48icrPoE-qAOskWK8rrtc7cVnFvh347NDTIw/exec",
 
     // Dashboard 是唯一 public 例外；客戶仍可直接開此 URL，不需 DS 登入。
@@ -66,7 +67,7 @@
     );
     ensureScript(
       "dsProductionKeyboardFocusGuardK11Js",
-      "./production-keyboard-guard.js?v=20260901-k1-1"
+      "./production-keyboard-guard.js?v=dafu-20261204"
     );
   }
 

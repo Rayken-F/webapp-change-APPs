@@ -94,7 +94,12 @@ async function portalPost(api,payload={},control={}){
   const text=await r.text();
   let data;
   try{data=JSON.parse(text)}catch(_){throw new Error("Portal API 回傳格式錯誤")}
-  if(!data.ok){const error=new Error(data.message||"Portal API 執行失敗");if(api==="portal_rt_note_save"){error.code=data.code;error.item=data.item;}throw error;}
+  if(!data.ok){
+    const error=new Error(data.message||"Portal API 執行失敗");
+    if(api==="portal_rt_note_save"){error.code=data.code;error.item=data.item;}
+    if(api.startsWith("portal_dafu_"))error.code=data.code;
+    throw error;
+  }
   return data;
 }
 function openExternal(url,label){
@@ -208,7 +213,10 @@ function leaveModuleMode(){
   document.body.classList.remove("ds-module-active");
   requestAnimationFrame(syncShellViewport);
 }
-function permission(key){return !!state.profile?.permissions?.[key]}
+function permission(key){
+  const value=state.profile?.permissions?.[key];
+  return key==="dafu_warehouse_enabled"?value===true:!!value;
+}
 function setNavPermission(id,enabled){
   const el=$(id);
   el.classList.toggle("locked",!enabled);
@@ -272,6 +280,10 @@ function routeAfterAuth(){
   }
   if(target.includes("/DS-OQC-SHIPPING/") && permission("stamp_shipping_enabled")){
     openModule("oqc",CFG.OQC_SHIPPING_URL,"OQC 庫存掃描／裝框","more");
+    return true;
+  }
+  if(target.includes("/DS-DAFU-WAREHOUSE/") && permission("dafu_warehouse_enabled")){
+    openModule("dafu",CFG.DAFU_WAREHOUSE_URL,"大福倉儲管理","more");
     return true;
   }
   return false;
@@ -453,7 +465,7 @@ function applyAuthentication(result,preserveView){
   rememberVerifiedSession(result);
   hydrateUser();syncShellPermissions();showApp();hideLoading();
   // Remove frames whose permission was revoked while the app was suspended.
-  const modulePermissions={daily:"daily_report_enabled",grinding:"grinding_enabled",iqc:"iqc_correction_enabled",oqc:"stamp_shipping_enabled",iqcImage:"iqc_image_enabled"};
+  const modulePermissions={daily:"daily_report_enabled",grinding:"grinding_enabled",iqc:"iqc_correction_enabled",oqc:"stamp_shipping_enabled",iqcImage:"iqc_image_enabled",dafu:"dafu_warehouse_enabled"};
   let activeRevoked=!permission("home_enabled")&&!$("homeModule").classList.contains("hidden");
   $("moduleFrameHost").querySelectorAll(".module-frame").forEach(frame=>{
     const key=modulePermissions[frame.dataset.moduleKey];
@@ -557,6 +569,7 @@ function renderMore(){
   if(permission("iqc_correction_enabled")) tools.push({key:"iqc",title:"IQC 異常處理",desc:"補建、修正、轉框與異常單",url:CFG.IQC_CORRECTION_URL,nav:"more"});
   if(permission("iqc_image_enabled")) tools.push({key:"iqcImage",title:"IQC 圖像辨識",desc:"Honeywell 照片辨識、歸類與 IQC 建檔",url:CFG.IQC_IMAGE_URL,nav:"more"});
   if(permission("stamp_shipping_enabled")) tools.push({key:"oqc",title:"OQC 庫存掃描／裝框",desc:"CTN 收錄、RT 更改與裝框歷史",url:CFG.OQC_SHIPPING_URL,nav:"more"});
+  if(permission("dafu_warehouse_enabled")) tools.push({key:"dafu",title:"大福倉儲管理",desc:"機台清單、設備履歷與入料 KEY IN",url:CFG.DAFU_WAREHOUSE_URL,nav:"more"});
   if(permission("inventory_enabled")) tools.push({title:"庫存盤點",desc:"中長期模組：現場實體庫存與盤點",disabled:true});
   if(permission("hr_enabled")) tools.push({title:"人事系統",desc:"已保留權限欄位，URL於整併時接入",disabled:true});
   if(!tools.length) tools.push({title:"尚無其他功能",desc:"System_Access_Master 勾選權限後會自動出現。",disabled:true});
@@ -782,7 +795,25 @@ window.DS_PORTAL_BRIDGE=Object.freeze({
   getToken:()=>getToken(),
   getProfile:()=>state.profile,
   getClientVersion:()=>CFG.CLIENT_VERSION,
-  getSessionContext:()=>({token:getToken(),profile:state.profile,clientVersion:CFG.CLIENT_VERSION})
+  getSessionContext:()=>({token:getToken(),profile:state.profile,clientVersion:CFG.CLIENT_VERSION}),
+  readDafuWarehouse:(account,action,payload,signal)=>{
+    const api={list:"portal_dafu_machines_list",parts:"portal_dafu_machine_parts",log:"portal_dafu_machine_log",catalog:"portal_dafu_parts_catalog"}[action];
+    if(typeof api!=="string")throw new Error("不支援的大福查詢");
+    if(!getToken()||!permission("dafu_warehouse_enabled")||state.authUser?.account!==account){
+      const error=new Error("請回 DS 工作台確認大福倉儲權限");
+      error.code="DAFU_PERMISSION_DENIED";
+      throw error;
+    }
+    return portalPost(api,payload,{signal});
+  },
+  saveDafuReceipts:(account,records,signal)=>{
+    if(!getToken()||!permission("dafu_warehouse_enabled")||state.authUser?.account!==account){
+      const error=new Error("大福倉儲授權已失效");
+      error.code="DAFU_PERMISSION_DENIED";
+      throw error;
+    }
+    return portalPost("portal_dafu_receipts_save",{records},{signal});
+  }
 });
 
 function handlePublicRoute(){

@@ -26,6 +26,8 @@
     if(tag==="TEXTAREA") return !target.disabled && !target.readOnly;
     if(tag==="SELECT") return !target.disabled;
     if(tag==="INPUT"){
+      // A keyboard scanner needs focus without opening the on-screen keyboard.
+      if(target.hasAttribute("data-ds-hardware-scanner")&&target.inputMode==="none") return false;
       const type=String(target.type||"text").toLowerCase();
       return !nonTextInputTypes.has(type) && !target.disabled && !target.readOnly;
     }

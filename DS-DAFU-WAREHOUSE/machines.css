@@ -1,0 +1,92 @@
+.dafu-view-switch {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 10px 16px;
+  background: #141f51;
+  border-bottom: 1px solid var(--line);
+}
+.dafu-view-switch button { min-height: 42px; }
+.dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
+.machine-workspace { padding-top: 18px; padding-bottom: 100px; }
+.machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.machine-heading p { color: var(--muted); font-size: .89rem; margin-top: 4px; overflow-wrap: anywhere; }
+.machine-search { padding: 14px; }
+.machine-search label { margin-bottom: 6px; font-size: .91rem; }
+.machine-search input { min-height: 44px; }
+.machine-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
+#machine-list-status { margin-top: 8px; }
+.machine-table { min-width: 0; }
+.machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
+.machine-table th, .machine-table td { padding: 8px 10px; }
+.machine-link {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: #b9daff;
+  background: transparent;
+  padding: 7px 3px;
+  text-align: left;
+  font: inherit;
+  font-weight: 750;
+}
+.machine-table tbody tr:has(button):hover { background: rgba(96, 117, 233, .12); }
+.resume-actions .text-btn { min-height: 42px; }
+.resume-summary {
+  padding: 18px;
+  background: linear-gradient(135deg, rgba(28, 67, 148, .7), rgba(55, 33, 122, .7));
+}
+#resume-machine { color: #fff; margin-top: 2px; overflow-wrap: anywhere; }
+.resume-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.resume-facts dt, .resume-order-heading { font-size: .83rem; color: var(--muted); }
+.resume-facts dd { margin: 4px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.resume-orders { border-top: 1px solid var(--line); padding-top: 10px; }
+.resume-order-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+#resume-order-pairs .resume-order-row { margin-top: 7px; overflow-wrap: anywhere; }
+.resume-content { margin-top: 14px; }
+.resume-tabs { display: flex; gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
+.resume-tabs button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: .91rem;
+  font-weight: 750;
+  padding: 6px 8px;
+}
+.resume-tabs button[aria-selected="true"] { color: #fff; border-color: #929cff; background: #363781; }
+.panel-status { padding: 12px 14px; }
+.parts-table { min-width: 510px; }
+.parts-table td:nth-child(3), .parts-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+.parts-state { display: inline-block; border-radius: 7px; padding: 2px 6px; white-space: nowrap; }
+.parts-state.matched { background: rgba(117, 226, 174, .16); color: var(--success); }
+.parts-state.short, .parts-state.over, .parts-state.ambiguous { background: rgba(239, 173, 92, .16); color: #ffd399; }
+.parts-state.unknown, .parts-state.unmatched { color: var(--muted); }
+.machine-events { list-style: none; margin: 0; padding: 0 14px; }
+.machine-events li { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.event-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; margin-bottom: 5px; }
+.event-header time { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.event-header strong { font-size: .9rem; color: #c3d9ff; }
+.event-person, .event-detail { margin-top: 4px; font-size: .88rem; color: var(--muted); }
+.log-more { margin: 0 14px 14px; }
+
+@media (max-width: 540px) {
+  .dafu-view-switch { padding-inline: 12px; }
+  .machine-workspace { padding-bottom: 100px; }
+  .machine-table { font-size: .79rem; }
+  .machine-table th, .machine-table td { padding: 7px 6px; }
+  .machine-table td:nth-child(3), .machine-table td:nth-child(4) { white-space: nowrap; }
+  .resume-summary { padding: 14px; }
+  .resume-facts { gap: 8px; }
+  .resume-facts dd { font-size: .9rem; }
+  .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
+}

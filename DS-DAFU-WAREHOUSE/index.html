@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大福倉儲管理｜DS 工作台</title>
+  <link rel="stylesheet" href="../ds-app/app.css">
+  <link rel="stylesheet" href="./style.css?v=dafu-catalog-20261215">
+  <link rel="stylesheet" href="./machines.css?v=dafu-catalog-20261215">
+  <script src="../ds-app/config.js?v=dafu-20261204"></script>
+  <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
+  <script defer src="./app.js?v=dafu-catalog-20261215"></script>
+  <script defer src="./machines.js?v=dafu-catalog-20261215"></script>
+</head>
+<body>
+  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
+  <div id="dafu-module" hidden>
+    <nav class="dafu-view-switch" aria-label="大福倉儲">
+      <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
+      <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+    </nav>
+    <main class="workspace machine-workspace" id="machine-browser">
+      <section id="machine-list" aria-labelledby="machine-list-title">
+        <header class="machine-heading">
+          <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
+          <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
+        </header>
+        <div class="card machine-list-card">
+          <div class="machine-search">
+            <label for="machine-search">搜尋機番、P 單或 B 單</label>
+            <input id="machine-search" type="search" autocomplete="off" placeholder="輸入機番或提貨單號">
+            <p id="machine-list-status" class="machine-note" role="status"></p>
+          </div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
+            <table class="machine-table">
+              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th></tr></thead>
+              <tbody id="machine-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="machine-resume" aria-labelledby="resume-machine" hidden>
+        <div class="resume-actions">
+          <button type="button" class="text-btn" id="back-to-machines">← 返回機台清單</button>
+          <button type="button" class="secondary-btn" id="refresh-resume">更新履歷</button>
+        </div>
+        <div class="card resume-summary">
+          <span class="machine-note">機台番號</span>
+          <h1 id="resume-machine" tabindex="-1"></h1>
+          <dl class="resume-facts">
+            <div><dt>機型</dt><dd id="resume-model"></dd></div>
+            <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
+            <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
+          </dl>
+          <div class="resume-orders">
+            <div class="resume-order-row resume-order-heading"><span>P 單號（Pallet）</span><span>B 單號（BOX No.）</span></div>
+            <div id="resume-order-pairs"></div>
+          </div>
+        </div>
+
+        <div class="card resume-content">
+          <div class="resume-tabs" role="tablist" aria-label="機台履歷">
+            <button type="button" id="tab-parts" role="tab" aria-controls="panel-parts" aria-selected="true">設備 Parts 清單</button>
+            <button type="button" id="tab-issues" role="tab" aria-controls="panel-issues" aria-selected="false" tabindex="-1">異常單</button>
+            <button type="button" id="tab-log" role="tab" aria-controls="panel-log" aria-selected="false" tabindex="-1">設備日誌</button>
+          </div>
+          <section id="panel-parts" role="tabpanel" aria-labelledby="tab-parts">
+            <p id="parts-status" class="machine-note panel-status" role="status"></p>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="設備 Parts 清單">
+              <table class="parts-table">
+                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">應入</th><th scope="col">已入</th><th scope="col">數量核對</th></tr></thead>
+                <tbody id="parts-rows"></tbody>
+              </table>
+            </div>
+          </section>
+          <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
+            <p class="panel-status machine-note">異常單功能規劃中。</p>
+          </section>
+          <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+            <p id="log-status" class="machine-note panel-status" role="status"></p>
+            <ol id="machine-events" class="machine-events"></ol>
+            <button type="button" class="secondary-btn log-more" id="log-more" hidden>載入更多</button>
+          </section>
+        </div>
+      </section>
+    </main>
+    <div id="intake-view" hidden>
+  <main class="workspace" id="warehouse" hidden>
+    <div class="page-heading">
+      <div>
+        <h1>入料 KEY IN</h1>
+        <p>掃描條碼、填寫資料，儲存後可繼續下一筆。</p>
+      </div>
+      <div class="date-chip">
+        <span>入料日期</span>
+        <time id="inbound-date"></time>
+      </div>
+    </div>
+
+    <div class="workspace-grid">
+      <section class="card entry-card" aria-labelledby="entry-title">
+        <h2 id="entry-title">入料資料</h2>
+        <form id="entry-form">
+          <div class="scan-panel">
+            <label for="barcode">掃描條碼</label>
+            <div class="scan-row">
+              <input id="barcode" name="barcode" inputmode="none" data-ds-hardware-scanner autocomplete="off"
+                     autocapitalize="off" spellcheck="false" maxlength="201"
+                     placeholder="等待掃描" aria-describedby="scan-hint" autofocus>
+              <button class="secondary-btn" type="button" id="rescan" disabled>重新掃描</button>
+            </div>
+            <p id="scan-hint">請將掃描器設為鍵盤模式，掃描後送出 Enter 或 Tab。</p>
+          </div>
+
+          <details class="catalog-panel" id="intake-catalog">
+            <summary>從料件資料庫選擇</summary>
+            <div class="catalog-search">
+              <label for="catalog-search">搜尋料件編號、品名規格或採購單號</label>
+              <input id="catalog-search" type="search" autocomplete="off" placeholder="輸入編號、品名、規格或製番">
+              <p id="catalog-status" class="field-hint" role="status"></p>
+              <button class="secondary-btn" id="catalog-update" type="button">更新料件資料</button>
+            </div>
+            <ul id="catalog-results" class="catalog-results"></ul>
+          </details>
+          <div class="catalog-selection" id="catalog-selection" hidden>
+            <p id="catalog-selected-label"></p>
+            <button class="text-btn" type="button" id="catalog-unlink">移除料件對照</button>
+          </div>
+          <div class="fields">
+            <div>
+              <label for="machine">機番</label>
+              <input id="machine" name="machine" maxlength="100" required>
+            </div>
+            <div>
+              <label for="item">品名</label>
+              <input id="item" name="item" maxlength="200" required>
+            </div>
+            <div>
+              <label for="quantity">數量</label>
+              <input id="quantity" name="quantity" inputmode="numeric" pattern="[0-9]+"
+                     maxlength="9" aria-describedby="quantity-hint" required>
+              <span class="field-hint" id="quantity-hint">限正整數</span>
+            </div>
+            <div>
+              <label for="note">備註 <span class="optional">選填</span></label>
+              <textarea id="note" name="note" rows="2" maxlength="500"></textarea>
+            </div>
+          </div>
+          <div class="entry-footer">
+            <div>
+              <p id="entry-message" role="status"></p>
+              <p id="draft-message" role="status"></p>
+            </div>
+            <button class="primary-btn" type="submit" id="save" disabled>儲存入料</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="card sync-card" aria-labelledby="sync-title">
+        <h2 id="sync-title">同步狀態</h2>
+        <p class="sync-message" id="sync-message" role="status" data-state="idle">正在讀取此裝置的紀錄</p>
+        <dl class="counters">
+          <div><dt>待同步</dt><dd id="pending-count">—</dd></div>
+          <div><dt>已同步</dt><dd id="synced-count">—</dd></div>
+          <div id="error-counter" hidden><dt>需處理</dt><dd id="error-count">—</dd></div>
+        </dl>
+        <p class="sync-help">儲存後即可掃下一筆。斷線時資料留在此裝置，頁面開啟後會自動補送。</p>
+        <button class="secondary-btn sync-button" type="button" id="sync-now" disabled>立即同步</button>
+      </aside>
+    </div>
+
+    <section class="card recent-card" aria-labelledby="recent-title">
+      <div class="recent-heading">
+        <h2 id="recent-title">最近入料</h2>
+        <span>此裝置登入帳號最近 12 筆</span>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="此裝置最近入料表格">
+        <table>
+          <thead>
+            <tr><th scope="col">條碼</th><th scope="col">機番</th><th scope="col">品名</th><th scope="col">數量</th><th scope="col">入料日期</th><th scope="col">備註</th><th scope="col">狀態</th></tr>
+          </thead>
+          <tbody id="recent-rows">
+            <tr><td class="empty" colspan="7">正在讀取</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+    </div>
+  </div>
+</body>
+</html>
