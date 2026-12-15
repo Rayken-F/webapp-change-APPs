@@ -7,11 +7,11 @@
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
   <link rel="stylesheet" href="./machines.css?v=dafu-052">
-  <link rel="stylesheet" href="./issues.css?v=dafu-052">
+  <link rel="stylesheet" href="./issues.css?v=dafu-053">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-051"></script>
+  <script defer src="./issues.js?v=dafu-053"></script>
   <script defer src="./machines.js?v=dafu-051"></script>
 </head>
 <body>
@@ -26,12 +26,14 @@
         <div class="warehouse-meta">
           <span class="warehouse-pill" id="warehouse-version" hidden></span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
+          <span class="warehouse-notification" id="warehouse-notification" role="img"
+                aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
         </div>
         <div class="warehouse-toolbar">
           <nav class="dafu-view-switch" aria-label="倉儲管理系統">
             <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
             <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
+            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
           </nav>
           <p id="warehouse-preview-note" class="machine-note" hidden></p>
         </div>
@@ -284,9 +286,9 @@
         <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
                 aria-selected="true" aria-controls="issue-workbench">提報異常</button>
         <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
-                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單</button>
+                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單 <span class="issue-unread-count" id="issue-records-unread" hidden></span></button>
         <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
-                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核</button>
+                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核 <span class="issue-unread-count" id="issue-review-unread" hidden></span></button>
       </div>
       <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
         <section class="card issue-card" aria-labelledby="issue-report-title">

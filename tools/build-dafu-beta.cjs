@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.5.2";
+const version = "0.5.3";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -70,6 +70,7 @@ function sampleData() {
 function installDemo(sample) {
   // The Pages preview uses its own browser storage. It has no production endpoints.
   const storageKey = "ds-dafu-public-beta:0.2:demo-ledger";
+  const issueUpdateKey = storageKey + ":issue-update";
   const read = () => JSON.parse(localStorage.getItem(storageKey)) || { receipts: {}, barcodes: {}, manual: [] };
   const choiceKey = ({ partNumber, category, type, item, spec, unit }) =>
     JSON.stringify([partNumber, category, type, item, spec, unit]);
@@ -79,6 +80,10 @@ function installDemo(sample) {
   const shipments = ledger => Object.values(ledger.shipments || {});
   const dispatches = ledger => Object.values(ledger.dispatches || {}).flatMap(operation => operation.events);
   const writeLedger = (write) => navigator.locks ? navigator.locks.request(storageKey, write) : write();
+  const saveIssueLedger = ledger => {
+    localStorage.setItem(storageKey, JSON.stringify(ledger));
+    try { localStorage.setItem(issueUpdateKey, crypto.randomUUID()); } catch {}
+  };
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
   const displayName = manager ? "範例主管" : "範例倉管";
@@ -156,7 +161,23 @@ function installDemo(sample) {
       profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
         permissions: { dafu_warehouse_enabled: true } },
     }),
-    listDafuIssues: async () => ({ items: [...(read().issues || [])].reverse(), canReview: manager }),
+    listDafuIssues: async () => {
+      const items = [...(read().issues || [])].reverse();
+      const notices = [];
+      for (const item of items) {
+        if (!item.notice) continue;
+        const scopes = [];
+        if (item.reportedBy === displayName) scopes.push("records");
+        if (manager && item.status === "pending") scopes.push("review");
+        if (scopes.length) notices.push({
+          key: item.id + ":" + item.status, issueId: item.id, status: item.status, scopes,
+        });
+      }
+      return { items, canReview: manager, notices };
+    },
+    onDafuIssuesChanged: callback => window.addEventListener("storage", event => {
+      if (event.key === issueUpdateKey) callback();
+    }),
     saveDafuIssue: (_account, fields) => writeLedger(() => {
       const ledger = read();
       const items = ledger.issues ||= [];
@@ -165,10 +186,10 @@ function installDemo(sample) {
       }
       const record = {
         ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
-        status: "pending", reportedBy: displayName, at: new Date().toISOString(),
+        status: "pending", reportedBy: displayName, at: new Date().toISOString(), notice: true,
       };
       items.push(record);
-      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      saveIssueLedger(ledger);
       return record;
     }),
     reviewDafuIssue: (_account, { id, status }) => writeLedger(() => {
@@ -178,8 +199,8 @@ function installDemo(sample) {
       if (record?.status !== "pending" || !["approved", "returned"].includes(status)) {
         throw new Error("異常單狀態已更新，請重新整理。");
       }
-      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString() });
-      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString(), notice: true });
+      saveIssueLedger(ledger);
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };

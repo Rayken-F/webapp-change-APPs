@@ -7,15 +7,84 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
-  let snapshot = { items: [], canReview: false };
+  const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
+  const readKey = (notice, scope) => "read:" + scope + ":" + notice.key;
+  const deliveredKey = notice => "delivered:" + notice.key;
+  let snapshot = { items: [], canReview: false, notices: [] };
+  let marks = readMarks();
   let activeTab = "workbench";
   let resumeMachine = "";
   let reviewBusy = false;
 
-  function message(id, text, error = false) {
+  function message(id, text, state = "") {
     const output = byId(id);
     output.textContent = text;
-    output.dataset.error = String(error);
+    output.dataset.error = String(state === "error");
+    output.dataset.success = String(state === "success");
+  }
+
+  function readMarks() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(markKey));
+      return new Set(Array.isArray(stored) ? stored : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function updateMarks(update) {
+    const write = async () => {
+      const current = readMarks();
+      const size = current.size;
+      await update(current);
+      const latest = readMarks();
+      if (current.size > size) {
+        for (const mark of current) latest.add(mark);
+        localStorage.setItem(markKey, JSON.stringify([...latest]));
+      }
+      marks = latest;
+    };
+    return navigator.locks ? navigator.locks.request(markKey, write) : write();
+  }
+
+  function unreadIn(notice, scope, current = marks) {
+    return notice.scopes.includes(scope) && !current.has(readKey(notice, scope));
+  }
+
+  function showCount(id, count) {
+    const badge = byId(id);
+    badge.hidden = !count;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.setAttribute("aria-label", count + " 則未讀");
+  }
+
+  function syncPermissionIcon() {
+    const enabled = available && window.Notification?.permission === "granted";
+    byId("warehouse-notification").hidden = !enabled;
+    return enabled;
+  }
+
+  async function systemReminders() {
+    if (!syncPermissionIcon() || !snapshot.notices.length) return;
+    await updateMarks(async current => {
+      const pending = snapshot.notices.filter(notice => !current.has(deliveredKey(notice)) &&
+        notice.scopes.some(scope => unreadIn(notice, scope, current)));
+      if (!pending.length || !syncPermissionIcon()) return;
+      const registration = await navigator.serviceWorker?.getRegistration("../ds-app/").catch(() => null);
+      for (const notice of pending.reverse()) {
+        if (!syncPermissionIcon()) break;
+        const status = notice.status === "pending" && notice.scopes.includes("records") ? "已建立，待審核" : labels[notice.status];
+        const options = { body: notice.issueId + " " + status, tag: "ds-dafu:" + notice.key };
+        const showDirectly = () => new window.Notification("倉儲管理系統", options);
+        try {
+          if (registration?.active) await registration.showNotification("倉儲管理系統", options).catch(showDirectly);
+          else showDirectly();
+          current.add(deliveredKey(notice));
+        } catch {
+          // Browser notifications may be unavailable on this device; keep the in-app reminder.
+        }
+      }
+    }).catch(() => {});
   }
 
   function action(text, callback, style = "secondary-btn") {
@@ -25,19 +94,34 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return button;
   }
 
-  function issueCard(record, reviewable = false) {
+  function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
     const header = element("div", undefined, "issue-result-head");
     const badge = element("span", labels[record.status], "issue-state");
     badge.dataset.state = record.status;
     header.append(element("strong", record.id), badge);
+    const notice = snapshot.notices.find(item => item.issueId === record.id && unreadIn(item, scope));
+    if (notice) {
+      article.dataset.unread = "true";
+      const viewed = action("未讀", async () => {
+        try {
+          await updateMarks(current => current.add(readKey(notice, scope)));
+          renderLists();
+        } catch {
+          viewed.title = "無法儲存已讀狀態，請重試";
+        }
+      }, "text-btn");
+      viewed.title = "標為已讀";
+      viewed.setAttribute("aria-label", "將 " + record.id + " 標為已讀");
+      header.append(viewed);
+    }
     article.append(header, element("p", [record.machine, record.type, record.part, record.reference].filter(Boolean).join(" · ")),
       element("p", record.description, "issue-description"),
       element("p", [formatTime(record.at), record.reportedBy].filter(Boolean).join(" · "), "machine-note"));
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
-    if (reviewable) {
+    if (scope === "review") {
       const actions = element("div", undefined, "issue-actions");
       const approve = action("核准", () => review(record.id, "approved"), "primary-btn");
       const sendBack = action("退回", () => review(record.id, "returned"));
@@ -48,9 +132,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return article;
   }
 
-  function renderList(id, items, empty, reviewable = false) {
+  function renderList(id, items, empty, scope = "records") {
     const content = items.length
-      ? items.map(item => issueCard(item, reviewable))
+      ? items.map(item => issueCard(item, scope))
       : [element("p", available ? empty : unavailable, "machine-note")];
     byId(id).replaceChildren(...content);
   }
@@ -58,8 +142,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   function renderLists() {
     byId("issue-tab-review").hidden = !snapshot.canReview;
     if (!snapshot.canReview && activeTab === "review") selectTab("records");
+    const notices = snapshot.notices;
+    showCount("issue-nav-unread", notices.filter(notice => notice.scopes.some(scope => unreadIn(notice, scope))).length);
+    for (const scope of ["records", "review"]) {
+      showCount("issue-" + scope + "-unread", notices.filter(notice => unreadIn(notice, scope)).length);
+    }
     renderList("issue-record-list", snapshot.items, "目前沒有異常單。");
-    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", true);
+    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", "review");
     if (resumeMachine) {
       renderList("resume-issues", snapshot.items.filter(item => code(item.machine) === code(resumeMachine)), "此機台目前沒有異常單。");
     }
@@ -67,8 +156,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
 
   async function refresh() {
     try {
-      if (available) snapshot = await bridge.listDafuIssues(account);
+      if (available) {
+        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
+        snapshot = { items, canReview, notices };
+      }
       renderLists();
+      void systemReminders();
     } catch {
       const problem = "讀取異常單失敗。請更新後重試。";
       for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
@@ -97,7 +190,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const machine = machines().find(row => code(row.machine) === code(fields.machine));
     if (!machine || !fields.type || !fields.description) {
-      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", true);
+      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", "error");
       return;
     }
     submit.disabled = true;
@@ -106,10 +199,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       const record = await bridge.saveDafuIssue(account, { ...fields, machine: machine.machine });
       form.reset();
       byId("issue-machine").value = machine.machine;
-      message("issue-report-status", "已建立 " + record.id + "，待審核。");
+      message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
       void refresh();
     } catch (error) {
-      message("issue-report-status", error.message || "建立異常單失敗，請重試。", true);
+      message("issue-report-status", error.message || "建立異常單失敗，請重試。", "error");
     } finally {
       submit.disabled = false;
     }
@@ -121,9 +214,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     renderLists();
     try {
       await bridge.reviewDafuIssue(account, { id, status });
-      message("issue-review-status", id + " " + labels[status] + "。");
+      message("issue-review-status", id + " " + labels[status] + "。", "success");
     } catch (error) {
-      message("issue-review-status", error.message || "審核失敗，請重試。", true);
+      message("issue-review-status", error.message || "審核失敗，請重試。", "error");
     } finally {
       reviewBusy = false;
       await refresh();
@@ -155,6 +248,22 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   }
   for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
     button.addEventListener("click", refresh);
+  }
+
+  syncPermissionIcon();
+  if (available) {
+    bridge.onDafuIssuesChanged?.(refresh);
+    window.addEventListener("storage", event => {
+      if (event.key !== markKey) return;
+      marks = readMarks();
+      renderLists();
+    });
+    window.addEventListener("focus", refresh);
+    navigator.permissions?.query({ name: "notifications" }).then(permission => {
+      permission.addEventListener("change", systemReminders);
+      void systemReminders();
+    }).catch(() => {});
+    void refresh();
   }
 
   return {

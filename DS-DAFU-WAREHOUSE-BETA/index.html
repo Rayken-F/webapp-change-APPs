@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.5.2</title>
+  <title>倉儲管理系統 BETA 0.5.3</title>
 
 
 
@@ -452,6 +452,29 @@ td.empty { text-align: center; color: var(--muted); }
   color: #d7e0ff;
   font-size: .82rem;
 }
+.warehouse-notification { font-size: .88rem; line-height: 1; }
+.issue-unread-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25em;
+  min-height: 1.25em;
+  padding: 0 .2em;
+  border-radius: 999px;
+  background: #ffacb9;
+  color: #34203d;
+  font-size: .72em;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.issue-result[data-unread="true"] { border-top-color: #a2a8ff; }
+.issue-result-head .text-btn { min-height: 36px; font-size: .82rem; padding: 5px 8px; }
+.issue-workspace [data-success="true"] {
+  border: 1px solid rgba(117, 226, 174, .28);
+  border-radius: 10px;
+  background: rgba(117, 226, 174, .09);
+  color: var(--success);
+  padding: 8px 10px;
+}
 .warehouse-toolbar {
   display: flex;
   flex: 1 0 100%;
@@ -517,14 +540,16 @@ td.empty { text-align: center; color: var(--muted); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.2</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.5.3</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
+          <span class="warehouse-notification" id="warehouse-notification" role="img"
+                aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
         </div>
         <div class="warehouse-toolbar">
           <nav class="dafu-view-switch" aria-label="倉儲管理系統">
             <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
             <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台</button>
+            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
           </nav>
           <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
         </div>
@@ -777,9 +802,9 @@ td.empty { text-align: center; color: var(--muted); }
         <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
                 aria-selected="true" aria-controls="issue-workbench">提報異常</button>
         <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
-                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單</button>
+                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單 <span class="issue-unread-count" id="issue-records-unread" hidden></span></button>
         <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
-                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核</button>
+                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核 <span class="issue-unread-count" id="issue-review-unread" hidden></span></button>
       </div>
       <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
         <section class="card issue-card" aria-labelledby="issue-report-title">
@@ -851,6 +876,7 @@ td.empty { text-align: center; color: var(--muted); }
 (function installDemo(sample) {
   // The Pages preview uses its own browser storage. It has no production endpoints.
   const storageKey = "ds-dafu-public-beta:0.2:demo-ledger";
+  const issueUpdateKey = storageKey + ":issue-update";
   const read = () => JSON.parse(localStorage.getItem(storageKey)) || { receipts: {}, barcodes: {}, manual: [] };
   const choiceKey = ({ partNumber, category, type, item, spec, unit }) =>
     JSON.stringify([partNumber, category, type, item, spec, unit]);
@@ -860,6 +886,10 @@ td.empty { text-align: center; color: var(--muted); }
   const shipments = ledger => Object.values(ledger.shipments || {});
   const dispatches = ledger => Object.values(ledger.dispatches || {}).flatMap(operation => operation.events);
   const writeLedger = (write) => navigator.locks ? navigator.locks.request(storageKey, write) : write();
+  const saveIssueLedger = ledger => {
+    localStorage.setItem(storageKey, JSON.stringify(ledger));
+    try { localStorage.setItem(issueUpdateKey, crypto.randomUUID()); } catch {}
+  };
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
   const displayName = manager ? "範例主管" : "範例倉管";
@@ -937,7 +967,23 @@ td.empty { text-align: center; color: var(--muted); }
       profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
         permissions: { dafu_warehouse_enabled: true } },
     }),
-    listDafuIssues: async () => ({ items: [...(read().issues || [])].reverse(), canReview: manager }),
+    listDafuIssues: async () => {
+      const items = [...(read().issues || [])].reverse();
+      const notices = [];
+      for (const item of items) {
+        if (!item.notice) continue;
+        const scopes = [];
+        if (item.reportedBy === displayName) scopes.push("records");
+        if (manager && item.status === "pending") scopes.push("review");
+        if (scopes.length) notices.push({
+          key: item.id + ":" + item.status, issueId: item.id, status: item.status, scopes,
+        });
+      }
+      return { items, canReview: manager, notices };
+    },
+    onDafuIssuesChanged: callback => window.addEventListener("storage", event => {
+      if (event.key === issueUpdateKey) callback();
+    }),
     saveDafuIssue: (_account, fields) => writeLedger(() => {
       const ledger = read();
       const items = ledger.issues ||= [];
@@ -946,10 +992,10 @@ td.empty { text-align: center; color: var(--muted); }
       }
       const record = {
         ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
-        status: "pending", reportedBy: displayName, at: new Date().toISOString(),
+        status: "pending", reportedBy: displayName, at: new Date().toISOString(), notice: true,
       };
       items.push(record);
-      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      saveIssueLedger(ledger);
       return record;
     }),
     reviewDafuIssue: (_account, { id, status }) => writeLedger(() => {
@@ -959,8 +1005,8 @@ td.empty { text-align: center; color: var(--muted); }
       if (record?.status !== "pending" || !["approved", "returned"].includes(status)) {
         throw new Error("異常單狀態已更新，請重新整理。");
       }
-      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString() });
-      localStorage.setItem(storageKey, JSON.stringify(ledger));
+      Object.assign(record, { status, reviewedBy: displayName, reviewedAt: new Date().toISOString(), notice: true });
+      saveIssueLedger(ledger);
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
@@ -1902,15 +1948,84 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
-  let snapshot = { items: [], canReview: false };
+  const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
+  const readKey = (notice, scope) => "read:" + scope + ":" + notice.key;
+  const deliveredKey = notice => "delivered:" + notice.key;
+  let snapshot = { items: [], canReview: false, notices: [] };
+  let marks = readMarks();
   let activeTab = "workbench";
   let resumeMachine = "";
   let reviewBusy = false;
 
-  function message(id, text, error = false) {
+  function message(id, text, state = "") {
     const output = byId(id);
     output.textContent = text;
-    output.dataset.error = String(error);
+    output.dataset.error = String(state === "error");
+    output.dataset.success = String(state === "success");
+  }
+
+  function readMarks() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(markKey));
+      return new Set(Array.isArray(stored) ? stored : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function updateMarks(update) {
+    const write = async () => {
+      const current = readMarks();
+      const size = current.size;
+      await update(current);
+      const latest = readMarks();
+      if (current.size > size) {
+        for (const mark of current) latest.add(mark);
+        localStorage.setItem(markKey, JSON.stringify([...latest]));
+      }
+      marks = latest;
+    };
+    return navigator.locks ? navigator.locks.request(markKey, write) : write();
+  }
+
+  function unreadIn(notice, scope, current = marks) {
+    return notice.scopes.includes(scope) && !current.has(readKey(notice, scope));
+  }
+
+  function showCount(id, count) {
+    const badge = byId(id);
+    badge.hidden = !count;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.setAttribute("aria-label", count + " 則未讀");
+  }
+
+  function syncPermissionIcon() {
+    const enabled = available && window.Notification?.permission === "granted";
+    byId("warehouse-notification").hidden = !enabled;
+    return enabled;
+  }
+
+  async function systemReminders() {
+    if (!syncPermissionIcon() || !snapshot.notices.length) return;
+    await updateMarks(async current => {
+      const pending = snapshot.notices.filter(notice => !current.has(deliveredKey(notice)) &&
+        notice.scopes.some(scope => unreadIn(notice, scope, current)));
+      if (!pending.length || !syncPermissionIcon()) return;
+      const registration = await navigator.serviceWorker?.getRegistration("../ds-app/").catch(() => null);
+      for (const notice of pending.reverse()) {
+        if (!syncPermissionIcon()) break;
+        const status = notice.status === "pending" && notice.scopes.includes("records") ? "已建立，待審核" : labels[notice.status];
+        const options = { body: notice.issueId + " " + status, tag: "ds-dafu:" + notice.key };
+        const showDirectly = () => new window.Notification("倉儲管理系統", options);
+        try {
+          if (registration?.active) await registration.showNotification("倉儲管理系統", options).catch(showDirectly);
+          else showDirectly();
+          current.add(deliveredKey(notice));
+        } catch {
+          // Browser notifications may be unavailable on this device; keep the in-app reminder.
+        }
+      }
+    }).catch(() => {});
   }
 
   function action(text, callback, style = "secondary-btn") {
@@ -1920,19 +2035,34 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return button;
   }
 
-  function issueCard(record, reviewable = false) {
+  function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
     const header = element("div", undefined, "issue-result-head");
     const badge = element("span", labels[record.status], "issue-state");
     badge.dataset.state = record.status;
     header.append(element("strong", record.id), badge);
+    const notice = snapshot.notices.find(item => item.issueId === record.id && unreadIn(item, scope));
+    if (notice) {
+      article.dataset.unread = "true";
+      const viewed = action("未讀", async () => {
+        try {
+          await updateMarks(current => current.add(readKey(notice, scope)));
+          renderLists();
+        } catch {
+          viewed.title = "無法儲存已讀狀態，請重試";
+        }
+      }, "text-btn");
+      viewed.title = "標為已讀";
+      viewed.setAttribute("aria-label", "將 " + record.id + " 標為已讀");
+      header.append(viewed);
+    }
     article.append(header, element("p", [record.machine, record.type, record.part, record.reference].filter(Boolean).join(" · ")),
       element("p", record.description, "issue-description"),
       element("p", [formatTime(record.at), record.reportedBy].filter(Boolean).join(" · "), "machine-note"));
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
-    if (reviewable) {
+    if (scope === "review") {
       const actions = element("div", undefined, "issue-actions");
       const approve = action("核准", () => review(record.id, "approved"), "primary-btn");
       const sendBack = action("退回", () => review(record.id, "returned"));
@@ -1943,9 +2073,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     return article;
   }
 
-  function renderList(id, items, empty, reviewable = false) {
+  function renderList(id, items, empty, scope = "records") {
     const content = items.length
-      ? items.map(item => issueCard(item, reviewable))
+      ? items.map(item => issueCard(item, scope))
       : [element("p", available ? empty : unavailable, "machine-note")];
     byId(id).replaceChildren(...content);
   }
@@ -1953,8 +2083,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   function renderLists() {
     byId("issue-tab-review").hidden = !snapshot.canReview;
     if (!snapshot.canReview && activeTab === "review") selectTab("records");
+    const notices = snapshot.notices;
+    showCount("issue-nav-unread", notices.filter(notice => notice.scopes.some(scope => unreadIn(notice, scope))).length);
+    for (const scope of ["records", "review"]) {
+      showCount("issue-" + scope + "-unread", notices.filter(notice => unreadIn(notice, scope)).length);
+    }
     renderList("issue-record-list", snapshot.items, "目前沒有異常單。");
-    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", true);
+    renderList("issue-review-list", snapshot.items.filter(item => item.status === "pending"), "目前沒有待審核的異常單。", "review");
     if (resumeMachine) {
       renderList("resume-issues", snapshot.items.filter(item => code(item.machine) === code(resumeMachine)), "此機台目前沒有異常單。");
     }
@@ -1962,8 +2097,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
 
   async function refresh() {
     try {
-      if (available) snapshot = await bridge.listDafuIssues(account);
+      if (available) {
+        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
+        snapshot = { items, canReview, notices };
+      }
       renderLists();
+      void systemReminders();
     } catch {
       const problem = "讀取異常單失敗。請更新後重試。";
       for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
@@ -1992,7 +2131,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const machine = machines().find(row => code(row.machine) === code(fields.machine));
     if (!machine || !fields.type || !fields.description) {
-      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", true);
+      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", "error");
       return;
     }
     submit.disabled = true;
@@ -2001,10 +2140,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       const record = await bridge.saveDafuIssue(account, { ...fields, machine: machine.machine });
       form.reset();
       byId("issue-machine").value = machine.machine;
-      message("issue-report-status", "已建立 " + record.id + "，待審核。");
+      message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
       void refresh();
     } catch (error) {
-      message("issue-report-status", error.message || "建立異常單失敗，請重試。", true);
+      message("issue-report-status", error.message || "建立異常單失敗，請重試。", "error");
     } finally {
       submit.disabled = false;
     }
@@ -2016,9 +2155,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     renderLists();
     try {
       await bridge.reviewDafuIssue(account, { id, status });
-      message("issue-review-status", id + " " + labels[status] + "。");
+      message("issue-review-status", id + " " + labels[status] + "。", "success");
     } catch (error) {
-      message("issue-review-status", error.message || "審核失敗，請重試。", true);
+      message("issue-review-status", error.message || "審核失敗，請重試。", "error");
     } finally {
       reviewBusy = false;
       await refresh();
@@ -2050,6 +2189,22 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   }
   for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
     button.addEventListener("click", refresh);
+  }
+
+  syncPermissionIcon();
+  if (available) {
+    bridge.onDafuIssuesChanged?.(refresh);
+    window.addEventListener("storage", event => {
+      if (event.key !== markKey) return;
+      marks = readMarks();
+      renderLists();
+    });
+    window.addEventListener("focus", refresh);
+    navigator.permissions?.query({ name: "notifications" }).then(permission => {
+      permission.addEventListener("change", systemReminders);
+      void systemReminders();
+    }).catch(() => {});
+    void refresh();
   }
 
   return {

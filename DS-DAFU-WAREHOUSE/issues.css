@@ -43,6 +43,29 @@
   color: #d7e0ff;
   font-size: .82rem;
 }
+.warehouse-notification { font-size: .88rem; line-height: 1; }
+.issue-unread-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25em;
+  min-height: 1.25em;
+  padding: 0 .2em;
+  border-radius: 999px;
+  background: #ffacb9;
+  color: #34203d;
+  font-size: .72em;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.issue-result[data-unread="true"] { border-top-color: #a2a8ff; }
+.issue-result-head .text-btn { min-height: 36px; font-size: .82rem; padding: 5px 8px; }
+.issue-workspace [data-success="true"] {
+  border: 1px solid rgba(117, 226, 174, .28);
+  border-radius: 10px;
+  background: rgba(117, 226, 174, .09);
+  color: var(--success);
+  padding: 8px 10px;
+}
 .warehouse-toolbar {
   display: flex;
   flex: 1 0 100%;
