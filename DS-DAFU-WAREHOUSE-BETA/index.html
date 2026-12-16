@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.10</title>
+  <title>倉儲管理系統 BETA 0.6.11</title>
 
 
 
@@ -551,6 +551,22 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
 .issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
 .issue-card { min-width: 0; padding: 16px; }
+.issue-card > .issue-refresh-status:not(:empty) { margin-bottom: 10px; }
+.issue-refresh[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-inline-end: .45em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: issue-refresh-spin .8s linear infinite;
+}
+@keyframes issue-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .issue-refresh[aria-busy="true"]::before { animation: none; }
+}
 .issue-card > .machine-note { margin-top: 6px; }
 .issue-fields { display: grid; gap: 12px; margin-top: 16px; }
 .issue-fields label { display: block; margin-bottom: 5px; font-size: .89rem; }
@@ -819,7 +835,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.10</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.11</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -1173,8 +1189,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         <div class="card issue-card">
           <div class="machine-heading">
             <h2>異常單清單</h2>
-            <button class="secondary-btn issue-refresh" type="button">更新</button>
+            <button class="secondary-btn issue-refresh" type="button" data-scope="records" aria-controls="issue-record-list">更新</button>
           </div>
+          <p class="machine-note issue-refresh-status" id="issue-records-refresh-status" role="status"></p>
           <div id="issue-record-list"></div>
         </div>
       </section>
@@ -1182,8 +1199,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         <div class="card issue-card">
           <div class="machine-heading">
             <h2>待審核異常單</h2>
-            <button class="secondary-btn issue-refresh" type="button">更新</button>
+            <button class="secondary-btn issue-refresh" type="button" data-scope="review" aria-controls="issue-review-list">更新</button>
           </div>
+          <p class="machine-note issue-refresh-status" id="issue-review-refresh-status" role="status"></p>
           <p class="field-hint" id="issue-review-status" role="status"></p>
           <div id="issue-review-list"></div>
         </div>
@@ -1195,7 +1213,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         <div>
           <label for="issue-photo-add-links">OneDrive 照片連結</label>
           <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" required autofocus></textarea>
-          <p id="issue-photo-add-hint" class="field-hint">一張照片一個連結，每行貼一個。</p>
+          <p id="issue-photo-add-hint" class="field-hint">請貼上各張照片的分享連結，每行一個。</p>
         </div>
         <p id="issue-photo-status" class="machine-note" role="status"></p>
         <div class="issue-actions">
@@ -1381,11 +1399,11 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
       if (record?.type !== "部品NG") throw new Error("找不到要補照片的部品NG異常單。");
       const stored = record.photoLinks || [];
       const links = parseDafuPhotoLinks(photoLinks).filter(link => !stored.includes(link));
-      if (!links.length) return record;
+      if (!links.length) return { ...record, addedPhotoCount: 0 };
       record.photoLinks = [...stored, ...links];
       (record.photoUpdates ||= []).push({ count: links.length, by: displayName, at: new Date().toISOString() });
       saveIssueLedger(ledger);
-      return record;
+      return { ...record, addedPhotoCount: links.length };
     }),
     removeDafuIssuePhoto: (_account, { id, photoLink }) => writeLedger(() => {
       const [link] = parseDafuPhotoLinks([photoLink]);
@@ -2399,6 +2417,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const readKey = (version, scope) => "read:" + scope + ":" + version;
   const deliveredKey = notice => "delivered:" + notice.key;
   let snapshot = { items: [], canReview: false, notices: [] };
+  let latestRefresh;
+  let hasIssueSnapshot = false;
   let marks = readMarks();
   let activeTab = "workbench";
   let resumeMachine = "";
@@ -2441,7 +2461,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       if (!photoLinks.length) throw new Error("請至少貼上一個 OneDrive 照片連結。");
       savePhotosButton.disabled = cancelPhotosButton.disabled = true;
       message("issue-photo-status", "正在儲存照片連結…");
-      await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      const result = await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      if (result?.addedPhotoCount === 0) {
+        message("issue-photo-status", "這些連結已在異常單中。請複製新照片的分享連結。", "error");
+        return;
+      }
       photoDialog.close();
       void refresh();
     } catch (error) {
@@ -2644,8 +2668,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     badge.tabIndex = unread ? 0 : -1;
   }
 
+  function issuePhotoLinks(record) {
+    return [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+  }
+
   function photoActions(record) {
-    const links = [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+    const links = issuePhotoLinks(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
     actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
     const photoLink = (url, label) => {
@@ -2776,19 +2804,55 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
-  async function refresh() {
-    try {
-      if (available) {
-        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
-        snapshot = { items, canReview, notices };
-      }
+  function refresh() {
+    if (!available) {
       renderLists();
-      void systemReminders();
-    } catch {
-      const problem = "讀取異常單失敗。請更新後重試。";
-      for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
-        byId(id).replaceChildren(element("p", problem, "machine-note"));
+      return Promise.resolve(false);
+    }
+    const request = Promise.resolve().then(async () => {
+      try {
+        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
+        if (request !== latestRefresh) return latestRefresh;
+        snapshot = { items, canReview, notices };
+        renderLists();
+        hasIssueSnapshot = true;
+        void systemReminders();
+        return true;
+      } catch {
+        if (request !== latestRefresh) return latestRefresh;
+        if (!hasIssueSnapshot) {
+          const problem = "讀取異常單失敗。請更新後重試。";
+          for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
+            byId(id).replaceChildren(element("p", problem, "machine-note"));
+          }
+        }
+        return false;
       }
+    });
+    latestRefresh = request;
+    return request;
+  }
+
+  async function refreshFromButton(button) {
+    const scope = button.dataset.scope;
+    const statusId = "issue-" + scope + "-refresh-status";
+    button.disabled = true;
+    button.textContent = "更新中…";
+    button.setAttribute("aria-busy", "true");
+    message(statusId, "正在更新異常單…");
+    try {
+      if (!(await refresh())) {
+        message(statusId, "更新失敗，請再試一次。", "error");
+        return;
+      }
+      const records = scope === "review" ? reviews() : snapshot.items;
+      const photos = records.reduce((count, record) => count + issuePhotoLinks(record).length, 0);
+      const time = formatTime(new Date()).slice(-8);
+      message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · 已附 " + photos + " 張照片", "success");
+    } finally {
+      button.disabled = false;
+      button.textContent = "更新";
+      button.removeAttribute("aria-busy");
     }
   }
 
@@ -2902,7 +2966,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     });
   }
   for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
-    button.addEventListener("click", refresh);
+    button.disabled = !available;
+    button.addEventListener("click", () => refreshFromButton(button));
   }
 
   syncPermissionIcon();
