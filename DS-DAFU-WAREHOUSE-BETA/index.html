@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.7</title>
+  <title>倉儲管理系統 BETA 0.6.8</title>
 
 
 
@@ -546,7 +546,6 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   flex-basis: 100%;
   padding-inline-start: 56px;
 }
-.issue-workspace { padding-top: 12px; padding-bottom: 100px; }
 .issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .issue-tabs { margin-bottom: 14px; }
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
@@ -800,7 +799,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.7</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.8</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -1067,7 +1066,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
     </section>
   </main>
     </div>
-    <main class="workspace issue-workspace" id="issue-view" aria-labelledby="issue-view-title" hidden>
+    <main class="workspace machine-workspace issue-workspace" id="issue-view" aria-labelledby="issue-view-title" hidden>
       <header class="machine-heading">
         <h1 id="issue-view-title">異常處理台</h1>
       </header>
