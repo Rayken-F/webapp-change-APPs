@@ -27,6 +27,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const tabs = ["workbench", "records", "review"];
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
   const photoEnabled = available && typeof bridge.addDafuIssuePhotos === "function";
+  const photoRemovalEnabled = available && typeof bridge.removeDafuIssuePhoto === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
   const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
@@ -50,6 +51,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const addPhotoField = byId("issue-photo-add-links");
   const savePhotosButton = byId("issue-photo-save");
   const cancelPhotosButton = byId("issue-photo-cancel");
+  const removePhotoDialog = byId("issue-photo-remove-dialog");
+  const cancelRemoval = byId("issue-photo-remove-cancel");
+  const confirmRemoval = byId("issue-photo-remove-confirm");
+  let pendingRemoval;
 
   function updatePhotoField() {
     const show = photoEnabled && issueType.value === "部品NG";
@@ -79,6 +84,29 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       message("issue-photo-status", error.message || "儲存照片連結失敗，請重試。", "error");
     } finally {
       savePhotosButton.disabled = cancelPhotosButton.disabled = false;
+    }
+  }
+
+  function openPhotoRemoval(id, photoLink, label) {
+    pendingRemoval = { id, photoLink };
+    byId("issue-photo-remove-target").textContent = id + " · " + label;
+    message("issue-photo-remove-status", "");
+    removePhotoDialog.showModal();
+  }
+
+  async function removePhoto(event) {
+    event.preventDefault();
+    if (confirmRemoval.disabled || !pendingRemoval) return;
+    confirmRemoval.disabled = cancelRemoval.disabled = true;
+    message("issue-photo-remove-status", "正在移除照片連結…");
+    try {
+      await bridge.removeDafuIssuePhoto(account, pendingRemoval);
+      removePhotoDialog.close();
+      void refresh();
+    } catch (error) {
+      message("issue-photo-remove-status", error.message || "移除照片連結失敗，請重試。", "error");
+    } finally {
+      confirmRemoval.disabled = cancelRemoval.disabled = false;
     }
   }
 
@@ -263,14 +291,23 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       link.rel = "noopener noreferrer";
       return link;
     };
+    const appendRemoval = (container, url, label) => {
+      if (!photoRemovalEnabled) return;
+      const button = action("移除連結", () => openPhotoRemoval(record.id, url, label));
+      button.setAttribute("aria-label", "移除連結 · " + label);
+      container.append(button);
+    };
     if (links.length === 1) {
       actions.append(photoLink(links[0], "查看照片"));
+      appendRemoval(actions, links[0], "照片 1");
     } else if (links.length > 1) {
       const details = element("details");
       const list = element("ul");
       links.forEach((url, index) => {
         const item = element("li");
-        item.append(photoLink(url, "照片 " + (index + 1)));
+        const label = "照片 " + (index + 1);
+        item.append(photoLink(url, label));
+        appendRemoval(item, url, label);
         list.append(item);
       });
       details.append(element("summary", "查看照片"), list);
@@ -460,6 +497,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   cancelPhotosButton.addEventListener("click", () => photoDialog.close());
   photoDialog.addEventListener("cancel", event => {
     if (savePhotosButton.disabled) event.preventDefault();
+  });
+  byId("issue-photo-remove-form").addEventListener("submit", removePhoto);
+  cancelRemoval.addEventListener("click", () => removePhotoDialog.close());
+  removePhotoDialog.addEventListener("cancel", event => {
+    if (confirmRemoval.disabled) event.preventDefault();
   });
   issueType.addEventListener("change", updatePhotoField);
   updatePhotoField();

@@ -12,7 +12,7 @@
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-069"></script>
+  <script defer src="./issues.js?v=dafu-0610"></script>
   <script defer src="./inventory.js?v=dafu-063"></script>
   <script defer src="./machines.js?v=dafu-065"></script>
 </head>
@@ -408,6 +408,19 @@
         <div class="issue-actions">
           <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
           <button type="submit" class="primary-btn" id="issue-photo-save">儲存照片連結</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="issue-photo-remove-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-remove-title"
+            aria-describedby="issue-photo-remove-note">
+      <form id="issue-photo-remove-form" class="issue-fields">
+        <h2 id="issue-photo-remove-title">移除照片連結</h2>
+        <p id="issue-photo-remove-target"></p>
+        <p id="issue-photo-remove-note" class="machine-note">此照片連結將從異常單移除，OneDrive 原檔會保留。</p>
+        <p id="issue-photo-remove-status" class="machine-note" role="status"></p>
+        <div class="issue-actions">
+          <button type="button" class="secondary-btn" id="issue-photo-remove-cancel" autofocus>取消</button>
+          <button type="submit" class="primary-btn" id="issue-photo-remove-confirm">確認移除</button>
         </div>
       </form>
     </dialog>

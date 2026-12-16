@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.9";
+const version = "0.6.10";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -209,6 +209,19 @@ function installDemo(sample) {
       saveIssueLedger(ledger);
       return record;
     }),
+    removeDafuIssuePhoto: (_account, { id, photoLink }) => writeLedger(() => {
+      const [link] = parseDafuPhotoLinks([photoLink]);
+      const ledger = read();
+      const record = ledger.issues?.find(item => item.id === id);
+      if (record?.type !== "部品NG") throw new Error("找不到這筆部品NG異常單。");
+      const stored = record.photoLinks || [];
+      const remaining = stored.filter(value => dafuOneDriveLink(value) !== link);
+      if (remaining.length === stored.length) return record;
+      record.photoLinks = remaining;
+      (record.photoUpdates ||= []).push({ action: "remove", count: 1, by: displayName, at: new Date().toISOString() });
+      saveIssueLedger(ledger);
+      return record;
+    }),
     reviewDafuIssue: (_account, { id, status }) => writeLedger(() => {
       if (!manager) throw new Error("只有 Manager 可以審核。");
       const ledger = read();
@@ -281,7 +294,8 @@ function installDemo(sample) {
         }
         for (const [index, update] of (item.photoUpdates || []).entries()) {
           events.push({
-            ...detail, id: item.id + ":photos:" + index, issueAction: "補照片 " + update.count + " 張",
+            ...detail, id: item.id + ":photos:" + index,
+            issueAction: update.action === "remove" ? "移除照片連結" : "補照片 " + update.count + " 張",
             actor: update.by, at: update.at,
           });
         }
