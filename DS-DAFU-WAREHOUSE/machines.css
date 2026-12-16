@@ -190,13 +190,13 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+.warehouse-header-wrap,
 #inventory-view { width: 90%; max-width: 882px; }
 #inventory-view .table-scroll { overscroll-behavior-x: contain; }
 .inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
 
 @media (hover: hover) and (pointer: fine) {
-  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+  .warehouse-header-wrap,
   #inventory-view { max-width: 1188px; }
 
   #inventory-view .table-scroll { overflow: clip; }
@@ -217,9 +217,6 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   .inventory-table th:nth-child(8) { width: 8%; }
 }
 
-@media (max-width: 680px) {
-  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap { padding-inline: 12px; }
-}
 @media (hover: hover) and (pointer: fine) and (max-width: 720px) {
   .inventory-table th, .inventory-table td { padding-inline: 5px; }
 }

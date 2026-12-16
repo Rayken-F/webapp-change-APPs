@@ -2,7 +2,6 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  max-width: 980px;
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -149,8 +148,10 @@
   background: #c5baff;
 }
 .issue-workspace [data-error="true"] { color: #ff9aac; }
-@media (max-width: 540px) {
+@media (max-width: 680px) {
   .warehouse-header-wrap { padding-inline: 12px; }
+}
+@media (max-width: 540px) {
   .warehouse-header { padding: 10px 12px; gap: 8px; }
   #warehouse-preview-note { padding-inline-start: 0; }
   .warehouse-meta { gap: 6px; }
