@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.2";
+const version = "0.6.3";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -20,7 +20,19 @@ function sampleData() {
     orderNo, lineNo, partNumber, item: name, category, orderedQuantity, fabrication: "DEMO-製番-01",
     type, spec, unit: "PCS",
   });
+  const catalogItems = [
+    item("PO-DEMO-001", "01", "DEMO-C001", aluminum, "鋁擠", "矩形鋁擠", "30×60", 10),
+    item("PO-DEMO-002", "04", "DEMO-C001", aluminum, "鋁擠", "矩形鋁擠", "30×60", 5),
+    item("PO-DEMO-001", "02", "DEMO-C002", bracket, "鈑金件", "支架", "A", 4),
+    item("PO-DEMO-002", "05", "DEMO-C003", "六角螺絲 M6", "螺絲", "六角螺絲", "M6", 120),
+    item("PO-DEMO-002", "06", "DEMO-C004", "鋁擠 40×80", "鋁擠", "矩形鋁擠", "40×80", 12),
+  ];
+  const trackingByPart = { "DEMO-C001": "0291", "DEMO-C002": "0292" };
+  const inventory = catalogItems.map(({ category, type, spec, partNumber, item, fabrication }) => ({
+    category, type, spec, partNumber, item, fabrication, project: "範例專案", tracking: trackingByPart[partNumber] || "",
+  }));
   return {
+    inventory,
     list: {
       project: "大福倉儲範例專案",
       machines: [
@@ -32,16 +44,7 @@ function sampleData() {
           orders: [] },
       ],
     },
-    catalog: {
-      canLink: true,
-      items: [
-        item("PO-DEMO-001", "01", "DEMO-C001", aluminum, "鋁擠", "矩形鋁擠", "30×60", 10),
-        item("PO-DEMO-002", "04", "DEMO-C001", aluminum, "鋁擠", "矩形鋁擠", "30×60", 5),
-        item("PO-DEMO-001", "02", "DEMO-C002", bracket, "鈑金件", "支架", "A", 4),
-        item("PO-DEMO-002", "05", "DEMO-C003", "六角螺絲 M6", "螺絲", "六角螺絲", "M6", 120),
-        item("PO-DEMO-002", "06", "DEMO-C004", "鋁擠 40×80", "鋁擠", "矩形鋁擠", "40×80", 12),
-      ],
-    },
+    catalog: { canLink: true, items: catalogItems },
     initialStock: { "DEMO-C001": 10, "DEMO-C002": 2, "DEMO-C003": 120 },
     parts: {
       [machine]: [
@@ -181,7 +184,7 @@ function installDemo(sample) {
     saveDafuIssue: (_account, fields) => writeLedger(() => {
       const ledger = read();
       const items = ledger.issues ||= [];
-      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !fields.type || !fields.description?.trim()) {
+      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !["部品NG", "其他"].includes(fields.type) || !fields.description?.trim()) {
         throw new Error("請確認機番、異常類型與說明。");
       }
       const record = {
@@ -204,7 +207,21 @@ function installDemo(sample) {
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
-      if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
+      if (action === "inventory") return { items: sample.inventory };
+      if (action === "barcode") {
+        const example = input.issueDetails && input.barcode === "DSP900001" ? excel[0] : null;
+        const part = read().barcodes[input.barcode] || example;
+        const response = { part: part || null };
+        if (input.issueDetails && part) {
+          const sources = (sample.parts[orderCode(input.machine)] || []).filter(row =>
+            row.partNumber === part.partNumber && (row.fabrication || row.tracking));
+          const rows = sources.length ? sources : sample.inventory.filter(row => row.partNumber === part.partNumber);
+          const references = rows.filter(row => row.fabrication || row.tracking)
+            .map(({ fabrication = "", tracking = "" }) => ({ fabrication, tracking }));
+          response.references = [...new Map(references.map(ref => [JSON.stringify(ref), ref])).values()];
+        }
+        return response;
+      }
       const ledger = read();
       if (action === "list") return {
         ...sample.list, dispatchAvailable: true, dispatchChangesAvailable: true, canCompletePickup: manager,
@@ -375,8 +392,8 @@ function installDemo(sample) {
   };
 }
 
-function render() {
-  const data = JSON.stringify(sampleData()).replace(/</g, "\\u003c");
+function render(dataForPreview = sampleData(), previewNote = "範例資料 · 試填只存於此瀏覽器") {
+  const data = JSON.stringify(dataForPreview).replace(/</g, "\\u003c");
   const stripLinks = /^\s*<(?:script|link)\b.*$/gm;
   const bridge = "window.parent.DS_PORTAL_BRIDGE";
   const local = (source) => {
@@ -384,7 +401,8 @@ function render() {
     return source.replaceAll(bridge, "window.DS_PORTAL_BRIDGE");
   };
   const script = ["'use strict';", `(${installDemo.toString()})(${data});`,
-    local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), local(read(moduleDir + "machines.js"))]
+    local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), read(moduleDir + "inventory.js"),
+    local(read(moduleDir + "machines.js"))]
     .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
     read(moduleDir + "issues.css"), read(moduleDir + "glass.css")].join("\n");
@@ -393,17 +411,21 @@ function render() {
     .replace("</head>", () => '<meta name="robots" content="noindex">\n<style>\n' + css + "\n</style>\n</head>")
     .replace('id="warehouse-version" hidden></span>', 'id="warehouse-version">BETA ' + version + '</span>')
     .replace('id="warehouse-preview-note" class="machine-note" hidden></p>',
-      'id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>')
+      () => 'id="warehouse-preview-note" class="machine-note">' + previewNote + '</p>')
     .replace("儲存後即可掃下一筆。斷線時資料留在此裝置，頁面開啟後會自動補送。",
       "試填使用瀏覽器內的範例後台。顯示已同步後，可重掃同一條碼試用。")
     .replace("</body>", () => "<script>\n" + script + "\n</script>\n</body>");
 }
 
-const built = render();
-if (process.argv.includes("--check")) {
-  assert.equal(fs.readFileSync(output, "utf8"), built, "Run node tools/build-dafu-beta.cjs to regenerate the BETA page");
-} else {
-  fs.mkdirSync(path.dirname(output), { recursive: true });
-  fs.writeFileSync(output, built);
+if (require.main === module) {
+  const built = render();
+  if (process.argv.includes("--check")) {
+    assert.equal(fs.readFileSync(output, "utf8"), built, "Run node tools/build-dafu-beta.cjs to regenerate the BETA page");
+  } else {
+    fs.mkdirSync(path.dirname(output), { recursive: true });
+    fs.writeFileSync(output, built);
+  }
+  console.log(`Dafu BETA ${version} ${process.argv.includes("--check") ? "verified" : "built"}`);
 }
-console.log(`Dafu BETA ${version} ${process.argv.includes("--check") ? "verified" : "built"}`);
+
+module.exports = { render, sampleData };

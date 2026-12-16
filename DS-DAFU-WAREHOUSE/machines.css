@@ -152,3 +152,12 @@
   .resume-actions { flex-wrap: wrap; }
   #ship-form { grid-template-columns: minmax(0, 1fr); }
 }
+
+.inventory-table { min-width: 960px; }
+.inventory-table td:first-child:not(.empty) { min-width: 100px; font-family: inherit; }
+.inventory-table td:nth-child(5) { min-width: 220px; white-space: normal; }
+.inventory-table td:nth-child(4), .inventory-table td:nth-child(7), .inventory-table td:nth-child(8) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }

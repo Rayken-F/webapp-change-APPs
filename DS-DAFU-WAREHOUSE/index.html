@@ -6,14 +6,15 @@
   <title>倉儲管理系統｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
-  <link rel="stylesheet" href="./machines.css?v=dafu-052">
+  <link rel="stylesheet" href="./machines.css?v=dafu-063">
   <link rel="stylesheet" href="./issues.css?v=dafu-054">
   <link rel="stylesheet" href="./glass.css?v=dafu-062">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-054"></script>
-  <script defer src="./machines.js?v=dafu-051"></script>
+  <script defer src="./issues.js?v=dafu-063"></script>
+  <script defer src="./inventory.js?v=dafu-063"></script>
+  <script defer src="./machines.js?v=dafu-063"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -35,6 +36,7 @@
             <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
             <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
             <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
+            <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
           </nav>
           <p id="warehouse-preview-note" class="machine-note" hidden></p>
         </div>
@@ -306,21 +308,43 @@
               <label for="issue-type">異常類型</label>
               <select id="issue-type" name="type" required>
                 <option value="">請選擇異常類型</option>
-                <option>入料數量不符</option>
-                <option>部品短缺</option>
-                <option>部品損傷</option>
-                <option>單號異常</option>
+                <option>部品NG</option>
                 <option>其他</option>
               </select>
             </div>
+            <div class="scan-panel">
+              <label for="issue-barcode">條碼掃描 <span class="optional">選填</span></label>
+              <div class="scan-row">
+                <input id="issue-barcode" name="barcode" type="text" data-ds-hardware-scanner autocomplete="off"
+                       autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="掃描或輸入 DSP 條碼">
+                <button class="secondary-btn" id="issue-scan" type="button">查詢條碼</button>
+              </div>
+              <p id="issue-barcode-status" class="field-hint" role="status"></p>
+              <div id="issue-reference-choice" hidden>
+                <label for="issue-reference-options">選擇製番與追番</label>
+                <select id="issue-reference-options"></select>
+              </div>
+            </div>
             <div class="issue-field-pair">
               <div>
-                <label for="issue-part">料件編號 <span class="optional">選填</span></label>
+                <label for="issue-part">料件編號</label>
                 <input id="issue-part" name="part" maxlength="120" autocomplete="off">
               </div>
               <div>
-                <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
-                <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
+                <label for="issue-fabrication">JOB NO.</label>
+                <input id="issue-fabrication" name="fabrication" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-tracking">追番</label>
+                <input id="issue-tracking" name="tracking" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-item">品項</label>
+                <input id="issue-item" name="item" maxlength="200" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-spec">規格</label>
+                <input id="issue-spec" name="spec" maxlength="120" autocomplete="off">
               </div>
             </div>
             <div>
@@ -354,6 +378,34 @@
           <div id="issue-review-list"></div>
         </div>
       </section>
+    </main>
+    <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
+      <header class="machine-heading">
+        <h1 id="inventory-title">庫存管理</h1>
+        <button class="secondary-btn" type="button" id="inventory-refresh">更新清冊</button>
+      </header>
+      <div class="card">
+        <div class="machine-search">
+          <label for="inventory-search">搜尋 Parts 清冊</label>
+          <input id="inventory-search" type="search" autocomplete="off" placeholder="輸入料件編號、品名、製番或追番">
+          <p class="machine-note" id="inventory-status" role="status"></p>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="庫存 Parts 清冊">
+          <table class="inventory-table">
+            <thead><tr>
+              <th scope="col">部品大類</th><th scope="col">部品類型</th><th scope="col">規格分組</th>
+              <th scope="col">料件編號</th><th scope="col">品名規格</th><th scope="col">專案名稱</th>
+              <th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th>
+            </tr></thead>
+            <tbody id="inventory-rows"></tbody>
+          </table>
+        </div>
+        <div class="inventory-pagination" id="inventory-pagination" hidden>
+          <button class="secondary-btn" type="button" id="inventory-prev">上一頁</button>
+          <span class="machine-note" id="inventory-page"></span>
+          <button class="secondary-btn" type="button" id="inventory-next">下一頁</button>
+        </div>
+      </div>
     </main>
   </div>
 </body>

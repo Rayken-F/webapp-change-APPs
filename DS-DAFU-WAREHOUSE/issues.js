@@ -1,6 +1,6 @@
 "use strict";
 
-window.createDafuIssueWorkbench = function ({ byId, element, access, machines, formatTime }) {
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
@@ -16,6 +16,90 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   let activeTab = "workbench";
   let resumeMachine = "";
   let reviewBusy = false;
+  const partFields = ["part", "fabrication", "tracking", "item", "spec"];
+  const filledByBarcode = new Map();
+  const barcodeField = byId("issue-barcode");
+  const referencesField = byId("issue-reference-options");
+  let barcodeRequest;
+  let barcodeReferences = [];
+
+  function resetBarcodeLookup(fields = partFields) {
+    barcodeRequest?.abort();
+    barcodeRequest = null;
+    for (const key of fields) {
+      const input = byId("issue-" + key);
+      if (input.value === filledByBarcode.get(key)) input.value = "";
+      filledByBarcode.delete(key);
+    }
+    barcodeReferences = [];
+    byId("issue-reference-choice").hidden = true;
+    referencesField.replaceChildren();
+    message("issue-barcode-status", "");
+  }
+
+  function writeBarcodeFields(values, before) {
+    for (const [key, value] of Object.entries(values)) {
+      const input = byId("issue-" + key);
+      if (before && input.value !== before[key]) continue;
+      input.value = value || "";
+      filledByBarcode.set(key, input.value);
+    }
+  }
+
+  async function scanIssueBarcode() {
+    const barcode = code(barcodeField.value);
+    if (!/^DSP[0-9]{6}$/.test(barcode)) {
+      message("issue-barcode-status", "請輸入 DSP 加六碼數字。", "error");
+      return;
+    }
+    barcodeField.value = barcode;
+    barcodeRequest?.abort();
+    const current = new AbortController();
+    barcodeRequest = current;
+    const before = Object.fromEntries(partFields.map(key => [key, byId("issue-" + key).value]));
+    byId("issue-reference-choice").hidden = true;
+    message("issue-barcode-status", "正在查詢條碼…");
+    try {
+      const result = await request("barcode", {
+        barcode, machine: byId("issue-machine").value.trim(), issueDetails: true,
+      }, current);
+      if (barcodeRequest !== current) return;
+      if (!result.part) {
+        message("issue-barcode-status", "這個條碼尚未綁定料件，可手動填寫。", "error");
+        return;
+      }
+      const { partNumber, item, spec } = result.part;
+      barcodeReferences = Array.isArray(result.references) ? result.references : [];
+      const common = key => {
+        const values = new Set(barcodeReferences.map(ref => ref[key] || ""));
+        return values.size === 1 ? values.values().next().value : "";
+      };
+      const fields = { part: partNumber, item, spec, fabrication: common("fabrication"), tracking: common("tracking") };
+      const incoming = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value || filledByBarcode.has(key)));
+      writeBarcodeFields(incoming, before);
+      if (barcodeReferences.length > 1) {
+        const empty = element("option", "請選擇製番與追番");
+        empty.value = "";
+        referencesField.replaceChildren(empty, ...barcodeReferences.map((ref, index) => {
+          const option = element("option", (ref.fabrication || "—") + " ／ " + (ref.tracking || "—"));
+          option.value = String(index);
+          return option;
+        }));
+        byId("issue-reference-choice").hidden = false;
+        message("issue-barcode-status", "同一料件有多組製番或追番，請選擇或手動核對。");
+      } else {
+        message("issue-barcode-status", fields.fabrication && fields.tracking
+          ? "已帶入條碼資料，可手動修正。"
+          : "已帶入可用的資料，空白欄位可手動補填。");
+      }
+    } catch (error) {
+      if (barcodeRequest === current) message("issue-barcode-status",
+        (current.signal.aborted ? "條碼查詢逾時" : error.message) + "。可手動填寫。", "error");
+    } finally {
+      if (barcodeRequest === current) barcodeRequest = null;
+    }
+  }
+
 
   function message(id, text, state = "") {
     const output = byId(id);
@@ -130,7 +214,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const description = element("div", undefined, "issue-description");
     description.append(element("span", "異常說明", "machine-note"), element("p", record.description));
     const facts = element("dl", undefined, "issue-facts");
-    for (const [label, value] of [["機番", record.machine], ["料件編號", record.part], ["P 單或 B 單", record.reference]]) {
+    const details = [
+      ["機番", record.machine], ["條碼", record.barcode], ["料件編號", record.part],
+      ["JOB NO.", record.fabrication], ["追番", record.tracking], ["品項", record.item], ["規格", record.spec],
+    ];
+    if (record.reference) details.push(["P 單或 B 單", record.reference]);
+    for (const [label, value] of details) {
       if (!value) continue;
       const field = element("div");
       field.append(element("dt", label), element("dd", value));
@@ -231,15 +320,22 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const form = event.currentTarget;
     const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const machine = machines().find(row => code(row.machine) === code(fields.machine));
-    if (!machine || !fields.type || !fields.description) {
+    if (!machine || !["部品NG", "其他"].includes(fields.type) || !fields.description) {
       message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", "error");
       return;
     }
+    if (fields.barcode && !/^DSP[0-9]{6}$/i.test(fields.barcode)) {
+      message("issue-report-status", "條碼請輸入 DSP 加六碼數字，或留空。", "error");
+      return;
+    }
+    barcodeRequest?.abort();
+    barcodeRequest = null;
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
-      const record = await bridge.saveDafuIssue(account, { ...fields, machine: machine.machine });
+      const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
       form.reset();
+      resetBarcodeLookup();
       byId("issue-machine").value = machine.machine;
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
       void refresh();
@@ -268,6 +364,18 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
   byId("issue-report").addEventListener("submit", report);
+  byId("issue-scan").addEventListener("click", scanIssueBarcode);
+  barcodeField.addEventListener("input", () => resetBarcodeLookup());
+  barcodeField.addEventListener("keydown", event => {
+    if (event.isComposing || !["Enter", "Tab"].includes(event.key) || (event.key === "Tab" && !barcodeField.value.trim())) return;
+    event.preventDefault();
+    byId("issue-part").focus();
+    void scanIssueBarcode();
+  });
+  byId("issue-machine").addEventListener("input", () => resetBarcodeLookup(["fabrication", "tracking"]));
+  referencesField.addEventListener("change", () => {
+    if (referencesField.value !== "") writeBarcodeFields(barcodeReferences[Number(referencesField.value)]);
+  });
   for (const tab of tabs) {
     const button = byId("issue-tab-" + tab);
     button.addEventListener("click", () => {
@@ -313,7 +421,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       if (machine) {
         selectTab("workbench");
         const field = byId("issue-machine");
-        if (code(field.value) !== code(machine)) byId("issue-reference").value = "";
+        if (code(field.value) !== code(machine)) resetBarcodeLookup(["fabrication", "tracking"]);
         field.value = machine;
         byId("issue-type").focus();
       }

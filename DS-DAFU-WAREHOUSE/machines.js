@@ -3,7 +3,7 @@
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
-  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view" };
+  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view", inventory: "inventory-view" };
   const partsLabels = { sufficient: "充足", short: "短缺" };
   const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
   const pickupSelection = new Map();
@@ -18,6 +18,7 @@
   let listScroll = 0;
   let activeView = "machines";
   let issueWorkbench;
+  let inventoryView;
   let pickupMode = false;
   let pickupPending;
   let pickupSending = false;
@@ -79,6 +80,7 @@
       issueWorkbench.open(machine);
       void loadMachines();
     }
+    if (view === "inventory") inventoryView.open();
     if (view === "machines") {
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
@@ -772,9 +774,10 @@
     if (!access || account) return;
     account = access.active;
     issueWorkbench = window.createDafuIssueWorkbench({
-      byId, element, access, machines: () => plan?.machines || [],
+      byId, element, access, request, machines: () => plan?.machines || [],
       formatTime: at => eventTime.format(new Date(at)),
     });
+    inventoryView = window.createDafuInventory({ byId, element, emptyRow, request });
     const label = byId("warehouse-user");
     const { user } = access;
     label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
