@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.8</title>
+  <title>倉儲管理系統 BETA 0.6.9</title>
 
 
 
@@ -557,6 +557,26 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 .issue-fields :is(input, select) { min-height: 44px; }
 .issue-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .issue-actions button { min-height: 42px; }
+.issue-photo-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  color: var(--text);
+  background: #30264d;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.issue-photo-dialog::backdrop { background: rgba(13, 8, 21, .68); }
+.issue-photo-dialog .issue-fields { margin: 0; }
+.issue-photo-dialog [data-error="true"] { color: var(--danger, #ff9aac); }
+.issue-photo-dialog .issue-actions { justify-content: flex-end; }
+#issue-photo-field textarea, .issue-photo-dialog textarea { width: 100%; }
+.issue-photo-actions { align-items: flex-start; }
+.issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }
+.issue-photo-actions summary { display: list-item; color: var(--accent); cursor: pointer; }
+.issue-photo-actions ul { margin: 0; padding-left: 20px; }
+.issue-photo-count { padding-block: 8px; }
 .issue-result {
   display: grid;
   gap: 10px;
@@ -799,7 +819,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.8</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.9</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -1137,6 +1157,11 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
               <textarea id="issue-description" name="description" rows="3" maxlength="500" required
                         placeholder="請說明發生的情況與影響"></textarea>
             </div>
+            <div id="issue-photo-field" hidden>
+              <label for="issue-photo-links">OneDrive 照片連結 <span class="optional">選填</span></label>
+              <textarea id="issue-photo-links" rows="3" aria-describedby="issue-photo-hint" disabled></textarea>
+              <p id="issue-photo-hint" class="field-hint">一張照片一個連結，每行貼一個。也可先提報，之後從異常單補上。</p>
+            </div>
             <div class="issue-actions">
               <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
             </div>
@@ -1164,6 +1189,21 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         </div>
       </section>
     </main>
+    <dialog id="issue-photo-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-title">
+      <form id="issue-photo-form" class="issue-fields">
+        <h2 id="issue-photo-title">補照片</h2>
+        <div>
+          <label for="issue-photo-add-links">OneDrive 照片連結</label>
+          <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" required autofocus></textarea>
+          <p id="issue-photo-add-hint" class="field-hint">一張照片一個連結，每行貼一個。</p>
+        </div>
+        <p id="issue-photo-status" class="machine-note" role="status"></p>
+        <div class="issue-actions">
+          <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
+          <button type="submit" class="primary-btn" id="issue-photo-save">儲存照片連結</button>
+        </div>
+      </form>
+    </dialog>
     <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
       <header class="machine-heading">
         <h1 id="inventory-title">庫存管理</h1>
@@ -1312,11 +1352,25 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
       if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !["部品NG", "其他"].includes(fields.type) || !fields.description?.trim()) {
         throw new Error("請確認機番、異常類型與說明。");
       }
+      const { photoLinks, ...issue } = fields;
+      const photos = issue.type === "部品NG" ? parseDafuPhotoLinks(photoLinks || []) : [];
       const record = {
-        ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
+        ...issue, ...(photos.length ? { photoLinks: photos } : {}), id: "WH-" + String(items.length + 1).padStart(6, "0"),
         status: "pending", reportedBy: displayName, at: new Date().toISOString(), notice: true,
       };
       items.push(record);
+      saveIssueLedger(ledger);
+      return record;
+    }),
+    addDafuIssuePhotos: (_account, { id, photoLinks }) => writeLedger(() => {
+      const ledger = read();
+      const record = ledger.issues?.find(item => item.id === id);
+      if (record?.type !== "部品NG") throw new Error("找不到要補照片的部品NG異常單。");
+      const stored = record.photoLinks || [];
+      const links = parseDafuPhotoLinks(photoLinks).filter(link => !stored.includes(link));
+      if (!links.length) return record;
+      record.photoLinks = [...stored, ...links];
+      (record.photoUpdates ||= []).push({ count: links.length, by: displayName, at: new Date().toISOString() });
       saveIssueLedger(ledger);
       return record;
     }),
@@ -1388,6 +1442,12 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           events.push({
             ...detail, id: item.id + ":review", issueAction: item.status === "approved" ? "核准異常" : "退回異常",
             actor: item.reviewedBy, at: item.reviewedAt,
+          });
+        }
+        for (const [index, update] of (item.photoUpdates || []).entries()) {
+          events.push({
+            ...detail, id: item.id + ":photos:" + index, issueAction: "補照片 " + update.count + " 張",
+            actor: update.by, at: update.at,
           });
         }
         return events;
@@ -2277,11 +2337,33 @@ start();
 
 "use strict";
 
+function dafuOneDriveLink(value) {
+  if (typeof value !== "string") return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const host = url.hostname;
+  const oneDrive = host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com");
+  return oneDrive && url.protocol === "https:" && !url.username && !url.password && !url.port ? url.href : null;
+}
+
+function parseDafuPhotoLinks(value) {
+  const entries = Array.isArray(value) ? value : value.trim().split(/\s+/).filter(Boolean);
+  const links = entries.map(link => dafuOneDriveLink(link));
+  const invalid = links.indexOf(null);
+  if (invalid !== -1) throw new Error("第 " + (invalid + 1) + " 個連結無效，請貼上 OneDrive 的 HTTPS 分享連結。");
+  return [...new Set(links)];
+}
+
 window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
+  const photoEnabled = available && typeof bridge.addDafuIssuePhotos === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
   const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
@@ -2299,6 +2381,43 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const referencesField = byId("issue-reference-options");
   let barcodeRequest;
   let barcodeReferences = [];
+  const issueType = byId("issue-type");
+  const photoField = byId("issue-photo-links");
+  const photoDialog = byId("issue-photo-dialog");
+  const addPhotoField = byId("issue-photo-add-links");
+  const savePhotosButton = byId("issue-photo-save");
+  const cancelPhotosButton = byId("issue-photo-cancel");
+
+  function updatePhotoField() {
+    const show = photoEnabled && issueType.value === "部品NG";
+    byId("issue-photo-field").hidden = photoField.disabled = !show;
+  }
+
+  function openPhotoDialog(record) {
+    photoDialog.dataset.issueId = record.id;
+    byId("issue-photo-title").textContent = "補照片 · " + record.id;
+    addPhotoField.value = "";
+    message("issue-photo-status", "");
+    photoDialog.showModal();
+  }
+
+  async function savePhotos(event) {
+    event.preventDefault();
+    if (savePhotosButton.disabled) return;
+    try {
+      const photoLinks = parseDafuPhotoLinks(addPhotoField.value);
+      if (!photoLinks.length) throw new Error("請至少貼上一個 OneDrive 照片連結。");
+      savePhotosButton.disabled = cancelPhotosButton.disabled = true;
+      message("issue-photo-status", "正在儲存照片連結…");
+      await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      photoDialog.close();
+      void refresh();
+    } catch (error) {
+      message("issue-photo-status", error.message || "儲存照片連結失敗，請重試。", "error");
+    } finally {
+      savePhotosButton.disabled = cancelPhotosButton.disabled = false;
+    }
+  }
 
   function resetBarcodeLookup(fields = partFields) {
     barcodeRequest?.abort();
@@ -2470,6 +2589,34 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     badge.tabIndex = unread ? 0 : -1;
   }
 
+  function photoActions(record) {
+    const links = [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+    const actions = element("div", undefined, "issue-actions issue-photo-actions");
+    actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
+    const photoLink = (url, label) => {
+      const link = element("a", label, "text-btn");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    };
+    if (links.length === 1) {
+      actions.append(photoLink(links[0], "查看照片"));
+    } else if (links.length > 1) {
+      const details = element("details");
+      const list = element("ul");
+      links.forEach((url, index) => {
+        const item = element("li");
+        item.append(photoLink(url, "照片 " + (index + 1)));
+        list.append(item);
+      });
+      details.append(element("summary", "查看照片"), list);
+      actions.append(details);
+    }
+    if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
+    return actions;
+  }
+
   function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
     const version = issueVersion(record);
@@ -2503,6 +2650,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       facts.append(field);
     }
     article.append(header, description, facts);
+    if (record.type === "部品NG") article.append(photoActions(record));
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
@@ -2612,8 +2760,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
+      if (photoEnabled && fields.type === "部品NG") fields.photoLinks = parseDafuPhotoLinks(photoField.value);
       const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
       form.reset();
+      updatePhotoField();
       resetBarcodeLookup();
       byId("issue-machine").value = machine.machine;
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
@@ -2643,6 +2793,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
   byId("issue-report").addEventListener("submit", report);
+  byId("issue-photo-form").addEventListener("submit", savePhotos);
+  cancelPhotosButton.addEventListener("click", () => photoDialog.close());
+  photoDialog.addEventListener("cancel", event => {
+    if (savePhotosButton.disabled) event.preventDefault();
+  });
+  issueType.addEventListener("change", updatePhotoField);
+  updatePhotoField();
   byId("issue-scan").addEventListener("click", scanIssueBarcode);
   barcodeField.addEventListener("input", () => resetBarcodeLookup());
   barcodeField.addEventListener("keydown", event => {
