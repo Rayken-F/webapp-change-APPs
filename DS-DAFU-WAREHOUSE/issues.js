@@ -35,6 +35,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const readKey = (version, scope) => "read:" + scope + ":" + version;
   const deliveredKey = notice => "delivered:" + notice.key;
   let snapshot = { items: [], canReview: false, notices: [] };
+  let latestRefresh;
+  let hasIssueSnapshot = false;
   let marks = readMarks();
   let activeTab = "workbench";
   let resumeMachine = "";
@@ -77,7 +79,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       if (!photoLinks.length) throw new Error("請至少貼上一個 OneDrive 照片連結。");
       savePhotosButton.disabled = cancelPhotosButton.disabled = true;
       message("issue-photo-status", "正在儲存照片連結…");
-      await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      const result = await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      if (result?.addedPhotoCount === 0) {
+        message("issue-photo-status", "這些連結已在異常單中。請複製新照片的分享連結。", "error");
+        return;
+      }
       photoDialog.close();
       void refresh();
     } catch (error) {
@@ -280,8 +286,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     badge.tabIndex = unread ? 0 : -1;
   }
 
+  function issuePhotoLinks(record) {
+    return [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+  }
+
   function photoActions(record) {
-    const links = [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+    const links = issuePhotoLinks(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
     actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
     const photoLink = (url, label) => {
@@ -412,19 +422,55 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
-  async function refresh() {
-    try {
-      if (available) {
-        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
-        snapshot = { items, canReview, notices };
-      }
+  function refresh() {
+    if (!available) {
       renderLists();
-      void systemReminders();
-    } catch {
-      const problem = "讀取異常單失敗。請更新後重試。";
-      for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
-        byId(id).replaceChildren(element("p", problem, "machine-note"));
+      return Promise.resolve(false);
+    }
+    const request = Promise.resolve().then(async () => {
+      try {
+        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
+        if (request !== latestRefresh) return latestRefresh;
+        snapshot = { items, canReview, notices };
+        renderLists();
+        hasIssueSnapshot = true;
+        void systemReminders();
+        return true;
+      } catch {
+        if (request !== latestRefresh) return latestRefresh;
+        if (!hasIssueSnapshot) {
+          const problem = "讀取異常單失敗。請更新後重試。";
+          for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
+            byId(id).replaceChildren(element("p", problem, "machine-note"));
+          }
+        }
+        return false;
       }
+    });
+    latestRefresh = request;
+    return request;
+  }
+
+  async function refreshFromButton(button) {
+    const scope = button.dataset.scope;
+    const statusId = "issue-" + scope + "-refresh-status";
+    button.disabled = true;
+    button.textContent = "更新中…";
+    button.setAttribute("aria-busy", "true");
+    message(statusId, "正在更新異常單…");
+    try {
+      if (!(await refresh())) {
+        message(statusId, "更新失敗，請再試一次。", "error");
+        return;
+      }
+      const records = scope === "review" ? reviews() : snapshot.items;
+      const photos = records.reduce((count, record) => count + issuePhotoLinks(record).length, 0);
+      const time = formatTime(new Date()).slice(-8);
+      message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · 已附 " + photos + " 張照片", "success");
+    } finally {
+      button.disabled = false;
+      button.textContent = "更新";
+      button.removeAttribute("aria-busy");
     }
   }
 
@@ -538,7 +584,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     });
   }
   for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
-    button.addEventListener("click", refresh);
+    button.disabled = !available;
+    button.addEventListener("click", () => refreshFromButton(button));
   }
 
   syncPermissionIcon();

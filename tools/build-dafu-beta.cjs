@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.10";
+const version = "0.6.11";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -203,11 +203,11 @@ function installDemo(sample) {
       if (record?.type !== "部品NG") throw new Error("找不到要補照片的部品NG異常單。");
       const stored = record.photoLinks || [];
       const links = parseDafuPhotoLinks(photoLinks).filter(link => !stored.includes(link));
-      if (!links.length) return record;
+      if (!links.length) return { ...record, addedPhotoCount: 0 };
       record.photoLinks = [...stored, ...links];
       (record.photoUpdates ||= []).push({ count: links.length, by: displayName, at: new Date().toISOString() });
       saveIssueLedger(ledger);
-      return record;
+      return { ...record, addedPhotoCount: links.length };
     }),
     removeDafuIssuePhoto: (_account, { id, photoLink }) => writeLedger(() => {
       const [link] = parseDafuPhotoLinks([photoLink]);

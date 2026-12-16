@@ -72,6 +72,22 @@
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
 .issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
 .issue-card { min-width: 0; padding: 16px; }
+.issue-card > .issue-refresh-status:not(:empty) { margin-bottom: 10px; }
+.issue-refresh[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-inline-end: .45em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: issue-refresh-spin .8s linear infinite;
+}
+@keyframes issue-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .issue-refresh[aria-busy="true"]::before { animation: none; }
+}
 .issue-card > .machine-note { margin-top: 6px; }
 .issue-fields { display: grid; gap: 12px; margin-top: 16px; }
 .issue-fields label { display: block; margin-bottom: 5px; font-size: .89rem; }
