@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.5</title>
+  <title>倉儲管理系統 BETA 0.6.6</title>
 
 
 
@@ -446,13 +446,13 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-#dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+.warehouse-header-wrap,
 #inventory-view { width: 90%; max-width: 882px; }
 #inventory-view .table-scroll { overscroll-behavior-x: contain; }
 .inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
 
 @media (hover: hover) and (pointer: fine) {
-  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+  .warehouse-header-wrap,
   #inventory-view { max-width: 1188px; }
 
   #inventory-view .table-scroll { overflow: clip; }
@@ -473,9 +473,6 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   .inventory-table th:nth-child(8) { width: 8%; }
 }
 
-@media (max-width: 680px) {
-  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap { padding-inline: 12px; }
-}
 @media (hover: hover) and (pointer: fine) and (max-width: 720px) {
   .inventory-table th, .inventory-table td { padding-inline: 5px; }
 }
@@ -484,7 +481,6 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   position: sticky;
   top: 0;
   z-index: 2;
-  max-width: 980px;
   margin: 0 auto;
   padding: 0 16px;
 }
@@ -631,8 +627,10 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
   background: #c5baff;
 }
 .issue-workspace [data-error="true"] { color: #ff9aac; }
-@media (max-width: 540px) {
+@media (max-width: 680px) {
   .warehouse-header-wrap { padding-inline: 12px; }
+}
+@media (max-width: 540px) {
   .warehouse-header { padding: 10px 12px; gap: 8px; }
   #warehouse-preview-note { padding-inline-start: 0; }
   .warehouse-meta { gap: 6px; }
@@ -802,7 +800,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.5</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.6</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
