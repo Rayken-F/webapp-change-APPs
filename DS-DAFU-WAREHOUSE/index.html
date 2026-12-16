@@ -12,7 +12,7 @@
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-0611"></script>
+  <script defer src="./issues.js?v=dafu-0612"></script>
   <script defer src="./inventory.js?v=dafu-063"></script>
   <script defer src="./machines.js?v=dafu-065"></script>
 </head>
@@ -369,6 +369,11 @@
               <textarea id="issue-photo-links" rows="3" aria-describedby="issue-photo-hint" disabled></textarea>
               <p id="issue-photo-hint" class="field-hint">一張照片一個連結，每行貼一個。也可先提報，之後從異常單補上。</p>
             </div>
+            <div id="issue-photo-folder-field" hidden>
+              <label for="issue-photo-folder">OneDrive 資料夾連結 <span class="optional">選填</span></label>
+              <input id="issue-photo-folder" type="url" autocomplete="off" aria-describedby="issue-photo-folder-hint" disabled>
+              <p id="issue-photo-folder-hint" class="field-hint">儲存後可開啟整個資料夾。照片張數以個別照片連結計算。</p>
+            </div>
             <div class="issue-actions">
               <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
             </div>
@@ -403,13 +408,18 @@
         <h2 id="issue-photo-title">補照片</h2>
         <div>
           <label for="issue-photo-add-links">OneDrive 照片連結</label>
-          <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" required autofocus></textarea>
+          <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" autofocus></textarea>
           <p id="issue-photo-add-hint" class="field-hint">請貼上各張照片的分享連結，每行一個。</p>
+        </div>
+        <div>
+          <label for="issue-photo-add-folder">OneDrive 資料夾連結 <span class="optional">選填</span></label>
+          <input id="issue-photo-add-folder" type="url" autocomplete="off" aria-describedby="issue-photo-add-folder-hint">
+          <p id="issue-photo-add-folder-hint" class="field-hint">儲存後可開啟整個資料夾。照片張數以個別照片連結計算。</p>
         </div>
         <p id="issue-photo-status" class="machine-note" role="status"></p>
         <div class="issue-actions">
           <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
-          <button type="submit" class="primary-btn" id="issue-photo-save">儲存照片連結</button>
+          <button type="submit" class="primary-btn" id="issue-photo-save">儲存連結</button>
         </div>
       </form>
     </dialog>
@@ -418,7 +428,7 @@
       <form id="issue-photo-remove-form" class="issue-fields">
         <h2 id="issue-photo-remove-title">移除照片連結</h2>
         <p id="issue-photo-remove-target"></p>
-        <p id="issue-photo-remove-note" class="machine-note">此照片連結將從異常單移除，OneDrive 原檔會保留。</p>
+        <p id="issue-photo-remove-note" class="machine-note">此連結將從異常單移除，OneDrive 原檔會保留。</p>
         <p id="issue-photo-remove-status" class="machine-note" role="status"></p>
         <div class="issue-actions">
           <button type="button" class="secondary-btn" id="issue-photo-remove-cancel" autofocus>取消</button>

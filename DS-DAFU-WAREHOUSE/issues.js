@@ -13,12 +13,27 @@ function dafuOneDriveLink(value) {
   return oneDrive && url.protocol === "https:" && !url.username && !url.password && !url.port ? url.href : null;
 }
 
-function parseDafuPhotoLinks(value) {
+function parseDafuOneDriveLinks(value) {
   const entries = Array.isArray(value) ? value : value.trim().split(/\s+/).filter(Boolean);
   const links = entries.map(link => dafuOneDriveLink(link));
   const invalid = links.indexOf(null);
   if (invalid !== -1) throw new Error("第 " + (invalid + 1) + " 個連結無效，請貼上 OneDrive 的 HTTPS 分享連結。");
   return [...new Set(links)];
+}
+
+function dafuIssueAttachments(record) {
+  const validated = links => Array.isArray(links) ? links.map(dafuOneDriveLink).filter(Boolean) : [];
+  const photos = new Set(validated(record.photoLinks));
+  const folders = new Set(validated(record.photoFolderLinks));
+  for (const link of photos) {
+    const { hostname, pathname } = new URL(link);
+    if ((hostname === "1drv.ms" && /^\/f\//i.test(pathname)) ||
+        (hostname.endsWith(".sharepoint.com") && /^\/:f:\//i.test(pathname))) folders.add(link);
+  }
+  return {
+    photoLinks: [...photos].filter(link => !folders.has(link)),
+    photoFolderLinks: [...folders],
+  };
 }
 
 window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
@@ -49,8 +64,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   let barcodeReferences = [];
   const issueType = byId("issue-type");
   const photoField = byId("issue-photo-links");
+  const photoFolderField = byId("issue-photo-folder");
   const photoDialog = byId("issue-photo-dialog");
   const addPhotoField = byId("issue-photo-add-links");
+  const addPhotoFolderField = byId("issue-photo-add-folder");
   const savePhotosButton = byId("issue-photo-save");
   const cancelPhotosButton = byId("issue-photo-cancel");
   const removePhotoDialog = byId("issue-photo-remove-dialog");
@@ -61,12 +78,14 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   function updatePhotoField() {
     const show = photoEnabled && issueType.value === "部品NG";
     byId("issue-photo-field").hidden = photoField.disabled = !show;
+    byId("issue-photo-folder-field").hidden = photoFolderField.disabled = !show;
   }
 
   function openPhotoDialog(record) {
     photoDialog.dataset.issueId = record.id;
     byId("issue-photo-title").textContent = "補照片 · " + record.id;
     addPhotoField.value = "";
+    addPhotoFolderField.value = "";
     message("issue-photo-status", "");
     photoDialog.showModal();
   }
@@ -75,26 +94,30 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     event.preventDefault();
     if (savePhotosButton.disabled) return;
     try {
-      const photoLinks = parseDafuPhotoLinks(addPhotoField.value);
-      if (!photoLinks.length) throw new Error("請至少貼上一個 OneDrive 照片連結。");
+      const links = dafuIssueAttachments({
+        photoLinks: parseDafuOneDriveLinks(addPhotoField.value),
+        photoFolderLinks: parseDafuOneDriveLinks(addPhotoFolderField.value),
+      });
+      if (!links.photoLinks.length && !links.photoFolderLinks.length) throw new Error("請貼上 OneDrive 照片或資料夾連結。");
       savePhotosButton.disabled = cancelPhotosButton.disabled = true;
-      message("issue-photo-status", "正在儲存照片連結…");
-      const result = await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
-      if (result?.addedPhotoCount === 0) {
-        message("issue-photo-status", "這些連結已在異常單中。請複製新照片的分享連結。", "error");
+      message("issue-photo-status", "正在儲存連結…");
+      const result = await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, ...links });
+      if (result?.addedPhotoCount === 0 && !result.addedFolderCount) {
+        message("issue-photo-status", "這些連結已在異常單中。請貼上新的分享連結。", "error");
         return;
       }
       photoDialog.close();
       void refresh();
     } catch (error) {
-      message("issue-photo-status", error.message || "儲存照片連結失敗，請重試。", "error");
+      message("issue-photo-status", error.message || "儲存連結失敗，請重試。", "error");
     } finally {
       savePhotosButton.disabled = cancelPhotosButton.disabled = false;
     }
   }
 
-  function openPhotoRemoval(id, photoLink, label) {
+  function openPhotoRemoval(id, photoLink, label, folder) {
     pendingRemoval = { id, photoLink };
+    byId("issue-photo-remove-title").textContent = folder ? "移除資料夾連結" : "移除照片連結";
     byId("issue-photo-remove-target").textContent = id + " · " + label;
     message("issue-photo-remove-status", "");
     removePhotoDialog.showModal();
@@ -104,13 +127,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     event.preventDefault();
     if (confirmRemoval.disabled || !pendingRemoval) return;
     confirmRemoval.disabled = cancelRemoval.disabled = true;
-    message("issue-photo-remove-status", "正在移除照片連結…");
+    message("issue-photo-remove-status", "正在移除連結…");
     try {
       await bridge.removeDafuIssuePhoto(account, pendingRemoval);
       removePhotoDialog.close();
       void refresh();
     } catch (error) {
-      message("issue-photo-remove-status", error.message || "移除照片連結失敗，請重試。", "error");
+      message("issue-photo-remove-status", error.message || "移除連結失敗，請重試。", "error");
     } finally {
       confirmRemoval.disabled = cancelRemoval.disabled = false;
     }
@@ -286,12 +309,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     badge.tabIndex = unread ? 0 : -1;
   }
 
-  function issuePhotoLinks(record) {
-    return [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
-  }
-
   function photoActions(record) {
-    const links = issuePhotoLinks(record);
+    const { photoLinks: links, photoFolderLinks: folders } = dafuIssueAttachments(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
     actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
     const photoLink = (url, label) => {
@@ -301,9 +320,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       link.rel = "noopener noreferrer";
       return link;
     };
-    const appendRemoval = (container, url, label) => {
+    const appendRemoval = (container, url, label, folder = false) => {
       if (!photoRemovalEnabled) return;
-      const button = action("移除連結", () => openPhotoRemoval(record.id, url, label));
+      const button = action("移除連結", () => openPhotoRemoval(record.id, url, label, folder));
       button.setAttribute("aria-label", "移除連結 · " + label);
       container.append(button);
     };
@@ -323,6 +342,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       details.append(element("summary", "查看照片"), list);
       actions.append(details);
     }
+    folders.forEach((url, index) => {
+      const label = folders.length === 1 ? "資料夾" : "資料夾 " + (index + 1);
+      actions.append(photoLink(url, "開啟" + label));
+      appendRemoval(actions, url, label, true);
+    });
     if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
     return actions;
   }
@@ -464,7 +488,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         return;
       }
       const records = scope === "review" ? reviews() : snapshot.items;
-      const photos = records.reduce((count, record) => count + issuePhotoLinks(record).length, 0);
+      const photos = records.reduce((count, record) => count + dafuIssueAttachments(record).photoLinks.length, 0);
       const time = formatTime(new Date()).slice(-8);
       message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · 已附 " + photos + " 張照片", "success");
     } finally {
@@ -506,7 +530,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
-      if (photoEnabled && fields.type === "部品NG") fields.photoLinks = parseDafuPhotoLinks(photoField.value);
+      if (photoEnabled && fields.type === "部品NG") {
+        Object.assign(fields, dafuIssueAttachments({
+          photoLinks: parseDafuOneDriveLinks(photoField.value),
+          photoFolderLinks: parseDafuOneDriveLinks(photoFolderField.value),
+        }));
+      }
       const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
       form.reset();
       updatePhotoField();

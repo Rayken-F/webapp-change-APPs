@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.11";
+const version = "0.6.12";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -187,38 +187,54 @@ function installDemo(sample) {
       if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !["部品NG", "其他"].includes(fields.type) || !fields.description?.trim()) {
         throw new Error("請確認機番、異常類型與說明。");
       }
-      const { photoLinks, ...issue } = fields;
-      const photos = issue.type === "部品NG" ? parseDafuPhotoLinks(photoLinks || []) : [];
+      const { photoLinks = [], photoFolderLinks = [], ...issue } = fields;
+      const attachments = issue.type === "部品NG" ? dafuIssueAttachments({
+        photoLinks: parseDafuOneDriveLinks(photoLinks),
+        photoFolderLinks: parseDafuOneDriveLinks(photoFolderLinks),
+      }) : {};
       const record = {
-        ...issue, ...(photos.length ? { photoLinks: photos } : {}), id: "WH-" + String(items.length + 1).padStart(6, "0"),
+        ...issue, ...attachments, id: "WH-" + String(items.length + 1).padStart(6, "0"),
         status: "pending", reportedBy: displayName, at: new Date().toISOString(), notice: true,
       };
       items.push(record);
       saveIssueLedger(ledger);
       return record;
     }),
-    addDafuIssuePhotos: (_account, { id, photoLinks }) => writeLedger(() => {
+    addDafuIssuePhotos: (_account, { id, photoLinks = [], photoFolderLinks = [] }) => writeLedger(() => {
       const ledger = read();
       const record = ledger.issues?.find(item => item.id === id);
-      if (record?.type !== "部品NG") throw new Error("找不到要補照片的部品NG異常單。");
-      const stored = record.photoLinks || [];
-      const links = parseDafuPhotoLinks(photoLinks).filter(link => !stored.includes(link));
-      if (!links.length) return { ...record, addedPhotoCount: 0 };
-      record.photoLinks = [...stored, ...links];
-      (record.photoUpdates ||= []).push({ count: links.length, by: displayName, at: new Date().toISOString() });
-      saveIssueLedger(ledger);
-      return { ...record, addedPhotoCount: links.length };
+      if (record?.type !== "部品NG") throw new Error("找不到要補連結的部品NG異常單。");
+      const stored = dafuIssueAttachments(record);
+      const next = dafuIssueAttachments({
+        photoLinks: [...stored.photoLinks, ...parseDafuOneDriveLinks(photoLinks)],
+        photoFolderLinks: [...stored.photoFolderLinks, ...parseDafuOneDriveLinks(photoFolderLinks)],
+      });
+      const addedPhotoCount = next.photoLinks.filter(link => !stored.photoLinks.includes(link)).length;
+      const addedFolderCount = next.photoFolderLinks.length - stored.photoFolderLinks.length;
+      if (addedPhotoCount || addedFolderCount) {
+        Object.assign(record, next);
+        const update = { by: displayName, at: new Date().toISOString() };
+        const history = record.photoUpdates ||= [];
+        if (addedPhotoCount) history.push({ ...update, count: addedPhotoCount });
+        if (addedFolderCount) history.push({ ...update, action: "add-folder", count: addedFolderCount });
+        saveIssueLedger(ledger);
+      }
+      return { ...record, addedPhotoCount, addedFolderCount };
     }),
     removeDafuIssuePhoto: (_account, { id, photoLink }) => writeLedger(() => {
-      const [link] = parseDafuPhotoLinks([photoLink]);
+      const [link] = parseDafuOneDriveLinks([photoLink]);
       const ledger = read();
       const record = ledger.issues?.find(item => item.id === id);
       if (record?.type !== "部品NG") throw new Error("找不到這筆部品NG異常單。");
-      const stored = record.photoLinks || [];
-      const remaining = stored.filter(value => dafuOneDriveLink(value) !== link);
-      if (remaining.length === stored.length) return record;
-      record.photoLinks = remaining;
-      (record.photoUpdates ||= []).push({ action: "remove", count: 1, by: displayName, at: new Date().toISOString() });
+      const attachments = dafuIssueAttachments(record);
+      const folder = attachments.photoFolderLinks.includes(link);
+      const key = folder ? "photoFolderLinks" : "photoLinks";
+      if (!attachments[key].includes(link)) return record;
+      attachments[key] = attachments[key].filter(value => value !== link);
+      Object.assign(record, attachments);
+      (record.photoUpdates ||= []).push({
+        action: folder ? "remove-folder" : "remove", count: 1, by: displayName, at: new Date().toISOString(),
+      });
       saveIssueLedger(ledger);
       return record;
     }),
@@ -292,10 +308,11 @@ function installDemo(sample) {
             actor: item.reviewedBy, at: item.reviewedAt,
           });
         }
+        const actions = { remove: "移除照片連結", "add-folder": "附上資料夾連結", "remove-folder": "移除資料夾連結" };
         for (const [index, update] of (item.photoUpdates || []).entries()) {
           events.push({
             ...detail, id: item.id + ":photos:" + index,
-            issueAction: update.action === "remove" ? "移除照片連結" : "補照片 " + update.count + " 張",
+            issueAction: actions[update.action] || "補照片 " + update.count + " 張",
             actor: update.by, at: update.at,
           });
         }
