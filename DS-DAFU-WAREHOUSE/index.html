@@ -6,15 +6,15 @@
   <title>倉儲管理系統｜DS 工作台</title>
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
-  <link rel="stylesheet" href="./machines.css?v=dafu-064">
-  <link rel="stylesheet" href="./issues.css?v=dafu-054">
+  <link rel="stylesheet" href="./machines.css?v=dafu-065">
+  <link rel="stylesheet" href="./issues.css?v=dafu-065">
   <link rel="stylesheet" href="./glass.css?v=dafu-062">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-063"></script>
+  <script defer src="./issues.js?v=dafu-065"></script>
   <script defer src="./inventory.js?v=dafu-063"></script>
-  <script defer src="./machines.js?v=dafu-063"></script>
+  <script defer src="./machines.js?v=dafu-065"></script>
 </head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
@@ -31,17 +31,26 @@
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
         </div>
-        <div class="warehouse-toolbar">
-          <nav class="dafu-view-switch" aria-label="倉儲管理系統">
-            <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
-            <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
-            <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
-          </nav>
-          <p id="warehouse-preview-note" class="machine-note" hidden></p>
-        </div>
+        <p id="warehouse-preview-note" class="machine-note" hidden></p>
       </header>
     </div>
+    <button class="secondary-btn warehouse-menu-trigger" id="warehouse-menu" type="button"
+            aria-haspopup="dialog" aria-controls="warehouse-sidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span> 選單
+      <span class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
+    </button>
+    <dialog class="warehouse-sidebar" id="warehouse-sidebar" aria-labelledby="warehouse-sidebar-title">
+      <div class="warehouse-sidebar-heading">
+        <h2 id="warehouse-sidebar-title">功能選單</h2>
+        <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
+      </div>
+      <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+        <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
+        <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+        <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
+        <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
+      </nav>
+    </dialog>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
         <header class="machine-heading machine-list-heading">

@@ -64,13 +64,8 @@
   color: var(--success);
   padding: 8px 10px;
 }
-.warehouse-toolbar {
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+#warehouse-preview-note {
+  flex-basis: 100%;
   padding-inline-start: 56px;
 }
 .issue-workspace { padding-top: 12px; padding-bottom: 100px; }
@@ -157,11 +152,9 @@
 @media (max-width: 540px) {
   .warehouse-header-wrap { padding-inline: 12px; }
   .warehouse-header { padding: 10px 12px; gap: 8px; }
-  .warehouse-toolbar { padding-inline-start: 0; }
+  #warehouse-preview-note { padding-inline-start: 0; }
   .warehouse-meta { gap: 6px; }
   .warehouse-pill { padding: 4px 7px; }
-  .dafu-view-switch { gap: 6px; }
-  .dafu-view-switch button { min-height: 42px; padding-inline: 7px; font-size: .82rem; }
   .issue-card { padding: 13px; }
   .issue-result { padding: 12px; }
 }

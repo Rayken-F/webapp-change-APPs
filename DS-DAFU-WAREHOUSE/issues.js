@@ -264,7 +264,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   function renderUnreadCounts() {
     const records = snapshot.items.map(issueVersion).filter(key => isUnread(key, "records"));
     const review = reviews().map(issueVersion).filter(key => isUnread(key, "review"));
-    showCount("issue-nav-unread", new Set([...records, ...review]).size);
+    const count = new Set([...records, ...review]).size;
+    showCount("issue-nav-unread", count);
+    showCount("warehouse-menu-unread", count);
     showCount("issue-records-unread", records.length);
     showCount("issue-review-unread", review.length);
   }

@@ -1,10 +1,40 @@
-.dafu-view-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.warehouse-menu-trigger.secondary-btn {
+  position: fixed;
+  inset-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: #3a2b5e;
+  box-shadow: 0 5px 16px rgba(10, 7, 20, .34);
 }
-.dafu-view-switch button { min-height: 36px; padding: 5px 9px; font-size: .875rem; }
+.warehouse-menu-trigger > span:first-child { margin-inline-end: 4px; }
+.warehouse-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, calc(100% - 34px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(18px, env(safe-area-inset-top, 0px)) 16px max(18px, env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 0 22px 22px 0;
+  background: linear-gradient(155deg, #2e224a, #1b172d);
+  color: var(--text);
+  box-shadow: 12px 0 35px rgba(7, 4, 17, .32);
+}
+.warehouse-sidebar[open] { display: grid; align-content: start; gap: 16px; }
+.warehouse-sidebar::backdrop { background: rgba(12, 8, 22, .63); }
+html:has(.warehouse-sidebar[open]) { overflow: hidden; }
+.warehouse-sidebar-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.warehouse-sidebar-heading button { min-height: 44px; }
+.dafu-view-switch { display: grid; gap: 8px; }
+.dafu-view-switch button { min-height: 46px; padding: 9px 12px; text-align: start; }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
+#intake-view .workspace { padding-bottom: 80px; }
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -160,12 +190,14 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+#dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+#inventory-view { width: 90%; max-width: 882px; }
 #inventory-view .table-scroll { overscroll-behavior-x: contain; }
 .inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
 
 @media (hover: hover) and (pointer: fine) {
   #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
-  #inventory-view { max-width: 1320px; }
+  #inventory-view { max-width: 1188px; }
 
   #inventory-view .table-scroll { overflow: clip; }
   .inventory-table { min-width: 0; table-layout: fixed; }

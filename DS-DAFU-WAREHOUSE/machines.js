@@ -786,8 +786,26 @@
     pickupMode = !!pickupPending;
     if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
+    const menu = byId("warehouse-menu");
+    const sidebar = byId("warehouse-sidebar");
+    menu.addEventListener("click", () => {
+      if (sidebar.open) return;
+      sidebar.showModal();
+      menu.setAttribute("aria-expanded", "true");
+      byId("show-" + activeView).focus();
+    });
+    byId("warehouse-sidebar-close").addEventListener("click", () => sidebar.close());
+    sidebar.addEventListener("close", () => menu.setAttribute("aria-expanded", String(sidebar.open)));
+    sidebar.addEventListener("click", event => {
+      if (event.target !== sidebar) return;
+      const { left, right, top, bottom } = sidebar.getBoundingClientRect();
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) sidebar.close();
+    });
     for (const view of Object.keys(views)) {
-      byId("show-" + view).addEventListener("click", () => setView(view));
+      byId("show-" + view).addEventListener("click", () => {
+        sidebar.close();
+        setView(view);
+      });
     }
     byId("report-from-resume").addEventListener("click", () => {
       if (selected) setView("issues", selected.machine.machine);
