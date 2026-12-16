@@ -67,7 +67,6 @@
   flex-basis: 100%;
   padding-inline-start: 56px;
 }
-.issue-workspace { padding-top: 12px; padding-bottom: 100px; }
 .issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .issue-tabs { margin-bottom: 14px; }
 .issue-tabs button { min-height: 42px; border-radius: 999px; }
