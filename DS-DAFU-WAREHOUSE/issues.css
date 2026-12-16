@@ -78,6 +78,26 @@
 .issue-fields :is(input, select) { min-height: 44px; }
 .issue-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .issue-actions button { min-height: 42px; }
+.issue-photo-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  color: var(--text);
+  background: #30264d;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.issue-photo-dialog::backdrop { background: rgba(13, 8, 21, .68); }
+.issue-photo-dialog .issue-fields { margin: 0; }
+.issue-photo-dialog [data-error="true"] { color: var(--danger, #ff9aac); }
+.issue-photo-dialog .issue-actions { justify-content: flex-end; }
+#issue-photo-field textarea, .issue-photo-dialog textarea { width: 100%; }
+.issue-photo-actions { align-items: flex-start; }
+.issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }
+.issue-photo-actions summary { display: list-item; color: var(--accent); cursor: pointer; }
+.issue-photo-actions ul { margin: 0; padding-left: 20px; }
+.issue-photo-count { padding-block: 8px; }
 .issue-result {
   display: grid;
   gap: 10px;

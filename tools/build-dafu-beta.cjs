@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.8";
+const version = "0.6.9";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -187,11 +187,25 @@ function installDemo(sample) {
       if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !["部品NG", "其他"].includes(fields.type) || !fields.description?.trim()) {
         throw new Error("請確認機番、異常類型與說明。");
       }
+      const { photoLinks, ...issue } = fields;
+      const photos = issue.type === "部品NG" ? parseDafuPhotoLinks(photoLinks || []) : [];
       const record = {
-        ...fields, id: "WH-" + String(items.length + 1).padStart(6, "0"),
+        ...issue, ...(photos.length ? { photoLinks: photos } : {}), id: "WH-" + String(items.length + 1).padStart(6, "0"),
         status: "pending", reportedBy: displayName, at: new Date().toISOString(), notice: true,
       };
       items.push(record);
+      saveIssueLedger(ledger);
+      return record;
+    }),
+    addDafuIssuePhotos: (_account, { id, photoLinks }) => writeLedger(() => {
+      const ledger = read();
+      const record = ledger.issues?.find(item => item.id === id);
+      if (record?.type !== "部品NG") throw new Error("找不到要補照片的部品NG異常單。");
+      const stored = record.photoLinks || [];
+      const links = parseDafuPhotoLinks(photoLinks).filter(link => !stored.includes(link));
+      if (!links.length) return record;
+      record.photoLinks = [...stored, ...links];
+      (record.photoUpdates ||= []).push({ count: links.length, by: displayName, at: new Date().toISOString() });
       saveIssueLedger(ledger);
       return record;
     }),
@@ -263,6 +277,12 @@ function installDemo(sample) {
           events.push({
             ...detail, id: item.id + ":review", issueAction: item.status === "approved" ? "核准異常" : "退回異常",
             actor: item.reviewedBy, at: item.reviewedAt,
+          });
+        }
+        for (const [index, update] of (item.photoUpdates || []).entries()) {
+          events.push({
+            ...detail, id: item.id + ":photos:" + index, issueAction: "補照片 " + update.count + " 張",
+            actor: update.by, at: update.at,
           });
         }
         return events;

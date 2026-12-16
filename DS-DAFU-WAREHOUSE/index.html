@@ -7,12 +7,12 @@
   <link rel="stylesheet" href="../ds-app/app.css">
   <link rel="stylesheet" href="./style.css?v=dafu-intake-047">
   <link rel="stylesheet" href="./machines.css?v=dafu-066">
-  <link rel="stylesheet" href="./issues.css?v=dafu-068">
+  <link rel="stylesheet" href="./issues.css?v=dafu-069">
   <link rel="stylesheet" href="./glass.css?v=dafu-062">
   <script src="../ds-app/config.js?v=dafu-20261204"></script>
   <script src="../ds-app/portal-gate.js?v=dafu-20261204"></script>
   <script defer src="./app.js?v=dafu-intake-047"></script>
-  <script defer src="./issues.js?v=dafu-065"></script>
+  <script defer src="./issues.js?v=dafu-069"></script>
   <script defer src="./inventory.js?v=dafu-063"></script>
   <script defer src="./machines.js?v=dafu-065"></script>
 </head>
@@ -364,6 +364,11 @@
               <textarea id="issue-description" name="description" rows="3" maxlength="500" required
                         placeholder="請說明發生的情況與影響"></textarea>
             </div>
+            <div id="issue-photo-field" hidden>
+              <label for="issue-photo-links">OneDrive 照片連結 <span class="optional">選填</span></label>
+              <textarea id="issue-photo-links" rows="3" aria-describedby="issue-photo-hint" disabled></textarea>
+              <p id="issue-photo-hint" class="field-hint">一張照片一個連結，每行貼一個。也可先提報，之後從異常單補上。</p>
+            </div>
             <div class="issue-actions">
               <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
             </div>
@@ -391,6 +396,21 @@
         </div>
       </section>
     </main>
+    <dialog id="issue-photo-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-title">
+      <form id="issue-photo-form" class="issue-fields">
+        <h2 id="issue-photo-title">補照片</h2>
+        <div>
+          <label for="issue-photo-add-links">OneDrive 照片連結</label>
+          <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" required autofocus></textarea>
+          <p id="issue-photo-add-hint" class="field-hint">一張照片一個連結，每行貼一個。</p>
+        </div>
+        <p id="issue-photo-status" class="machine-note" role="status"></p>
+        <div class="issue-actions">
+          <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
+          <button type="submit" class="primary-btn" id="issue-photo-save">儲存照片連結</button>
+        </div>
+      </form>
+    </dialog>
     <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
       <header class="machine-heading">
         <h1 id="inventory-title">庫存管理</h1>

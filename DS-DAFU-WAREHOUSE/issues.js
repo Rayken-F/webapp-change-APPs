@@ -1,10 +1,32 @@
 "use strict";
 
+function dafuOneDriveLink(value) {
+  if (typeof value !== "string") return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const host = url.hostname;
+  const oneDrive = host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com");
+  return oneDrive && url.protocol === "https:" && !url.username && !url.password && !url.port ? url.href : null;
+}
+
+function parseDafuPhotoLinks(value) {
+  const entries = Array.isArray(value) ? value : value.trim().split(/\s+/).filter(Boolean);
+  const links = entries.map(link => dafuOneDriveLink(link));
+  const invalid = links.indexOf(null);
+  if (invalid !== -1) throw new Error("第 " + (invalid + 1) + " 個連結無效，請貼上 OneDrive 的 HTTPS 分享連結。");
+  return [...new Set(links)];
+}
+
 window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
+  const photoEnabled = available && typeof bridge.addDafuIssuePhotos === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
   const markKey = "ds-dafu-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
@@ -22,6 +44,43 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const referencesField = byId("issue-reference-options");
   let barcodeRequest;
   let barcodeReferences = [];
+  const issueType = byId("issue-type");
+  const photoField = byId("issue-photo-links");
+  const photoDialog = byId("issue-photo-dialog");
+  const addPhotoField = byId("issue-photo-add-links");
+  const savePhotosButton = byId("issue-photo-save");
+  const cancelPhotosButton = byId("issue-photo-cancel");
+
+  function updatePhotoField() {
+    const show = photoEnabled && issueType.value === "部品NG";
+    byId("issue-photo-field").hidden = photoField.disabled = !show;
+  }
+
+  function openPhotoDialog(record) {
+    photoDialog.dataset.issueId = record.id;
+    byId("issue-photo-title").textContent = "補照片 · " + record.id;
+    addPhotoField.value = "";
+    message("issue-photo-status", "");
+    photoDialog.showModal();
+  }
+
+  async function savePhotos(event) {
+    event.preventDefault();
+    if (savePhotosButton.disabled) return;
+    try {
+      const photoLinks = parseDafuPhotoLinks(addPhotoField.value);
+      if (!photoLinks.length) throw new Error("請至少貼上一個 OneDrive 照片連結。");
+      savePhotosButton.disabled = cancelPhotosButton.disabled = true;
+      message("issue-photo-status", "正在儲存照片連結…");
+      await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, photoLinks });
+      photoDialog.close();
+      void refresh();
+    } catch (error) {
+      message("issue-photo-status", error.message || "儲存照片連結失敗，請重試。", "error");
+    } finally {
+      savePhotosButton.disabled = cancelPhotosButton.disabled = false;
+    }
+  }
 
   function resetBarcodeLookup(fields = partFields) {
     barcodeRequest?.abort();
@@ -193,6 +252,34 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     badge.tabIndex = unread ? 0 : -1;
   }
 
+  function photoActions(record) {
+    const links = [...new Set((Array.isArray(record.photoLinks) ? record.photoLinks : []).map(dafuOneDriveLink).filter(Boolean))];
+    const actions = element("div", undefined, "issue-actions issue-photo-actions");
+    actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
+    const photoLink = (url, label) => {
+      const link = element("a", label, "text-btn");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    };
+    if (links.length === 1) {
+      actions.append(photoLink(links[0], "查看照片"));
+    } else if (links.length > 1) {
+      const details = element("details");
+      const list = element("ul");
+      links.forEach((url, index) => {
+        const item = element("li");
+        item.append(photoLink(url, "照片 " + (index + 1)));
+        list.append(item);
+      });
+      details.append(element("summary", "查看照片"), list);
+      actions.append(details);
+    }
+    if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
+    return actions;
+  }
+
   function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
     const version = issueVersion(record);
@@ -226,6 +313,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       facts.append(field);
     }
     article.append(header, description, facts);
+    if (record.type === "部品NG") article.append(photoActions(record));
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
@@ -335,8 +423,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
+      if (photoEnabled && fields.type === "部品NG") fields.photoLinks = parseDafuPhotoLinks(photoField.value);
       const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
       form.reset();
+      updatePhotoField();
       resetBarcodeLookup();
       byId("issue-machine").value = machine.machine;
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
@@ -366,6 +456,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
   byId("issue-report").addEventListener("submit", report);
+  byId("issue-photo-form").addEventListener("submit", savePhotos);
+  cancelPhotosButton.addEventListener("click", () => photoDialog.close());
+  photoDialog.addEventListener("cancel", event => {
+    if (savePhotosButton.disabled) event.preventDefault();
+  });
+  issueType.addEventListener("change", updatePhotoField);
+  updatePhotoField();
   byId("issue-scan").addEventListener("click", scanIssueBarcode);
   barcodeField.addEventListener("input", () => resetBarcodeLookup());
   barcodeField.addEventListener("keydown", event => {
