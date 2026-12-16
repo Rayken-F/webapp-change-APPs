@@ -117,6 +117,13 @@
   background: rgba(14, 12, 33, .25);
 }
 #issue-photo-detection legend { padding: 0 6px; font-weight: 700; }
+#issue-sync-controls { margin-block: 4px 10px; }
+#issue-sync-controls .issue-actions { margin-top: 8px; justify-content: flex-start; }
+#issue-sync-note, #issue-sync-name, #issue-photo-remove-target { overflow-wrap: anywhere; }
+#issue-sync-preview { width: min(900px, calc(100% - 24px)); }
+#issue-sync-name { margin: 0; font-size: 1rem; }
+#issue-sync-image { width: 100%; max-height: 70dvh; object-fit: contain; }
+#issue-sync-status:empty { display: none; }
 #issue-drive-settings summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
 #issue-drive-settings label { margin-top: 8px; }
 #issue-photo-detection-status { margin: 6px 0 10px; overflow-wrap: anywhere; }

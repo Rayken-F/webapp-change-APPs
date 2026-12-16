@@ -408,8 +408,16 @@
         <h2 id="issue-photo-title">補照片</h2>
         <fieldset id="issue-photo-detection" hidden>
           <legend>OneDrive 自動偵測</legend>
+          <div id="issue-sync-controls" hidden>
+            <p class="field-hint" id="issue-sync-note"></p>
+            <div class="issue-actions">
+              <button type="button" class="text-btn" id="issue-sync-stop" hidden>停止偵測</button>
+              <button type="button" class="secondary-btn" id="issue-sync-pick">選擇同步資料夾</button>
+              <button type="button" class="secondary-btn" id="issue-sync-refresh" hidden>重新偵測</button>
+            </div>
+          </div>
           <details id="issue-drive-settings" hidden>
-            <summary>連線設定</summary>
+            <summary>進階設定 · Microsoft 雲端連線</summary>
             <label for="issue-drive-client">應用程式（用戶端）ID</label>
             <input id="issue-drive-client" autocomplete="off" spellcheck="false" placeholder="Microsoft 註冊的用戶端 ID">
             <label for="issue-drive-folder">OneDrive 資料夾 ID</label>
@@ -424,20 +432,28 @@
           </div>
         </fieldset>
         <div>
-          <label for="issue-photo-add-links">OneDrive 照片連結</label>
+          <label for="issue-photo-add-links">OneDrive 照片連結 <span class="optional">選填</span></label>
           <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" autofocus></textarea>
           <p id="issue-photo-add-hint" class="field-hint">請貼上各張照片的分享連結，每行一個。</p>
         </div>
         <div>
           <label for="issue-photo-add-folder">OneDrive 資料夾連結 <span class="optional">選填</span></label>
           <input id="issue-photo-add-folder" type="url" autocomplete="off" aria-describedby="issue-photo-add-folder-hint">
-          <p id="issue-photo-add-folder-hint" class="field-hint">儲存後可開啟整個資料夾。照片張數以個別照片連結計算。</p>
+          <p id="issue-photo-add-folder-hint" class="field-hint">儲存後可開啟整個資料夾。資料夾不計入照片張數。</p>
         </div>
         <p id="issue-photo-status" class="machine-note" role="status"></p>
         <div class="issue-actions">
           <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
           <button type="submit" class="primary-btn" id="issue-photo-save">儲存連結</button>
         </div>
+      </form>
+    </dialog>
+    <dialog id="issue-sync-preview" class="issue-photo-dialog" aria-labelledby="issue-sync-name">
+      <form method="dialog" class="issue-fields">
+        <h2 id="issue-sync-name"></h2>
+        <p id="issue-sync-status" class="machine-note" role="status"></p>
+        <img id="issue-sync-image" alt="" hidden>
+        <div class="issue-actions"><button type="submit" class="secondary-btn" autofocus>關閉</button></div>
       </form>
     </dialog>
     <dialog id="issue-photo-remove-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-remove-title"

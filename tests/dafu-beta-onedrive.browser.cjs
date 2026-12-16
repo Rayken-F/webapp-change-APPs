@@ -25,6 +25,7 @@ const folder = "https://1drv.ms/f/example";
 
 async function test(browser, mobile) {
   const context = await browser.newContext(mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } : {});
+  if (mobile) await context.addInitScript(() => { window.showDirectoryPicker = undefined; });
   const errors = [];
   const states = new Set();
   let challenge, count = 0, mode = "ok";
@@ -110,6 +111,7 @@ async function test(browser, mobile) {
     await click("#issue-tab-records");
     await open();
     assert.equal((await read()).id, "WH-000001");
+    if (mobile) assert.equal(await el("#issue-sync-pick").isVisible(), false);
     assert.equal(count, 0);
     const paste = data => el("#issue-photo-add-links").evaluate((input, text) => {
       const clipboardData = new DataTransfer();
@@ -129,6 +131,7 @@ async function test(browser, mobile) {
     assert.equal(count, 0);
     await click("#issue-photo-cancel");
     await open();
+    await click("#issue-drive-settings summary");
     await detect();
     await el("#issue-drive-client").fill(clientId);
     await el("#issue-drive-folder").fill(folderId);
@@ -204,6 +207,7 @@ async function test(browser, mobile) {
     assert.equal(count, before);
     assert.equal(await el("#issue-drive-folder").inputValue(), folderId);
     mode = "ok";
+    await click("#issue-drive-settings summary");
     await detect();
     await wait("找到 1 張");
     await click("#issue-drive-disconnect");
@@ -219,9 +223,190 @@ async function test(browser, mobile) {
   }
 }
 
+// Use real Chromium file/directory handles in an isolated origin. Only the
+// native picker and the permission prompt are simulated, never a user folder.
+async function testSyncFolder(browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  await context.route("**/*", route => {
+    if (route.request().url() === base) return route.fulfill({ contentType: "text/html", body: render() });
+    errors.push(route.request().url());
+    return route.abort();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(6000);
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => {
+    window.reads = [];
+    window.prompts = 0;
+    window.pick = "original";
+    window.testDir = async key => {
+      const root = await navigator.storage.getDirectory();
+      const parent = await root.getDirectoryHandle(key, { create: true });
+      return parent.getDirectoryHandle("test", { create: true });
+    };
+    window.showDirectoryPicker = async options => {
+      if (options.mode !== "read") throw new Error("Expected read-only picker");
+      if (window.pick === "cancel") throw new DOMException("Cancelled", "AbortError");
+      return window.testDir(window.pick);
+    };
+    const getFile = FileSystemFileHandle.prototype.getFile;
+    FileSystemFileHandle.prototype.getFile = function () {
+      window.reads.push(this.name);
+      return getFile.call(this);
+    };
+    FileSystemDirectoryHandle.prototype.queryPermission = async ({ mode }) =>
+      mode === "read" && !window.needsPermission ? "granted" : "prompt";
+    FileSystemDirectoryHandle.prototype.requestPermission = async ({ mode }) => {
+      window.prompts++;
+      return mode === "read" && !window.denied ? "granted" : "denied";
+    };
+  });
+  const el = selector => page.locator(selector);
+  const click = selector => el(selector).click();
+  const status = el("#issue-photo-detection-status");
+  const wait = text => status.filter({ hasText: text }).waitFor();
+  const records = async () => {
+    await click("#warehouse-menu");
+    await click("#show-issues");
+    await click("#issue-tab-records");
+  };
+  const open = () => el("#issue-record-list").getByText("補照片", { exact: true }).click();
+  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem("ds-dafu-public-beta:0.2:demo-ledger")).issues[0]);
+  const count = n => el("#issue-record-list .issue-photo-count").filter({ hasText: "照片 " + n + " 張" }).waitFor();
+  const checks = el("#issue-photo-candidates input");
+  const capture = async name => {
+    if (process.env.DAFU_CAPTURES) await el("#issue-photo-dialog").screenshot({ path: process.env.DAFU_CAPTURES + "/" + name + ".png" });
+  };
+  try {
+    await page.goto(base);
+    await page.evaluate(async names => {
+      const dir = await window.testDir("original");
+      for (const name of names) await dir.getFileHandle(name, { create: true });
+      const file = await dir.getFileHandle(names[0]);
+      const out = await file.createWritable();
+      const canvas = new OffscreenCanvas(2, 2);
+      canvas.getContext("2d");
+      await out.write(await canvas.convertToBlob({ type: "image/jpeg" }));
+      await out.close();
+      await dir.getDirectoryHandle("BETA-M02_WH_000001_folder.jpg", { create: true });
+    }, [one.name, two.name, "BETA-M01_WH_000001_01.jpg", "BETA-M02_WH_0000010_01.jpg", "BETA-M02_WH_000001_01.txt"]);
+    await click("#warehouse-menu");
+    await click("#show-issues");
+    await el("#issue-machine").fill("BETA-M02");
+    await el("#issue-type").selectOption("部品NG");
+    await el("#issue-description").fill("測試同步照片");
+    await el("#issue-photo-folder").fill(folder);
+    await click("#issue-submit");
+    await click("#issue-tab-records");
+    await open();
+    await capture("sync-pick");
+    assert.equal(await el("#issue-photo-detect").isVisible(), false);
+    await click("#issue-sync-pick");
+    await wait("找到 2 張");
+    assert.deepEqual(await el("#issue-photo-candidates label").allTextContents(), [one.name, two.name]);
+    assert.equal(await el("#issue-photo-candidates :checked").count(), 0);
+    await checks.first().check();
+    await click("#issue-sync-refresh");
+    await wait("找到 2 張");
+    assert.equal(await checks.first().isChecked(), true);
+    await page.evaluate(() => { window.pick = "cancel"; });
+    await click("#issue-sync-pick");
+    assert.equal(await checks.first().isChecked(), true);
+    await click("#issue-photo-cancel");
+    await count(0);
+    assert.deepEqual(await page.evaluate(() => window.reads), []);
+    await page.reload();
+    await page.evaluate(() => { window.needsPermission = true; });
+    await records();
+    await open();
+    await wait("請允許瀏覽器");
+    assert.equal(await page.evaluate(() => window.prompts), 0);
+    await page.evaluate(() => { window.denied = true; });
+    await click("#issue-sync-refresh");
+    await wait("請允許瀏覽器");
+    assert.equal(await checks.count(), 0);
+    await page.evaluate(() => { window.denied = window.needsPermission = false; });
+    await click("#issue-sync-refresh");
+    await wait("找到 2 張");
+    await checks.first().check();
+    await checks.last().check();
+    await capture("sync-photos");
+    await click("#issue-photo-save");
+    await count(2);
+    const saved = await read();
+    assert.deepEqual(saved.localPhotos.map(p => p.name), [one.name, two.name]);
+    assert.deepEqual(saved.photoLinks, []);
+    assert.deepEqual(saved.photoFolderLinks, [folder]);
+    assert.equal(saved.photoUpdates[0].count, 2);
+    const duplicate = await page.evaluate(({ id, localPhotos }) =>
+      window.DS_PORTAL_BRIDGE.addDafuIssuePhotos("", { id, localPhotos }), saved);
+    assert.equal(duplicate.addedPhotoCount, 0);
+    assert.equal((await read()).photoUpdates.length, 1);
+    await click('.issue-refresh[data-scope="records"]');
+    await el("#issue-records-refresh-status").filter({ hasText: "已附 2 張照片" }).waitFor();
+    await open();
+    await wait("沒有符合的新照片");
+    await page.evaluate(async name => (await window.testDir("original")).getFileHandle(name, { create: true }), extra.name);
+    await click("#issue-photo-cancel");
+    await open();
+    await wait("找到 1 張");
+    assert.equal(await checks.first().inputValue(), extra.name);
+    assert.deepEqual(await page.evaluate(() => window.reads), []);
+    await page.evaluate(async name => {
+      window.pick = "other";
+      await (await window.testDir("other")).getFileHandle(name, { create: true });
+    }, one.name);
+    await click("#issue-sync-pick");
+    await el("#issue-photo-candidates label").filter({ hasText: one.name }).waitFor();
+    await wait("找到 1 張");
+    assert.equal(await checks.first().inputValue(), one.name);
+    const stale = await page.evaluate(({ id, localPhotos }) =>
+      window.DS_PORTAL_BRIDGE.addDafuIssuePhotos("", { id, localPhotos }).catch(e => e.message), saved);
+    assert.match(stale, /同步資料夾或檔名已變更/);
+    await click("#issue-sync-stop");
+    await wait("已停止自動偵測");
+    await click("#issue-photo-cancel");
+    await page.reload();
+    await records();
+    await click("#issue-record-list summary");
+    await click("#issue-record-list li:first-child .text-btn");
+    await el("#issue-sync-image").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.reads), [one.name]);
+    await click("#issue-sync-preview button");
+    await page.waitForFunction(() => !document.querySelector("#issue-sync-image").hasAttribute("src"));
+    await page.evaluate(async name => (await window.testDir("original")).removeEntry(name), two.name);
+    await click("#issue-record-list li:last-child .text-btn");
+    await el("#issue-sync-status").filter({ hasText: "找不到原照片" }).waitFor();
+    await click("#issue-sync-preview button");
+    await el("#issue-record-list li:first-child").getByText("移除連結").click();
+    await click("#issue-photo-remove-confirm");
+    await count(1);
+    await open();
+    await click("#issue-sync-pick");
+    await wait("找到 2 張");
+    await el("#issue-photo-candidates label").filter({ hasText: one.name }).locator("input").check();
+    await el("#issue-photo-add-links").fill(manual);
+    await click("#issue-photo-save");
+    await count(3);
+    const updated = await read();
+    assert.equal(updated.localPhotos[1].folderId, saved.localPhotos[0].folderId);
+    assert.deepEqual(updated.photoLinks, [manual]);
+    assert.deepEqual(updated.photoFolderLinks, [folder]);
+    assert.deepEqual(errors, []);
+    console.log("PASS sync folder selection, auto-detection, permission recovery, lazy preview, missing file, folder identity, remove and mixed links");
+  } catch (error) {
+    console.error(errors, await status.textContent(), (await el("body").innerText()).slice(-650));
+    throw error;
+  } finally {
+    await context.close();
+  }
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.EDGE_EXECUTABLE });
   try {
+    await testSyncFolder(browser);
     await test(browser, false);
     await test(browser, true);
   } finally {

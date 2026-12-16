@@ -157,3 +157,90 @@ function createDafuBetaOneDrive() {
 
   return { oneDrive: { settings, connect, disconnect, connected }, findDafuIssuePhotos };
 }
+
+// Local OneDrive sync. Only the user can pick a directory. Persist handles
+// separately from the demo ledger, which only needs a folder key and filename.
+function createDafuSyncFolder(readLedger, writeLedger) {
+  if (!window.isSecureContext || window.top !== window || typeof window.showDirectoryPicker !== "function") return;
+  const readOnly = { mode: "read" };
+
+  async function folders(value) {
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("ds-dafu-public-beta:photo-folders", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("sync");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("sync", value ? "readwrite" : "readonly");
+        const store = tx.objectStore("sync");
+        const request = value ? store.put(value, "folders") : store.get("folders");
+        tx.oncomplete = () => resolve(request.result || { entries: [] });
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async function active() {
+    const { activeId, entries } = await folders();
+    return entries.find(entry => entry.id === activeId);
+  }
+
+  async function choose(signal, stop = false) {
+    const handle = stop ? null : await window.showDirectoryPicker({ id: "dafu-ng", ...readOnly });
+    return writeLedger(async () => {
+      const { entries } = await folders();
+      // Two folders may have identical display names. Never relink old
+      // attachments to a different folder just because their names match.
+      let selected;
+      if (handle) {
+        let id = crypto.randomUUID();
+        for (const entry of entries) {
+          if (await handle.isSameEntry(entry.handle).catch(() => false)) {
+            id = entry.id;
+            break;
+          }
+        }
+        selected = { id, handle };
+      }
+      const used = new Set((readLedger().issues || []).flatMap(issue =>
+        (issue.localPhotos || []).map(photo => photo.folderId)));
+      const kept = entries.filter(entry => used.has(entry.id) && entry.id !== selected?.id);
+      if (selected) kept.push(selected);
+      signal.throwIfAborted();
+      await folders({ activeId: selected?.id, entries: kept });
+      return selected;
+    });
+  }
+
+  async function list(folder, { machine, id }, signal, allowPrompt) {
+    const { handle } = folder;
+    const permission = allowPrompt ? await handle.requestPermission(readOnly) : await handle.queryPermission(readOnly);
+    if (permission !== "granted") return null;
+    const files = [];
+    // Listing names does not require getFile(), even for online-only files.
+    for await (const entry of handle.values()) {
+      signal.throwIfAborted();
+      if (entry.kind === "file" && dafuMatchesPhoto(entry.name, machine, id)) {
+        files.push({ folderId: folder.id, name: entry.name });
+      }
+    }
+    return files.sort((a, b) => a.name.localeCompare(b.name, "zh-TW", { numeric: true }));
+  }
+
+  async function open({ folderId, name }, signal) {
+    const { entries } = await folders();
+    const folder = entries.find(entry => entry.id === folderId);
+    signal.throwIfAborted();
+    if (!folder) throw new Error("找不到原本的資料夾，請在「補照片」重新選擇來源。");
+    if (await folder.handle.requestPermission(readOnly) !== "granted") throw new Error("請允許讀取原本的同步資料夾。");
+    const file = await folder.handle.getFileHandle(name);
+    signal.throwIfAborted();
+    return file.getFile();
+  }
+
+  return { active, choose, list, open };
+}

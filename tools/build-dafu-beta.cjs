@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.13";
+const version = "0.6.14";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -157,8 +157,10 @@ function installDemo(sample) {
     return { parts, ledgerAvailable: true, planAvailable: !!parts.length, shippingEnabled: !!parts.length };
   }
 
+  const syncFolder = createDafuSyncFolder(read, writeLedger);
   window.DS_PORTAL_CONTEXT = { embedded: true };
   window.DS_PORTAL_BRIDGE = {
+    syncFolder,
     ...createDafuBetaOneDrive(),
     getSessionContext: () => ({
       token: "beta-ui-only",
@@ -201,7 +203,8 @@ function installDemo(sample) {
       saveIssueLedger(ledger);
       return record;
     }),
-    addDafuIssuePhotos: (_account, { id, photoLinks = [], photoFolderLinks = [], photoIds = {} }) => writeLedger(() => {
+    addDafuIssuePhotos: (_account, { id, photoLinks = [], photoFolderLinks = [], photoIds = {}, localPhotos = [] }) => writeLedger(async () => {
+      const current = localPhotos.length ? await syncFolder?.active() : null;
       const ledger = read();
       const record = ledger.issues?.find(item => item.id === id);
       if (record?.type !== "部品NG") throw new Error("找不到要補連結的部品NG異常單。");
@@ -220,7 +223,20 @@ function installDemo(sample) {
         photoLinks: [...stored.photoLinks, ...additions],
         photoFolderLinks: [...stored.photoFolderLinks, ...parseDafuOneDriveLinks(photoFolderLinks)],
       });
-      const addedPhotoCount = next.photoLinks.filter(link => !stored.photoLinks.includes(link)).length;
+      const saved = dafuLocalPhotos(record);
+      const localKeys = new Set(saved.map(dafuLocalKey));
+      const fresh = [];
+      for (const { folderId, name } of localPhotos) {
+        if (!current || current.id !== folderId || !dafuMatchesPhoto(name, record.machine, id) || /[\\/]/.test(name)) {
+          throw new Error("同步資料夾或檔名已變更，請關閉後再開啟「補照片」。");
+        }
+        const key = dafuLocalKey({ folderId, name });
+        if (localKeys.has(key)) continue;
+        localKeys.add(key);
+        fresh.push({ folderId, name });
+      }
+      if (fresh.length) record.localPhotos = [...saved, ...fresh];
+      const addedPhotoCount = fresh.length + next.photoLinks.filter(link => !stored.photoLinks.includes(link)).length;
       const addedFolderCount = next.photoFolderLinks.length - stored.photoFolderLinks.length;
       if (addedPhotoCount || addedFolderCount) {
         Object.assign(record, next);
@@ -234,18 +250,26 @@ function installDemo(sample) {
       }
       return { ...record, addedPhotoCount, addedFolderCount };
     }),
-    removeDafuIssuePhoto: (_account, { id, photoLink }) => writeLedger(() => {
-      const [link] = parseDafuOneDriveLinks([photoLink]);
+    removeDafuIssuePhoto: (_account, { id, photoLink, localPhoto }) => writeLedger(() => {
       const ledger = read();
       const record = ledger.issues?.find(item => item.id === id);
       if (record?.type !== "部品NG") throw new Error("找不到這筆部品NG異常單。");
-      const attachments = dafuIssueAttachments(record);
-      const folder = attachments.photoFolderLinks.includes(link);
-      const key = folder ? "photoFolderLinks" : "photoLinks";
-      if (!attachments[key].includes(link)) return record;
-      attachments[key] = attachments[key].filter(value => value !== link);
-      Object.assign(record, attachments);
-      if (record.photoIds) delete record.photoIds[link];
+      let folder = false;
+      if (localPhoto) {
+        const saved = dafuLocalPhotos(record);
+        const remaining = saved.filter(photo => dafuLocalKey(photo) !== dafuLocalKey(localPhoto));
+        if (remaining.length === saved.length) return record;
+        record.localPhotos = remaining;
+      } else {
+        const [link] = parseDafuOneDriveLinks([photoLink]);
+        const attachments = dafuIssueAttachments(record);
+        folder = attachments.photoFolderLinks.includes(link);
+        const key = folder ? "photoFolderLinks" : "photoLinks";
+        if (!attachments[key].includes(link)) return record;
+        attachments[key] = attachments[key].filter(value => value !== link);
+        Object.assign(record, attachments);
+        if (record.photoIds) delete record.photoIds[link];
+      }
       (record.photoUpdates ||= []).push({
         action: folder ? "remove-folder" : "remove", count: 1, by: displayName, at: new Date().toISOString(),
       });
