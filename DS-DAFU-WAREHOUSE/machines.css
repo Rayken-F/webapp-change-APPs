@@ -160,4 +160,34 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+#inventory-view .table-scroll { overscroll-behavior-x: contain; }
 .inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
+
+@media (hover: hover) and (pointer: fine) {
+  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+  #inventory-view { max-width: 1320px; }
+
+  #inventory-view .table-scroll { overflow: clip; }
+  .inventory-table { min-width: 0; table-layout: fixed; }
+  .inventory-table th, .inventory-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .inventory-table td:first-child:not(.empty), .inventory-table td:nth-child(5) {
+    min-width: 0;
+    max-width: none;
+  }
+  .inventory-table td:nth-child(4), .inventory-table td:nth-child(7), .inventory-table td:nth-child(8) {
+    white-space: normal;
+  }
+  .inventory-table th:nth-child(4), .inventory-table th:nth-child(7) { width: 14%; }
+  .inventory-table th:nth-child(5) { width: 24%; }
+  .inventory-table th:nth-child(8) { width: 8%; }
+}
+
+@media (max-width: 680px) {
+  #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap { padding-inline: 12px; }
+}
+@media (hover: hover) and (pointer: fine) and (max-width: 720px) {
+  .inventory-table th, .inventory-table td { padding-inline: 5px; }
+}
