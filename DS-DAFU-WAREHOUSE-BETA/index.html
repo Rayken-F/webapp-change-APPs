@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.2</title>
+  <title>倉儲管理系統 BETA 0.6.3</title>
+
 
 
 
@@ -408,6 +409,15 @@ td.empty { text-align: center; color: var(--muted); }
   #ship-form { grid-template-columns: minmax(0, 1fr); }
 }
 
+.inventory-table { min-width: 960px; }
+.inventory-table td:first-child:not(.empty) { min-width: 100px; font-family: inherit; }
+.inventory-table td:nth-child(5) { min-width: 220px; white-space: normal; }
+.inventory-table td:nth-child(4), .inventory-table td:nth-child(7), .inventory-table td:nth-child(8) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
+
 .warehouse-header-wrap {
   position: sticky;
   top: 0;
@@ -737,7 +747,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.2</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.3</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -747,6 +757,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
             <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
             <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
+            <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
           </nav>
           <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
         </div>
@@ -1018,21 +1029,43 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
               <label for="issue-type">異常類型</label>
               <select id="issue-type" name="type" required>
                 <option value="">請選擇異常類型</option>
-                <option>入料數量不符</option>
-                <option>部品短缺</option>
-                <option>部品損傷</option>
-                <option>單號異常</option>
+                <option>部品NG</option>
                 <option>其他</option>
               </select>
             </div>
+            <div class="scan-panel">
+              <label for="issue-barcode">條碼掃描 <span class="optional">選填</span></label>
+              <div class="scan-row">
+                <input id="issue-barcode" name="barcode" type="text" data-ds-hardware-scanner autocomplete="off"
+                       autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="掃描或輸入 DSP 條碼">
+                <button class="secondary-btn" id="issue-scan" type="button">查詢條碼</button>
+              </div>
+              <p id="issue-barcode-status" class="field-hint" role="status"></p>
+              <div id="issue-reference-choice" hidden>
+                <label for="issue-reference-options">選擇製番與追番</label>
+                <select id="issue-reference-options"></select>
+              </div>
+            </div>
             <div class="issue-field-pair">
               <div>
-                <label for="issue-part">料件編號 <span class="optional">選填</span></label>
+                <label for="issue-part">料件編號</label>
                 <input id="issue-part" name="part" maxlength="120" autocomplete="off">
               </div>
               <div>
-                <label for="issue-reference">P 單或 B 單 <span class="optional">選填</span></label>
-                <input id="issue-reference" name="reference" maxlength="80" autocomplete="off">
+                <label for="issue-fabrication">JOB NO.</label>
+                <input id="issue-fabrication" name="fabrication" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-tracking">追番</label>
+                <input id="issue-tracking" name="tracking" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-item">品項</label>
+                <input id="issue-item" name="item" maxlength="200" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-spec">規格</label>
+                <input id="issue-spec" name="spec" maxlength="120" autocomplete="off">
               </div>
             </div>
             <div>
@@ -1066,6 +1099,34 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <div id="issue-review-list"></div>
         </div>
       </section>
+    </main>
+    <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
+      <header class="machine-heading">
+        <h1 id="inventory-title">庫存管理</h1>
+        <button class="secondary-btn" type="button" id="inventory-refresh">更新清冊</button>
+      </header>
+      <div class="card">
+        <div class="machine-search">
+          <label for="inventory-search">搜尋 Parts 清冊</label>
+          <input id="inventory-search" type="search" autocomplete="off" placeholder="輸入料件編號、品名、製番或追番">
+          <p class="machine-note" id="inventory-status" role="status"></p>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="庫存 Parts 清冊">
+          <table class="inventory-table">
+            <thead><tr>
+              <th scope="col">部品大類</th><th scope="col">部品類型</th><th scope="col">規格分組</th>
+              <th scope="col">料件編號</th><th scope="col">品名規格</th><th scope="col">專案名稱</th>
+              <th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th>
+            </tr></thead>
+            <tbody id="inventory-rows"></tbody>
+          </table>
+        </div>
+        <div class="inventory-pagination" id="inventory-pagination" hidden>
+          <button class="secondary-btn" type="button" id="inventory-prev">上一頁</button>
+          <span class="machine-note" id="inventory-page"></span>
+          <button class="secondary-btn" type="button" id="inventory-next">下一頁</button>
+        </div>
+      </div>
     </main>
   </div>
 <script>
@@ -1184,7 +1245,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
     saveDafuIssue: (_account, fields) => writeLedger(() => {
       const ledger = read();
       const items = ledger.issues ||= [];
-      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !fields.type || !fields.description?.trim()) {
+      if (!sample.list.machines.some(machine => machine.machine === fields.machine) || !["部品NG", "其他"].includes(fields.type) || !fields.description?.trim()) {
         throw new Error("請確認機番、異常類型與說明。");
       }
       const record = {
@@ -1207,7 +1268,21 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
     }),
     readDafuWarehouse: async (_account, action, input) => {
       if (action === "catalog") return { ...sample.catalog, canBind: true, manual: read().manual };
-      if (action === "barcode") return { part: read().barcodes[input.barcode] || null };
+      if (action === "inventory") return { items: sample.inventory };
+      if (action === "barcode") {
+        const example = input.issueDetails && input.barcode === "DSP900001" ? excel[0] : null;
+        const part = read().barcodes[input.barcode] || example;
+        const response = { part: part || null };
+        if (input.issueDetails && part) {
+          const sources = (sample.parts[orderCode(input.machine)] || []).filter(row =>
+            row.partNumber === part.partNumber && (row.fabrication || row.tracking));
+          const rows = sources.length ? sources : sample.inventory.filter(row => row.partNumber === part.partNumber);
+          const references = rows.filter(row => row.fabrication || row.tracking)
+            .map(({ fabrication = "", tracking = "" }) => ({ fabrication, tracking }));
+          response.references = [...new Map(references.map(ref => [JSON.stringify(ref), ref])).values()];
+        }
+        return response;
+      }
       const ledger = read();
       if (action === "list") return {
         ...sample.list, dispatchAvailable: true, dispatchChangesAvailable: true, canCompletePickup: manager,
@@ -1376,7 +1451,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
       return { results };
     }),
   };
-})({"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"流用","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}});
+})({"inventory":[{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鈑金件","type":"支架","spec":"A","partNumber":"DEMO-C002","item":"鈑金支架 A","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0292"},{"category":"螺絲","type":"六角螺絲","spec":"M6","partNumber":"DEMO-C003","item":"六角螺絲 M6","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""},{"category":"鋁擠","type":"矩形鋁擠","spec":"40×80","partNumber":"DEMO-C004","item":"鋁擠 40×80","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""}],"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"流用","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}});
 "use strict";
 
 const BATCH_SIZE = 50;
@@ -2138,7 +2213,7 @@ start();
 
 "use strict";
 
-window.createDafuIssueWorkbench = function ({ byId, element, access, machines, formatTime }) {
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
   const { active: account, bridge } = access;
   const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
   const tabs = ["workbench", "records", "review"];
@@ -2154,6 +2229,90 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   let activeTab = "workbench";
   let resumeMachine = "";
   let reviewBusy = false;
+  const partFields = ["part", "fabrication", "tracking", "item", "spec"];
+  const filledByBarcode = new Map();
+  const barcodeField = byId("issue-barcode");
+  const referencesField = byId("issue-reference-options");
+  let barcodeRequest;
+  let barcodeReferences = [];
+
+  function resetBarcodeLookup(fields = partFields) {
+    barcodeRequest?.abort();
+    barcodeRequest = null;
+    for (const key of fields) {
+      const input = byId("issue-" + key);
+      if (input.value === filledByBarcode.get(key)) input.value = "";
+      filledByBarcode.delete(key);
+    }
+    barcodeReferences = [];
+    byId("issue-reference-choice").hidden = true;
+    referencesField.replaceChildren();
+    message("issue-barcode-status", "");
+  }
+
+  function writeBarcodeFields(values, before) {
+    for (const [key, value] of Object.entries(values)) {
+      const input = byId("issue-" + key);
+      if (before && input.value !== before[key]) continue;
+      input.value = value || "";
+      filledByBarcode.set(key, input.value);
+    }
+  }
+
+  async function scanIssueBarcode() {
+    const barcode = code(barcodeField.value);
+    if (!/^DSP[0-9]{6}$/.test(barcode)) {
+      message("issue-barcode-status", "請輸入 DSP 加六碼數字。", "error");
+      return;
+    }
+    barcodeField.value = barcode;
+    barcodeRequest?.abort();
+    const current = new AbortController();
+    barcodeRequest = current;
+    const before = Object.fromEntries(partFields.map(key => [key, byId("issue-" + key).value]));
+    byId("issue-reference-choice").hidden = true;
+    message("issue-barcode-status", "正在查詢條碼…");
+    try {
+      const result = await request("barcode", {
+        barcode, machine: byId("issue-machine").value.trim(), issueDetails: true,
+      }, current);
+      if (barcodeRequest !== current) return;
+      if (!result.part) {
+        message("issue-barcode-status", "這個條碼尚未綁定料件，可手動填寫。", "error");
+        return;
+      }
+      const { partNumber, item, spec } = result.part;
+      barcodeReferences = Array.isArray(result.references) ? result.references : [];
+      const common = key => {
+        const values = new Set(barcodeReferences.map(ref => ref[key] || ""));
+        return values.size === 1 ? values.values().next().value : "";
+      };
+      const fields = { part: partNumber, item, spec, fabrication: common("fabrication"), tracking: common("tracking") };
+      const incoming = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value || filledByBarcode.has(key)));
+      writeBarcodeFields(incoming, before);
+      if (barcodeReferences.length > 1) {
+        const empty = element("option", "請選擇製番與追番");
+        empty.value = "";
+        referencesField.replaceChildren(empty, ...barcodeReferences.map((ref, index) => {
+          const option = element("option", (ref.fabrication || "—") + " ／ " + (ref.tracking || "—"));
+          option.value = String(index);
+          return option;
+        }));
+        byId("issue-reference-choice").hidden = false;
+        message("issue-barcode-status", "同一料件有多組製番或追番，請選擇或手動核對。");
+      } else {
+        message("issue-barcode-status", fields.fabrication && fields.tracking
+          ? "已帶入條碼資料，可手動修正。"
+          : "已帶入可用的資料，空白欄位可手動補填。");
+      }
+    } catch (error) {
+      if (barcodeRequest === current) message("issue-barcode-status",
+        (current.signal.aborted ? "條碼查詢逾時" : error.message) + "。可手動填寫。", "error");
+    } finally {
+      if (barcodeRequest === current) barcodeRequest = null;
+    }
+  }
+
 
   function message(id, text, state = "") {
     const output = byId(id);
@@ -2268,7 +2427,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const description = element("div", undefined, "issue-description");
     description.append(element("span", "異常說明", "machine-note"), element("p", record.description));
     const facts = element("dl", undefined, "issue-facts");
-    for (const [label, value] of [["機番", record.machine], ["料件編號", record.part], ["P 單或 B 單", record.reference]]) {
+    const details = [
+      ["機番", record.machine], ["條碼", record.barcode], ["料件編號", record.part],
+      ["JOB NO.", record.fabrication], ["追番", record.tracking], ["品項", record.item], ["規格", record.spec],
+    ];
+    if (record.reference) details.push(["P 單或 B 單", record.reference]);
+    for (const [label, value] of details) {
       if (!value) continue;
       const field = element("div");
       field.append(element("dt", label), element("dd", value));
@@ -2369,15 +2533,22 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     const form = event.currentTarget;
     const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
     const machine = machines().find(row => code(row.machine) === code(fields.machine));
-    if (!machine || !fields.type || !fields.description) {
+    if (!machine || !["部品NG", "其他"].includes(fields.type) || !fields.description) {
       message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", "error");
       return;
     }
+    if (fields.barcode && !/^DSP[0-9]{6}$/i.test(fields.barcode)) {
+      message("issue-report-status", "條碼請輸入 DSP 加六碼數字，或留空。", "error");
+      return;
+    }
+    barcodeRequest?.abort();
+    barcodeRequest = null;
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
-      const record = await bridge.saveDafuIssue(account, { ...fields, machine: machine.machine });
+      const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
       form.reset();
+      resetBarcodeLookup();
       byId("issue-machine").value = machine.machine;
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
       void refresh();
@@ -2406,6 +2577,18 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   byId("issue-submit").disabled = !available;
   if (!available) message("issue-report-status", unavailable);
   byId("issue-report").addEventListener("submit", report);
+  byId("issue-scan").addEventListener("click", scanIssueBarcode);
+  barcodeField.addEventListener("input", () => resetBarcodeLookup());
+  barcodeField.addEventListener("keydown", event => {
+    if (event.isComposing || !["Enter", "Tab"].includes(event.key) || (event.key === "Tab" && !barcodeField.value.trim())) return;
+    event.preventDefault();
+    byId("issue-part").focus();
+    void scanIssueBarcode();
+  });
+  byId("issue-machine").addEventListener("input", () => resetBarcodeLookup(["fabrication", "tracking"]));
+  referencesField.addEventListener("change", () => {
+    if (referencesField.value !== "") writeBarcodeFields(barcodeReferences[Number(referencesField.value)]);
+  });
   for (const tab of tabs) {
     const button = byId("issue-tab-" + tab);
     button.addEventListener("click", () => {
@@ -2451,7 +2634,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       if (machine) {
         selectTab("workbench");
         const field = byId("issue-machine");
-        if (code(field.value) !== code(machine)) byId("issue-reference").value = "";
+        if (code(field.value) !== code(machine)) resetBarcodeLookup(["fabrication", "tracking"]);
         field.value = machine;
         byId("issue-type").focus();
       }
@@ -2474,10 +2657,84 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
 
 "use strict";
 
+window.createDafuInventory = function ({ byId, element, emptyRow, request }) {
+  const columns = ["category", "type", "spec", "partNumber", "item", "project", "fabrication", "tracking"];
+  const pageSize = 50;
+  const status = byId("inventory-status");
+  const body = byId("inventory-rows");
+  let items;
+  let controller;
+  let page = 0;
+
+  function render() {
+    if (!items) return;
+    const terms = byId("inventory-search").value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    const filtered = items.filter(({ search }) => terms.every(term => search.includes(term)));
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    page = Math.min(page, pages - 1);
+    status.textContent = "共 " + items.length + " 筆，符合 " + filtered.length + " 筆。";
+    if (!filtered.length) {
+      emptyRow(body, columns.length, terms.length ? "找不到符合條件的料件。" : "清冊目前沒有料件資料。");
+    } else {
+      const rows = filtered.slice(page * pageSize, (page + 1) * pageSize).map(({ item }) => {
+        const row = element("tr");
+        for (const key of columns) row.append(element("td", item[key] || "—"));
+        return row;
+      });
+      body.replaceChildren(...rows);
+    }
+    byId("inventory-pagination").hidden = pages === 1;
+    byId("inventory-page").textContent = "第 " + (page + 1) + "／" + pages + " 頁";
+    byId("inventory-prev").disabled = page === 0;
+    byId("inventory-next").disabled = page + 1 === pages;
+  }
+
+  async function load() {
+    if (controller) return;
+    controller = new AbortController();
+    byId("inventory-refresh").disabled = true;
+    status.textContent = "正在讀取庫存清冊…";
+    try {
+      const result = await request("inventory", {}, controller);
+      if (!Array.isArray(result?.items)) throw new Error(result?.message || "庫存清冊回應格式不符");
+      items = result.items.map(item => ({
+        item, search: columns.map(key => String(item[key] || "")).join("\n").toUpperCase(),
+      }));
+      page = 0;
+      render();
+    } catch (error) {
+      if (!items) emptyRow(body, columns.length, "庫存清冊尚未載入。");
+      const problem = controller.signal.aborted ? "讀取逾時" : error.message;
+      status.textContent = problem + "。請按「更新清冊」重試。";
+    } finally {
+      controller = null;
+      byId("inventory-refresh").disabled = false;
+    }
+  }
+
+  byId("inventory-search").addEventListener("input", () => {
+    page = 0;
+    render();
+  });
+  byId("inventory-refresh").addEventListener("click", load);
+  byId("inventory-prev").addEventListener("click", () => {
+    page = Math.max(0, page - 1);
+    render();
+  });
+  byId("inventory-next").addEventListener("click", () => {
+    page++;
+    render();
+  });
+
+  return { open: () => { if (!items) void load(); } };
+};
+
+"use strict";
+
 (function () {
   const byId = (id) => document.getElementById(id);
   const tabs = ["parts", "issues", "log"];
-  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view" };
+  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view", inventory: "inventory-view" };
   const partsLabels = { sufficient: "充足", short: "短缺" };
   const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
   const pickupSelection = new Map();
@@ -2492,6 +2749,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
   let listScroll = 0;
   let activeView = "machines";
   let issueWorkbench;
+  let inventoryView;
   let pickupMode = false;
   let pickupPending;
   let pickupSending = false;
@@ -2553,6 +2811,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
       issueWorkbench.open(machine);
       void loadMachines();
     }
+    if (view === "inventory") inventoryView.open();
     if (view === "machines") {
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
@@ -3246,9 +3505,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, f
     if (!access || account) return;
     account = access.active;
     issueWorkbench = window.createDafuIssueWorkbench({
-      byId, element, access, machines: () => plan?.machines || [],
+      byId, element, access, request, machines: () => plan?.machines || [],
       formatTime: at => eventTime.format(new Date(at)),
     });
+    inventoryView = window.createDafuInventory({ byId, element, emptyRow, request });
     const label = byId("warehouse-user");
     const { user } = access;
     label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
