@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.12";
+const version = "0.6.13";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -159,6 +159,7 @@ function installDemo(sample) {
 
   window.DS_PORTAL_CONTEXT = { embedded: true };
   window.DS_PORTAL_BRIDGE = {
+    ...createDafuBetaOneDrive(),
     getSessionContext: () => ({
       token: "beta-ui-only",
       profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
@@ -200,19 +201,31 @@ function installDemo(sample) {
       saveIssueLedger(ledger);
       return record;
     }),
-    addDafuIssuePhotos: (_account, { id, photoLinks = [], photoFolderLinks = [] }) => writeLedger(() => {
+    addDafuIssuePhotos: (_account, { id, photoLinks = [], photoFolderLinks = [], photoIds = {} }) => writeLedger(() => {
       const ledger = read();
       const record = ledger.issues?.find(item => item.id === id);
       if (record?.type !== "部品NG") throw new Error("找不到要補連結的部品NG異常單。");
       const stored = dafuIssueAttachments(record);
+      // Recheck IDs inside the ledger lock, including changes from other tabs.
+      const ids = { ...record.photoIds };
+      const seen = new Set(stored.photoLinks.map(link => dafuPhotoKey(link, ids[link])));
+      const additions = parseDafuOneDriveLinks(photoLinks).filter(link => {
+        const key = dafuPhotoKey(link, photoIds[link]);
+        if (stored.photoLinks.includes(link) || seen.has(key)) return false;
+        seen.add(key);
+        if (photoIds[link]) ids[link] = photoIds[link];
+        return true;
+      });
       const next = dafuIssueAttachments({
-        photoLinks: [...stored.photoLinks, ...parseDafuOneDriveLinks(photoLinks)],
+        photoLinks: [...stored.photoLinks, ...additions],
         photoFolderLinks: [...stored.photoFolderLinks, ...parseDafuOneDriveLinks(photoFolderLinks)],
       });
       const addedPhotoCount = next.photoLinks.filter(link => !stored.photoLinks.includes(link)).length;
       const addedFolderCount = next.photoFolderLinks.length - stored.photoFolderLinks.length;
       if (addedPhotoCount || addedFolderCount) {
         Object.assign(record, next);
+        if (Object.keys(ids).length) record.photoIds = Object.fromEntries(
+          next.photoLinks.filter(link => ids[link]).map(link => [link, ids[link]]));
         const update = { by: displayName, at: new Date().toISOString() };
         const history = record.photoUpdates ||= [];
         if (addedPhotoCount) history.push({ ...update, count: addedPhotoCount });
@@ -232,6 +245,7 @@ function installDemo(sample) {
       if (!attachments[key].includes(link)) return record;
       attachments[key] = attachments[key].filter(value => value !== link);
       Object.assign(record, attachments);
+      if (record.photoIds) delete record.photoIds[link];
       (record.photoUpdates ||= []).push({
         action: folder ? "remove-folder" : "remove", count: 1, by: displayName, at: new Date().toISOString(),
       });
@@ -451,9 +465,10 @@ function render(dataForPreview = sampleData(), previewNote = "範例資料 · �
     assert(source.includes(bridge), "Expected the standard Dafu Workstation bridge");
     return source.replaceAll(bridge, "window.DS_PORTAL_BRIDGE");
   };
-  const script = ["'use strict';", `(${installDemo.toString()})(${data});`,
+  const script = ["(() => {", read("tools/dafu-beta-onedrive.js"), "if (finishDafuPhotoLogin()) return;",
+    `(${installDemo.toString()})(${data});`,
     local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), read(moduleDir + "inventory.js"),
-    local(read(moduleDir + "machines.js"))]
+    local(read(moduleDir + "machines.js")), "})();"]
     .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
     read(moduleDir + "issues.css"), read(moduleDir + "glass.css")].join("\n");

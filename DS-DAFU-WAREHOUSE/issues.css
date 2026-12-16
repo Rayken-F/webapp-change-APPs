@@ -108,6 +108,35 @@
 .issue-photo-dialog .issue-fields { margin: 0; }
 .issue-photo-dialog [data-error="true"] { color: var(--danger, #ff9aac); }
 .issue-photo-dialog .issue-actions { justify-content: flex-end; }
+#issue-photo-detection {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(14, 12, 33, .25);
+}
+#issue-photo-detection legend { padding: 0 6px; font-weight: 700; }
+#issue-drive-settings summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+#issue-drive-settings label { margin-top: 8px; }
+#issue-photo-detection-status { margin: 6px 0 10px; overflow-wrap: anywhere; }
+#issue-photo-candidates { max-height: 28dvh; overflow-y: auto; }
+#issue-photo-candidates label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(171, 153, 244, .1);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#issue-photo-candidates label:has(:checked) { background: rgba(171, 153, 244, .24); }
+#issue-photo-candidates input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: #936bd1; }
+#issue-photo-candidates:not(:empty) { margin-bottom: 8px; }
+#issue-photo-status:empty { display: none; }
+#issue-photo-form > .issue-actions { position: sticky; bottom: -18px; padding-block: 6px; background: #30264d; }
 #issue-photo-field textarea, .issue-photo-dialog textarea { width: 100%; }
 .issue-photo-actions { align-items: flex-start; }
 .issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }

@@ -2,7 +2,19 @@
 
 大福程式在 `beta/dafu-warehouse`。公開的 GitHub Pages 預覽只部署 `DS-DAFU-WAREHOUSE-BETA/`，網址固定為 `https://rayken-f.github.io/webapp-change-APPs/DS-DAFU-WAREHOUSE-BETA/`。
 
-頁面使用生成腳本內的範例機台、採購與領料資料。試填入料、部品與條碼對照保留在當前瀏覽器，由本機模擬後台回覆。公開頁面只使用生成腳本內的範例資料。
+頁面使用生成腳本內的範例機台、採購與領料資料。試填入料、部品與條碼對照保留在當前瀏覽器，由本機模擬後台回覆。自 0.6.13 起，「部品NG」補照片可另外連線個人版 OneDrive。公開程式碼不含個人資料夾設定。
+
+## OneDrive 補照片（0.6.13）
+
+1. 在可管理的 Microsoft Entra 目錄建立支援個人 Microsoft 帳戶的應用程式。新增單頁應用程式（SPA）重新導向 URI `https://rayken-f.github.io/webapp-change-APPs/DS-DAFU-WAREHOUSE-BETA/`。Microsoft Graph 使用委派的 `Files.Read`。不需要用戶端密碼或隱含授與。
+2. 回到建立異常單的同一瀏覽器。「選單 → 異常處理台 → 異常單 → 部品NG → 補照片 → 連線設定」填入應用程式（用戶端）ID 和目標資料夾本身的完整 ID。個人版 ID 包含磁碟識別碼、驚嘆號及項目識別碼。可從該資料夾內任一照片的 `parentReference.id` 取得。
+3. 按「登入 Microsoft 並偵測」，選擇有檢視權限的個人帳號。Files.Read 可以讀取個人檔案。BETA 只向 Graph 查詢指定資料夾直屬項目的中繼資料，依機番與單號篩選，不開啟原圖或變更分享權限。手動附加的資料夾連結不會變更偵測位置。
+4. 同一分頁授權有效時，開「補照片」即自動查找。新增檔案後可按「重新偵測」。勾選後按「儲存連結」才會寫入瀏覽器內的異常單。「中斷連線」可清除分頁內的權杖，再編輯設定。重新載入後需重新登入。瀏覽器僅記住設定的兩個 ID 和已儲存的異常單資料。
+5. 沒有可用的應用程式註冊時，可在 Graph Explorer 使用 `GET /v1.0/drives/{driveId}/items/{folderId}/children?$select=id,name,webUrl`，將「Response preview」完整 JSON 貼到「OneDrive 照片連結」欄，勾選並儲存。只比對貼上的這一頁，請勿貼上存取權杖。原本逐行貼連結也可使用。
+
+驗收時以機番 `BETA-M02`、單號 `WH-000001` 為例，檔名 `BETA-M02_WH_000001_01.jpg` 及 `BETA-M02_WH_000001_02.jpg` 應各列一次。取消後不新增，兩張都尚未附加時勾選儲存後顯示「照片 2 張」。再查無新照片，另附的資料夾不計張數。點「查看照片」後選擇照片，以具備檢視權限的帳號核對。失敗時提供畫面錯誤文字及 Microsoft 的錯誤代號即可。
+
+在已安裝 Playwright 的環境執行 `node tests/dafu-beta-onedrive.browser.cjs` 驗證模擬登入、分頁與候選清單流程。可用 `EDGE_EXECUTABLE` 指定 Chromium 路徑。測試不會登入真實帳號，仍需在 BETA 進行實際授權驗收。
 
 ## 更新與 HOTFIX
 

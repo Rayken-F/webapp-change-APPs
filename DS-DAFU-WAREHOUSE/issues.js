@@ -21,6 +21,26 @@ function parseDafuOneDriveLinks(value) {
   return [...new Set(links)];
 }
 
+function dafuMatchesPhoto(name, machine, id) {
+  if (typeof name !== "string" || !/\.(?:jpe?g|png|webp|heic|heif|bmp|gif|tiff?|avif)$/i.test(name)) return false;
+  const stem = name.slice(0, name.lastIndexOf(".")).toUpperCase();
+  const prefix = machine.trim().toUpperCase() + "_";
+  const ticket = id.trim().toUpperCase();
+  return [ticket, ticket.replace(/^WH-/, "WH_")].some(key =>
+    stem === prefix + key || stem.startsWith(prefix + key + "_"));
+}
+
+// Graph can return a new webUrl for an existing file. Older manually pasted
+// OneDrive links can also contain the item ID directly in their query string.
+function dafuPhotoKey(link, id) {
+  const url = new URL(link);
+  if (!id && url.hostname === "onedrive.live.com") {
+    const value = url.searchParams.get("id") || url.searchParams.get("resid");
+    if (/^[\da-f]{16}!(?:s[\da-f]{32}|\d+)$/i.test(value)) id = value;
+  }
+  return id ? "item:" + id.toUpperCase() : link;
+}
+
 function dafuIssueAttachments(record) {
   const validated = links => Array.isArray(links) ? links.map(dafuOneDriveLink).filter(Boolean) : [];
   const photos = new Set(validated(record.photoLinks));
@@ -42,6 +62,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const tabs = ["workbench", "records", "review"];
   const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
   const photoEnabled = available && typeof bridge.addDafuIssuePhotos === "function";
+  const photoDetectionEnabled = photoEnabled && typeof bridge.findDafuIssuePhotos === "function";
   const photoRemovalEnabled = available && typeof bridge.removeDafuIssuePhoto === "function";
   const unavailable = "此環境尚未啟用異常單提報。";
   const code = value => String(value ?? "").trim().toUpperCase();
@@ -70,6 +91,16 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const addPhotoFolderField = byId("issue-photo-add-folder");
   const savePhotosButton = byId("issue-photo-save");
   const cancelPhotosButton = byId("issue-photo-cancel");
+  const detectPhotosButton = byId("issue-photo-detect");
+  const photoCandidates = byId("issue-photo-candidates");
+  const drive = bridge.oneDrive;
+  const driveSettings = byId("issue-drive-settings");
+  const driveClient = byId("issue-drive-client");
+  const driveFolder = byId("issue-drive-folder");
+  const disconnectButton = byId("issue-drive-disconnect");
+  const detectionStatus = "issue-photo-detection-status";
+  let photoRecord;
+  let photoSearch;
   const removePhotoDialog = byId("issue-photo-remove-dialog");
   const cancelRemoval = byId("issue-photo-remove-cancel");
   const confirmRemoval = byId("issue-photo-remove-confirm");
@@ -81,27 +112,173 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     byId("issue-photo-folder-field").hidden = photoFolderField.disabled = !show;
   }
 
+  function updateDriveControls() {
+    const connected = drive?.connected();
+    driveSettings.hidden = !drive || connected;
+    disconnectButton.hidden = !connected;
+    detectPhotosButton.textContent = drive && !connected ? "登入 Microsoft 並偵測" : "重新偵測";
+    detectPhotosButton.disabled = driveClient.disabled = driveFolder.disabled = !!photoSearch;
+  }
+
+  function stopPhotoSearch() {
+    photoSearch?.abort();
+    photoSearch = null;
+    photoCandidates.replaceChildren();
+  }
+
   function openPhotoDialog(record) {
-    photoDialog.dataset.issueId = record.id;
+    stopPhotoSearch();
+    photoRecord = record;
     byId("issue-photo-title").textContent = "補照片 · " + record.id;
     addPhotoField.value = "";
     addPhotoFolderField.value = "";
     message("issue-photo-status", "");
+    if (photoDetectionEnabled) {
+      if (drive && !drive.connected()) {
+        const settings = drive.settings();
+        driveClient.value = settings.clientId;
+        driveFolder.value = settings.folderId;
+        driveSettings.open = false;
+        message(detectionStatus, settings.clientId && settings.folderId
+          ? "登入後只查詢設定的資料夾，也可手動貼連結。"
+          : "首次使用請展開連線設定，或在下方手動貼連結。");
+      }
+      updateDriveControls();
+    }
     photoDialog.showModal();
+    if (photoDetectionEnabled && (!drive || drive.connected())) void detectPhotos();
+  }
+
+  async function detectPhotos() {
+    if (!photoDialog.open || photoSearch || savePhotosButton.disabled) return;
+    const { machine, id } = photoRecord;
+    const { photoFolderLinks } = dafuIssueAttachments(photoRecord);
+    const priorSelection = new Set(selectedPhotos().map(input => dafuPhotoKey(input.value, input.dataset.id)));
+    photoCandidates.replaceChildren();
+    const lookup = new AbortController();
+    photoSearch = lookup;
+    let timeout;
+    const isCurrent = () => photoSearch === lookup && photoDialog.open;
+    updateDriveControls();
+    try {
+      if (drive && !drive.connected()) {
+        const clientId = driveClient.value.trim();
+        const folderId = driveFolder.value.trim();
+        if (!clientId || !folderId) {
+          driveSettings.open = true;
+          message(detectionStatus, "請填入用戶端 ID 和資料夾 ID，再按登入。");
+          return;
+        }
+        driveSettings.open = true;
+        message(detectionStatus, "請在 Microsoft 視窗選擇有資料夾檢視權限的個人帳號。");
+        timeout = setTimeout(() => lookup.abort(), 180000);
+        await drive.connect({ clientId, folderId }, lookup.signal);
+        clearTimeout(timeout);
+        if (!isCurrent()) return;
+        driveSettings.open = false;
+        updateDriveControls();
+      }
+      timeout = setTimeout(() => lookup.abort(), 30000);
+      message(detectionStatus, "正在查找 " + machine + " · " + id + " 的照片…");
+      const files = await bridge.findDafuIssuePhotos(account, { machine, id, photoFolderLinks }, lookup.signal);
+      if (!isCurrent()) return;
+      lookup.signal.throwIfAborted();
+      showPhotoCandidates(files, priorSelection);
+    } catch (error) {
+      if (!isCurrent()) return;
+      const reason = lookup.signal.aborted ? "連線逾時，請重試。"
+        : error instanceof TypeError || error instanceof SyntaxError ? "連線失敗，請檢查網路和 SPA 設定。" : error.message;
+      message(detectionStatus, reason + " 仍可手動貼連結。", "error");
+    } finally {
+      clearTimeout(timeout);
+      if (photoSearch === lookup) {
+        photoSearch = null;
+        updateDriveControls();
+      }
+    }
+  }
+
+  function showPhotoCandidates(files, priorSelection, source = "") {
+    const { machine, id } = photoRecord;
+    const { photoLinks, photoFolderLinks } = dafuIssueAttachments(photoRecord);
+    const known = new Set([...photoLinks, ...photoFolderLinks]);
+    const keys = new Set([...known].map(link => dafuPhotoKey(link, photoRecord.photoIds?.[link])));
+    const candidates = [];
+    for (const file of files) {
+      if (!dafuMatchesPhoto(file.name, machine, id)) continue;
+      const link = dafuOneDriveLink(file.webUrl);
+      if (!link || known.has(link)) continue;
+      const key = dafuPhotoKey(link, file.id);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      known.add(link);
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.value = link;
+      if (file.id) checkbox.dataset.id = file.id;
+      checkbox.checked = priorSelection.has(key);
+      const label = element("label");
+      label.append(checkbox, element("span", file.name));
+      candidates.push(label);
+    }
+    photoCandidates.replaceChildren(...candidates);
+    message(detectionStatus, source + (candidates.length
+      ? "找到 " + candidates.length + " 張新照片。勾選後按「儲存連結」。"
+      : machine + " · " + id + " 目前沒有符合的新照片。"));
+  }
+
+  // Let an operator without an Entra app paste the response from the same
+  // Graph folder query. Never persist the response or request an access token.
+  function pastePhotoList(event) {
+    const text = event.clipboardData?.getData("text/plain")?.trim();
+    if (!text?.startsWith("{")) return;
+    event.preventDefault();
+    if (savePhotosButton.disabled) return;
+    stopPhotoSearch();
+    updateDriveControls();
+    try {
+      const page = JSON.parse(text);
+      const context = page["@odata.context"];
+      if (!Array.isArray(page.value) || typeof context !== "string" ||
+          !context.startsWith("https://graph.microsoft.com/v1.0/$metadata#drives(") ||
+          !context.includes("/children(")) throw new Error();
+      const files = page.value.filter(item => {
+        if (!item?.id || typeof item.id !== "string" || item.folder || !dafuOneDriveLink(item.webUrl)) return false;
+        const url = new URL(item.webUrl);
+        return url.hostname === "onedrive.live.com" && url.searchParams.get("id") === item.id;
+      });
+      const source = page["@odata.nextLink"] ? "已讀取貼上的這一頁，還有下一頁。" : "貼上清單 · ";
+      driveSettings.open = false;
+      showPhotoCandidates(files, new Set(), source);
+    } catch {
+      message(detectionStatus, "請貼上 Graph Explorer 的資料夾查詢結果，包含 id、name 和 webUrl。", "error");
+    }
+  }
+
+  function selectedPhotos() {
+    return [...photoCandidates.querySelectorAll("input:checked")];
   }
 
   async function savePhotos(event) {
     event.preventDefault();
     if (savePhotosButton.disabled) return;
     try {
+      const selected = selectedPhotos();
       const links = dafuIssueAttachments({
-        photoLinks: parseDafuOneDriveLinks(addPhotoField.value),
+        photoLinks: [...selected.map(input => input.value), ...parseDafuOneDriveLinks(addPhotoField.value)],
         photoFolderLinks: parseDafuOneDriveLinks(addPhotoFolderField.value),
       });
-      if (!links.photoLinks.length && !links.photoFolderLinks.length) throw new Error("請貼上 OneDrive 照片或資料夾連結。");
+      if (!links.photoLinks.length && !links.photoFolderLinks.length) {
+        throw new Error(photoCandidates.childElementCount
+          ? "請勾選要附加的照片，或貼上 OneDrive 連結。" : "請貼上 OneDrive 照片或資料夾連結。");
+      }
       savePhotosButton.disabled = cancelPhotosButton.disabled = true;
       message("issue-photo-status", "正在儲存連結…");
-      const result = await bridge.addDafuIssuePhotos(account, { id: photoDialog.dataset.issueId, ...links });
+      const photoIds = Object.fromEntries(selected.filter(input => input.dataset.id)
+        .map(input => [input.value, input.dataset.id]));
+      const result = await bridge.addDafuIssuePhotos(account, {
+        id: photoRecord.id, ...links, ...(selected.length ? { photoIds } : {}),
+      });
       if (result?.addedPhotoCount === 0 && !result.addedFolderCount) {
         message("issue-photo-status", "這些連結已在異常單中。請貼上新的分享連結。", "error");
         return;
@@ -572,6 +749,28 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   cancelPhotosButton.addEventListener("click", () => photoDialog.close());
   photoDialog.addEventListener("cancel", event => {
     if (savePhotosButton.disabled) event.preventDefault();
+  });
+  photoDialog.addEventListener("close", () => {
+    if (!photoDialog.open) stopPhotoSearch();
+  });
+  byId("issue-photo-detection").hidden = !photoDetectionEnabled;
+  if (photoDetectionEnabled) {
+    addPhotoField.rows = 2;
+    addPhotoField.addEventListener("paste", pastePhotoList);
+    byId("issue-photo-add-hint").textContent = "每行一個連結，或貼上 Graph Explorer 的資料夾查詢結果。";
+  }
+  detectPhotosButton.addEventListener("click", detectPhotos);
+  disconnectButton.addEventListener("click", () => {
+    stopPhotoSearch();
+    drive.disconnect();
+    updateDriveControls();
+    message(detectionStatus, "此分頁已中斷連線。可展開設定更換資料夾，或重新登入。");
+  });
+  driveSettings.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target.tagName === "INPUT" && !event.isComposing) {
+      event.preventDefault();
+      void detectPhotos();
+    }
   });
   byId("issue-photo-remove-form").addEventListener("submit", removePhoto);
   cancelRemoval.addEventListener("click", () => removePhotoDialog.close());
