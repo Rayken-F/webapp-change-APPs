@@ -151,12 +151,15 @@ async function test(browser, mobile) {
     assert.equal(await checks.first().isChecked(), true);
     await click("#issue-photo-cancel");
     assert.deepEqual((await read()).photoLinks, []);
+    await el("#issue-record-list .issue-photo-count").filter({ hasText: "照片 2 張" }).waitFor();
+    assert.equal(await el("#issue-record-list li button").count(), 0);
     await open();
     await wait("找到 2 張");
     await checks.first().check();
     await checks.last().check();
     await capture("results");
     await click("#issue-photo-save");
+    await el("#issue-photo-dialog").waitFor({ state: "hidden" });
     await el("#issue-record-list .issue-photo-count").filter({ hasText: "照片 2 張" }).waitFor();
     assert.deepEqual((await read()).photoLinks, [one.webUrl, two.webUrl]);
     assert.deepEqual((await read()).photoFolderLinks, [folder]);
@@ -176,7 +179,8 @@ async function test(browser, mobile) {
     await el("#issue-record-list summary").click();
     await el("#issue-record-list li button").first().click();
     await click("#issue-photo-remove-confirm");
-    await el("#issue-record-list .issue-photo-count").filter({ hasText: "照片 3 張" }).waitFor();
+    await el("#issue-record-list").getByText("含自動偵測 1 張").waitFor();
+    assert.equal((await read()).photoLinks.length, 3);
     assert.ok(!(one.webUrl in (await read()).photoIds));
     mode = "slow";
     await open();
@@ -225,7 +229,7 @@ async function test(browser, mobile) {
 
 // Use real Chromium file/directory handles in an isolated origin. Only the
 // native picker and the permission prompt are simulated, never a user folder.
-async function testSyncFolder(browser) {
+async function testSyncFolder(browser, listOnly = false) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   await context.route("**/*", route => {
@@ -239,6 +243,12 @@ async function testSyncFolder(browser) {
   await page.addInitScript(() => {
     window.reads = [];
     window.prompts = 0;
+    window.scans = 0;
+    const values = FileSystemDirectoryHandle.prototype.values;
+    FileSystemDirectoryHandle.prototype.values = function () {
+      window.scans++;
+      return values.call(this);
+    };
     window.pick = "original";
     window.testDir = async key => {
       const root = await navigator.storage.getDirectory();
@@ -280,6 +290,11 @@ async function testSyncFolder(browser) {
   };
   try {
     await page.goto(base);
+    if (listOnly) {
+      await testIssueList(page, records);
+      assert.deepEqual(errors, []);
+      return;
+    }
     await page.evaluate(async names => {
       const dir = await window.testDir("original");
       for (const name of names) await dir.getFileHandle(name, { create: true });
@@ -314,7 +329,8 @@ async function testSyncFolder(browser) {
     await click("#issue-sync-pick");
     assert.equal(await checks.first().isChecked(), true);
     await click("#issue-photo-cancel");
-    await count(0);
+    await count(2);
+    assert.equal((await read()).localPhotos, undefined);
     assert.deepEqual(await page.evaluate(() => window.reads), []);
     await page.reload();
     await page.evaluate(() => { window.needsPermission = true; });
@@ -333,6 +349,7 @@ async function testSyncFolder(browser) {
     await checks.last().check();
     await capture("sync-photos");
     await click("#issue-photo-save");
+    await el("#issue-photo-dialog").waitFor({ state: "hidden" });
     await count(2);
     const saved = await read();
     assert.deepEqual(saved.localPhotos.map(p => p.name), [one.name, two.name]);
@@ -344,7 +361,7 @@ async function testSyncFolder(browser) {
     assert.equal(duplicate.addedPhotoCount, 0);
     assert.equal((await read()).photoUpdates.length, 1);
     await click('.issue-refresh[data-scope="records"]');
-    await el("#issue-records-refresh-status").filter({ hasText: "已附 2 張照片" }).waitFor();
+    await el("#issue-records-refresh-status").filter({ hasText: "共 2 張照片" }).waitFor();
     await open();
     await wait("沒有符合的新照片");
     await page.evaluate(async name => (await window.testDir("original")).getFileHandle(name, { create: true }), extra.name);
@@ -388,7 +405,7 @@ async function testSyncFolder(browser) {
     await el("#issue-photo-candidates label").filter({ hasText: one.name }).locator("input").check();
     await el("#issue-photo-add-links").fill(manual);
     await click("#issue-photo-save");
-    await count(3);
+    await count(4);
     const updated = await read();
     assert.equal(updated.localPhotos[1].folderId, saved.localPhotos[0].folderId);
     assert.deepEqual(updated.photoLinks, [manual]);
@@ -403,9 +420,118 @@ async function testSyncFolder(browser) {
   }
 }
 
+async function testIssueList(page, records) {
+  const storageKey = "ds-dafu-public-beta:0.2:demo-ledger";
+  const ledger = () => page.evaluate(key => localStorage.getItem(key), storageKey);
+  const panel = page.locator("#issue-records");
+  const card = id => panel.locator('article[data-issue-id="' + id + '"]');
+  const scan = text => panel.locator("#issue-list-scan").filter({ hasText: text }).waitFor();
+  const count = (id, n) => card(id).locator(".issue-photo-count").filter({ hasText: "照片 " + n + " 張" }).waitFor();
+  const click = selector => panel.locator(selector).click();
+  const capture = async name => {
+    if (process.env.DAFU_CAPTURES) await page.screenshot({ path: process.env.DAFU_CAPTURES + "/" + name + ".png" });
+    assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+  };
+  const third = "WH-000003";
+  const fourth = "WH-000004";
+  const names = [one.name, two.name];
+  const matches = names.map(name => name.replace("000001", "000003"));
+  await page.evaluate(async ({ storageKey, names, folder }) => {
+    const issues = [
+      ["WH-000001", "BETA-M01", "部品損傷", "returned"],
+      ["WH-000002", "BETA-M01", "單號異常", "returned"],
+      ["WH-000003", "BETA-M02", "部品NG", "approved"],
+    ].map(([id, machine, type, status]) => ({ id, machine, type, status, at: new Date().toISOString(),
+      reportedBy: "範例主管", description: "照片比對測試" }));
+    issues[2].photoFolderLinks = [folder];
+    localStorage.setItem(storageKey, JSON.stringify({ issues, receipts: {}, barcodes: {}, manual: [] }));
+    const dir = await window.testDir("original");
+    for (const name of names) await dir.getFileHandle(name, { create: true });
+  }, { storageKey, names, folder });
+  await page.reload();
+  const original = await ledger();
+  await records();
+  await click("#issue-list-pick");
+  await scan("讀到 2 張照片，符合異常單 0 張");
+  await count(third, 0);
+  assert.equal(await card("WH-000001").locator(".issue-photo-actions").count(), 0);
+  assert.equal(await card("WH-000002").locator(".issue-photo-actions").count(), 0);
+  assert.ok((await card(third).innerText()).includes(matches[0]));
+  await capture("list-mismatch");
+  await page.evaluate(async names => {
+    const dir = await window.testDir("original");
+    for (const name of names) await dir.getFileHandle(name, { create: true });
+    const out = await (await dir.getFileHandle(names[0])).createWritable();
+    const canvas = new OffscreenCanvas(2, 2);
+    canvas.getContext("2d");
+    await out.write(await canvas.convertToBlob({ type: "image/jpeg" }));
+    await out.close();
+  }, matches);
+  await click(".issue-refresh");
+  await scan("讀到 4 張照片，符合異常單 2 張");
+  await count(third, 2);
+  await panel.locator("#issue-records-refresh-status").filter({ hasText: "共 2 張照片" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.reads), []);
+  assert.equal(await ledger(), original);
+  assert.equal(await page.locator("#issue-photo-dialog").isVisible(), false);
+  await capture("list-automatic");
+  await card(third).locator("summary").click();
+  await card(third).locator("li button").first().click();
+  await page.locator("#issue-sync-image").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.reads), [matches[0]]);
+  await page.click("#issue-sync-preview button");
+  await page.evaluate(async ({ storageKey, file }) => {
+    const db = JSON.parse(localStorage.getItem(storageKey));
+    db.issues.push({ ...db.issues[2], id: "WH-000004", machine: "BETA-M01", photoLinks: ["https://1drv.ms/i/existing"] });
+    localStorage.setItem(storageKey, JSON.stringify(db));
+    const dir = await window.testDir("original");
+    await dir.removeEntry(file);
+    await dir.getDirectoryHandle("BETA-M02_WH_000003_dir.jpg", { create: true });
+    for (const name of ["BETA-M01_WH-000004_01.JPEG", "BETA-M02_WH_000003.txt", "BETA-M02_WH_0000030_01.jpg",
+      "BETA-M02_WH_000004_01.jpg", "BETA-M01_WH_000003_01.jpg"]) await dir.getFileHandle(name, { create: true });
+  }, { storageKey, file: matches[1] });
+  const updated = await ledger();
+  await page.reload();
+  await records();
+  await count(third, 1);
+  await count(fourth, 2);
+  assert.equal(await page.evaluate(() => window.scans), 1);
+  await page.click("#issue-tab-workbench");
+  await page.evaluate(async name => (await window.testDir("original")).getFileHandle(name, { create: true }), matches[1]);
+  await page.click("#issue-tab-records");
+  await count(third, 2);
+  await click(".issue-refresh");
+  await panel.locator("#issue-records-refresh-status").filter({ hasText: "共 4 張照片" }).waitFor();
+  assert.equal(await page.evaluate(() => window.scans), 3);
+  await page.evaluate(() => { window.needsPermission = true; });
+  await click(".issue-refresh");
+  await scan("尚未取得");
+  await count(third, 0);
+  await count(fourth, 1);
+  assert.equal(await page.evaluate(() => window.prompts), 0);
+  await click("#issue-list-allow");
+  await count(third, 2);
+  assert.equal(await page.evaluate(() => window.prompts), 1);
+  await page.evaluate(() => { window.needsPermission = false; window.pick = "cancel"; });
+  await click("#issue-list-pick");
+  await click("#issue-list-stop");
+  await scan("已停止偵測");
+  await count(third, 0);
+  await count(fourth, 1);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => { window.pick = "original"; });
+  await click("#issue-list-pick");
+  await count(third, 2);
+  await capture("list-compact");
+  assert.equal(await ledger(), updated);
+  assert.deepEqual(await page.evaluate(() => window.reads), []);
+  console.log("PASS records list only: legacy types, ticket mismatch, one scan per open/update, totals, lazy preview, deletions, permissions and no ledger writes");
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: process.env.EDGE_EXECUTABLE });
   try {
+    await testSyncFolder(browser, true);
     await testSyncFolder(browser);
     await test(browser, false);
     await test(browser, true);

@@ -388,6 +388,17 @@
             <button class="secondary-btn issue-refresh" type="button" data-scope="records" aria-controls="issue-record-list">更新</button>
           </div>
           <p class="machine-note issue-refresh-status" id="issue-records-refresh-status" role="status"></p>
+          <div id="issue-list-sync" hidden>
+            <div>
+              <strong id="issue-list-source">OneDrive 照片</strong>
+              <p id="issue-list-scan" class="machine-note" role="status"></p>
+            </div>
+            <div class="issue-actions">
+              <button type="button" class="primary-btn" id="issue-list-allow" hidden>允許讀取並偵測</button>
+              <button type="button" class="secondary-btn" id="issue-list-pick">選擇同步資料夾</button>
+              <button type="button" class="text-btn" id="issue-list-stop" hidden>停止偵測</button>
+            </div>
+          </div>
           <div id="issue-record-list"></div>
         </div>
       </section>

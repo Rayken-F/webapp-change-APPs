@@ -112,7 +112,7 @@ function createDafuBetaOneDrive() {
     session = { token: result.access_token, folderId, expires: Date.now() + (result.expires_in - 30) * 1000 };
   }
 
-  async function findDafuIssuePhotos(_account, { machine, id }, signal) {
+  async function listPhotos(signal) {
     if (!connected()) throw new Error("請重新登入 Microsoft。");
     const current = session;
     const drive = current.folderId.split("!")[0].toLowerCase();
@@ -144,7 +144,7 @@ function createDafuBetaOneDrive() {
       if (current !== session || !Array.isArray(page.value)) throw new Error("OneDrive 回應不完整，請重新連線。");
       for (const item of page.value) {
         if (!item?.file || item.folder || typeof item.id !== "string" || !item.id) continue;
-        if (!dafuMatchesPhoto(item.name, machine, id)) continue;
+        if (!dafuPhotoName(item.name)) continue;
         const webUrl = dafuOneDriveLink(item.webUrl);
         if (webUrl && new URL(webUrl).hostname === "onedrive.live.com") {
           photos.push({ id: item.id, name: item.name, webUrl });
@@ -155,7 +155,11 @@ function createDafuBetaOneDrive() {
     return photos;
   }
 
-  return { oneDrive: { settings, connect, disconnect, connected }, findDafuIssuePhotos };
+  async function findDafuIssuePhotos(_account, { machine, id }, signal) {
+    return (await listPhotos(signal)).filter(file => dafuMatchesPhoto(file.name, machine, id));
+  }
+
+  return { oneDrive: { settings, connect, disconnect, connected, listPhotos }, findDafuIssuePhotos };
 }
 
 // Local OneDrive sync. Only the user can pick a directory. Persist handles
@@ -216,7 +220,7 @@ function createDafuSyncFolder(readLedger, writeLedger) {
     });
   }
 
-  async function list(folder, { machine, id }, signal, allowPrompt) {
+  async function listPhotos(folder, signal, allowPrompt) {
     const { handle } = folder;
     const permission = allowPrompt ? await handle.requestPermission(readOnly) : await handle.queryPermission(readOnly);
     if (permission !== "granted") return null;
@@ -224,11 +228,17 @@ function createDafuSyncFolder(readLedger, writeLedger) {
     // Listing names does not require getFile(), even for online-only files.
     for await (const entry of handle.values()) {
       signal.throwIfAborted();
-      if (entry.kind === "file" && dafuMatchesPhoto(entry.name, machine, id)) {
+      if (entry.kind === "file" && dafuPhotoName(entry.name)) {
         files.push({ folderId: folder.id, name: entry.name });
       }
     }
-    return files.sort((a, b) => a.name.localeCompare(b.name, "zh-TW", { numeric: true }));
+    const order = new Intl.Collator("zh-TW", { numeric: true });
+    return files.sort((a, b) => order.compare(a.name, b.name));
+  }
+
+  async function list(folder, { machine, id }, signal, allowPrompt) {
+    const files = await listPhotos(folder, signal, allowPrompt);
+    return files && files.filter(file => dafuMatchesPhoto(file.name, machine, id));
   }
 
   async function open({ folderId, name }, signal) {
@@ -242,5 +252,5 @@ function createDafuSyncFolder(readLedger, writeLedger) {
     return file.getFile();
   }
 
-  return { active, choose, list, open };
+  return { active, choose, list, listPhotos, open };
 }

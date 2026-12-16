@@ -21,8 +21,12 @@ function parseDafuOneDriveLinks(value) {
   return [...new Set(links)];
 }
 
+function dafuPhotoName(name) {
+  return typeof name === "string" && /\.(?:jpe?g|png|webp|heic|heif|bmp|gif|tiff?|avif)$/i.test(name);
+}
+
 function dafuMatchesPhoto(name, machine, id) {
-  if (typeof name !== "string" || !/\.(?:jpe?g|png|webp|heic|heif|bmp|gif|tiff?|avif)$/i.test(name)) return false;
+  if (!dafuPhotoName(name)) return false;
   const stem = name.slice(0, name.lastIndexOf(".")).toUpperCase();
   const prefix = machine.trim().toUpperCase() + "_";
   const ticket = id.trim().toUpperCase();
@@ -116,6 +120,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const driveFolder = byId("issue-drive-folder");
   const disconnectButton = byId("issue-drive-disconnect");
   const detectionStatus = "issue-photo-detection-status";
+  const listSync = byId("issue-list-sync");
+  const listPick = byId("issue-list-pick");
+  const listAllow = byId("issue-list-allow");
+  const listStop = byId("issue-list-stop");
+  let listFolder, listLookup, sourceChanged = false;
+  let detectedPhotos = new Map();
+  let scannedCount = 0;
   let photoRecord;
   let photoSearch;
   const removePhotoDialog = byId("issue-photo-remove-dialog");
@@ -192,7 +203,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     try {
       let folder = syncFolder;
       if (mode === "auto") folder = await sync.active();
-      if (mode === "pick" || mode === "stop") folder = await sync.choose(lookup.signal, mode === "stop");
+      if (mode === "refresh") sourceChanged = true;
+      if (mode === "pick" || mode === "stop") {
+        folder = await sync.choose(lookup.signal, mode === "stop");
+        sourceChanged = true;
+      }
       if (!current()) return;
       photoCandidates.replaceChildren();
       syncFolder = folder;
@@ -250,6 +265,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         message(detectionStatus, "請在 Microsoft 視窗選擇有資料夾檢視權限的個人帳號。");
         timeout = setTimeout(() => lookup.abort(), 180000);
         await drive.connect({ clientId, folderId }, lookup.signal);
+        sourceChanged = true;
         clearTimeout(timeout);
         if (!isCurrent()) return;
         driveSettings.open = false;
@@ -263,6 +279,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       showPhotoCandidates(files, priorSelection);
     } catch (error) {
       if (!isCurrent()) return;
+      if (drive && !drive.connected() && detectedPhotos.size) sourceChanged = true;
       const reason = lookup.signal.aborted ? "連線逾時，請重試。"
         : error instanceof TypeError || error instanceof SyntaxError ? "連線失敗，請檢查網路和 SPA 設定。" : error.message;
       message(detectionStatus, reason + " 仍可手動貼連結。", "error");
@@ -381,6 +398,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
 
   function openPhotoRemoval(id, photoLink, label, folder) {
     pendingRemoval = typeof photoLink === "string" ? { id, photoLink } : { id, localPhoto: photoLink };
+    byId("issue-photo-remove-note").textContent = !folder && detectedPhotos.has(id)
+      ? "只會移除手動附加的紀錄，OneDrive 原檔會保留。符合檔名規則的照片仍會自動顯示。"
+      : "此連結將從異常單移除，OneDrive 原檔會保留。";
     byId("issue-photo-remove-title").textContent = folder ? "移除資料夾連結" : "移除照片連結";
     byId("issue-photo-remove-target").textContent = id + " · " + (pendingRemoval.localPhoto?.name || label);
     message("issue-photo-remove-status", "");
@@ -609,11 +629,132 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
+  // Scanning never writes to the issue ledger. Each pass replaces the
+  // previous results so a renamed or removed file stops matching on refresh.
+  function indexListPhotos(files) {
+    const records = new Map(snapshot.items.filter(record => record.type === "部品NG")
+      .map(record => [code(record.id), record]));
+    const matches = new Map();
+    const seen = new Set();
+    let matched = 0;
+    for (const file of files) {
+      const key = file.folderId ? dafuLocalKey(file) : dafuPhotoKey(file.webUrl, file.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ticket = /_WH[-_](\d+)(?=_|\.)/i.exec(file.name);
+      if (!ticket) continue;
+      const record = records.get("WH-" + ticket[1]);
+      if (!record || !dafuMatchesPhoto(file.name, record.machine, record.id)) continue;
+      if (!matches.has(record.id)) matches.set(record.id, []);
+      matches.get(record.id).push(file);
+      matched++;
+    }
+    detectedPhotos = matches;
+    scannedCount = seen.size;
+    return matched;
+  }
+
+  function displayPhotos(record) {
+    const { photoLinks } = dafuIssueAttachments(record);
+    const saved = dafuLocalPhotos(record);
+    const keys = new Set([
+      ...photoLinks.map(link => dafuPhotoKey(link, record.photoIds?.[link])),
+      ...saved.map(dafuLocalKey),
+    ]);
+    const automatic = [];
+    for (const file of detectedPhotos.get(record.id) || []) {
+      const key = file.folderId ? dafuLocalKey(file) : dafuPhotoKey(file.webUrl, file.id);
+      if (keys.has(key) || photoLinks.includes(file.webUrl)) continue;
+      automatic.push(file.folderId ? file : file.webUrl);
+    }
+    return { links: [...photoLinks, ...saved, ...automatic], savedCount: photoLinks.length + saved.length };
+  }
+
+  async function scanListPhotos(mode = "auto") {
+    if (!photoDetectionEnabled || (!sync?.listPhotos && !drive?.listPhotos)) return;
+    listLookup?.abort();
+    const lookup = new AbortController();
+    listLookup = lookup;
+    const { signal } = lookup;
+    const cloud = drive?.connected() && !!drive.listPhotos;
+    const status = "issue-list-scan";
+    const previous = byId(status).textContent;
+    const previousError = byId(status).dataset.error === "true";
+    listSync.hidden = false;
+    listAllow.disabled = listPick.disabled = listStop.disabled = true;
+    listSync.setAttribute("aria-busy", "true");
+    let needsPermission = false;
+    let timer;
+    try {
+      let folder;
+      if (!cloud && sync) {
+        if (mode === "pick" || mode === "stop") folder = await sync.choose(signal, mode === "stop");
+        else folder = mode === "allow" ? listFolder : await sync.active();
+      }
+      if (signal.aborted) return;
+      listFolder = folder;
+      if (!cloud && !folder) {
+        indexListPhotos([]);
+        message(status, !sync ? "自動讀取同步資料夾請使用電腦版 Chrome 或 Edge。"
+          : mode === "stop" ? "已停止偵測。手動附加的照片仍會保留。"
+          : "選擇電腦上的照片資料夾，開啟清單或按「更新」時會自動比對檔名。");
+        return;
+      }
+      message(status, "正在比對照片檔名…");
+      timer = setTimeout(() => lookup.abort(), 30000);
+      const files = cloud ? await drive.listPhotos(signal) : await sync.listPhotos(folder, signal, mode === "allow");
+      signal.throwIfAborted();
+      if (!files) {
+        indexListPhotos([]);
+        needsPermission = true;
+        message(status, "尚未取得資料夾讀取權限，目前只列出手動附加的照片。", "error");
+        return;
+      }
+      const matched = indexListPhotos(files);
+      message(status, "讀到 " + scannedCount + " 張照片，符合異常單 " + matched + " 張。" +
+        (scannedCount && !matched ? "請核對機番和單號。" : ""));
+    } catch (error) {
+      if (listLookup !== lookup) return;
+      if (mode === "pick" && error.name === "AbortError" && !signal.aborted) {
+        needsPermission = !listAllow.hidden;
+        message(status, previous, previousError ? "error" : "");
+        return;
+      }
+      indexListPhotos([]);
+      needsPermission = !!listFolder && error.name === "NotAllowedError";
+      const reason = signal.aborted ? "照片偵測逾時，請按「更新」重試。"
+        : cloud && error.name === "Error" ? error.message
+        : error.name === "NotFoundError" ? "找不到原資料夾，請重新選擇。"
+        : "照片偵測失敗，請檢查讀取權限和同步狀態。";
+      message(status, reason + " 目前只列出手動附加的照片。", "error");
+    } finally {
+      clearTimeout(timer);
+      if (listLookup === lookup) {
+        listLookup = null;
+        listSync.removeAttribute("aria-busy");
+        const online = drive?.connected();
+        byId("issue-list-source").textContent = online ? "OneDrive 雲端照片"
+          : listFolder ? "OneDrive · " + listFolder.handle.name : "OneDrive 照片";
+        listAllow.hidden = !needsPermission;
+        listPick.hidden = !sync || !!online;
+        listPick.textContent = listFolder ? "更換資料夾" : "選擇同步資料夾";
+        listStop.hidden = !listFolder;
+        listAllow.disabled = listPick.disabled = listStop.disabled = false;
+        for (const id of ["issue-records-refresh-status", "issue-review-refresh-status"]) message(id, "");
+        renderLists();
+      }
+    }
+  }
+
   function photoActions(record) {
-    const { photoLinks, photoFolderLinks: folders } = dafuIssueAttachments(record);
-    const links = [...photoLinks, ...dafuLocalPhotos(record)];
+    const { photoFolderLinks: folders } = dafuIssueAttachments(record);
+    const { links, savedCount } = displayPhotos(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
     actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
+    if (links.length > savedCount) {
+      const note = savedCount ? "含自動偵測 " + (links.length - savedCount) + " 張" : "自動偵測";
+      actions.append(element("span", note, "issue-photo-auto"));
+    }
     const photoLink = (url, label) => {
       if (typeof url !== "string") {
         const view = action(label + "（本機）", () => previewLocalPhoto(url), "text-btn");
@@ -634,7 +775,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     };
     if (links.length === 1) {
       actions.append(photoLink(links[0], "查看照片"));
-      appendRemoval(actions, links[0], "照片 1");
+      if (savedCount) appendRemoval(actions, links[0], "照片 1");
     } else if (links.length > 1) {
       const details = element("details");
       const list = element("ul");
@@ -642,7 +783,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         const item = element("li");
         const label = "照片 " + (index + 1);
         item.append(photoLink(url, label));
-        appendRemoval(item, url, label);
+        if (index < savedCount) appendRemoval(item, url, label);
         list.append(item);
       });
       details.append(element("summary", "查看照片"), list);
@@ -654,6 +795,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       appendRemoval(actions, url, label, true);
     });
     if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
+    if (scannedCount && !detectedPhotos.has(record.id)) {
+      const example = record.machine + "_" + record.id.replace(/^WH-/, "WH_") + "_01.jpg";
+      actions.append(element("span", "未找到符合這張單的檔名。範例 " + example, "machine-note issue-photo-hint"));
+    }
     return actions;
   }
 
@@ -781,6 +926,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     return request;
   }
 
+  async function refreshIssueList() {
+    const ok = await refresh();
+    if (ok && activeTab !== "workbench" && !byId("issue-view").hidden) await scanListPhotos();
+    return ok;
+  }
+
   async function refreshFromButton(button) {
     const scope = button.dataset.scope;
     const statusId = "issue-" + scope + "-refresh-status";
@@ -789,15 +940,18 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     button.setAttribute("aria-busy", "true");
     message(statusId, "正在更新異常單…");
     try {
-      if (!(await refresh())) {
+      if (!(await refreshIssueList())) {
         message(statusId, "更新失敗，請再試一次。", "error");
         return;
       }
       const records = scope === "review" ? reviews() : snapshot.items;
       const photos = records.reduce((count, record) =>
-        count + dafuIssueAttachments(record).photoLinks.length + dafuLocalPhotos(record).length, 0);
+        count + (record.type === "部品NG" ? displayPhotos(record).links.length : 0), 0);
       const time = formatTime(new Date()).slice(-8);
-      message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · 已附 " + photos + " 張照片", "success");
+      const incomplete = byId("issue-list-scan").dataset.error === "true";
+      const summary = incomplete ? "偵測未完成，手動附加 " : "共 ";
+      message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · " + summary + photos + " 張照片",
+        incomplete ? "error" : "success");
     } finally {
       button.disabled = false;
       button.textContent = "更新";
@@ -881,7 +1035,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     if (savePhotosButton.disabled) event.preventDefault();
   });
   photoDialog.addEventListener("close", () => {
-    if (!photoDialog.open) stopPhotoSearch();
+    if (photoDialog.open) return;
+    stopPhotoSearch();
+    if (sourceChanged) {
+      sourceChanged = false;
+      void refreshIssueList();
+    }
   });
   byId("issue-photo-detection").hidden = !photoDetectionEnabled;
   if (photoDetectionEnabled) {
@@ -889,6 +1048,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     addPhotoField.addEventListener("paste", pastePhotoList);
     byId("issue-photo-add-hint").textContent = "手動補充時每行一個連結，也可貼上 Graph Explorer 的資料夾查詢結果。";
     if (sync) {
+      listPick.addEventListener("click", () => scanListPhotos("pick"));
+      listAllow.addEventListener("click", () => scanListPhotos("allow"));
+      listStop.addEventListener("click", () => scanListPhotos("stop"));
       pickFolder.addEventListener("click", () => scanSyncFolder("pick"));
       scanFolder.addEventListener("click", () => scanSyncFolder("refresh"));
       stopFolder.addEventListener("click", () => scanSyncFolder("stop"));
@@ -900,6 +1062,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   disconnectButton.addEventListener("click", () => {
     stopPhotoSearch();
     drive.disconnect();
+    sourceChanged = true;
     updateDriveControls();
     message(detectionStatus, "此分頁已中斷連線。可展開設定更換資料夾，或重新登入。");
   });
@@ -932,7 +1095,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const button = byId("issue-tab-" + tab);
     button.addEventListener("click", () => {
       selectTab(tab);
-      if (tab !== "workbench") void refresh();
+      if (tab !== "workbench") void refreshIssueList();
     });
     button.addEventListener("keydown", event => {
       const visible = tabs.filter(key => !byId("issue-tab-" + key).hidden);
@@ -945,7 +1108,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       event.preventDefault();
       selectTab(visible[target]);
       byId("issue-tab-" + visible[target]).focus();
-      if (visible[target] !== "workbench") void refresh();
+      if (visible[target] !== "workbench") void refreshIssueList();
     });
   }
   for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
@@ -978,7 +1141,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         field.value = machine;
         byId("issue-type").focus();
       }
-      void refresh();
+      void refreshIssueList();
     },
     updateMachines() {
       byId("issue-machines").replaceChildren(...machines().map(machine => {

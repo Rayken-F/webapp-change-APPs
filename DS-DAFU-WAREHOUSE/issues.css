@@ -73,6 +73,31 @@
 .issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
 .issue-card { min-width: 0; padding: 16px; }
 .issue-card > .issue-refresh-status:not(:empty) { margin-bottom: 10px; }
+#issue-list-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  background: rgba(149, 120, 237, .09);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+#issue-list-sync > div:first-child { flex: 1 1 260px; min-width: 0; }
+#issue-list-scan { margin: 4px 0 0; }
+#issue-list-scan[data-error="true"] { color: var(--danger, #ff9aac); }
+.issue-photo-hint { flex-basis: 100%; overflow-wrap: anywhere; }
+.issue-photo-auto {
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: .8rem;
+  color: var(--success);
+  background: rgba(117, 226, 174, .12);
+}
 .issue-refresh[aria-busy="true"]::before {
   content: "";
   display: inline-block;
