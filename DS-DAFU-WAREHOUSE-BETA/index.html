@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.6.4</title>
+  <title>倉儲管理系統 BETA 0.6.5</title>
 
 
 
@@ -254,13 +254,43 @@ td.empty { text-align: center; color: var(--muted); }
   .page-heading p { font-size: .82rem; }
 }
 
-.dafu-view-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.warehouse-menu-trigger.secondary-btn {
+  position: fixed;
+  inset-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: #3a2b5e;
+  box-shadow: 0 5px 16px rgba(10, 7, 20, .34);
 }
-.dafu-view-switch button { min-height: 36px; padding: 5px 9px; font-size: .875rem; }
+.warehouse-menu-trigger > span:first-child { margin-inline-end: 4px; }
+.warehouse-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, calc(100% - 34px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(18px, env(safe-area-inset-top, 0px)) 16px max(18px, env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 0 22px 22px 0;
+  background: linear-gradient(155deg, #2e224a, #1b172d);
+  color: var(--text);
+  box-shadow: 12px 0 35px rgba(7, 4, 17, .32);
+}
+.warehouse-sidebar[open] { display: grid; align-content: start; gap: 16px; }
+.warehouse-sidebar::backdrop { background: rgba(12, 8, 22, .63); }
+html:has(.warehouse-sidebar[open]) { overflow: hidden; }
+.warehouse-sidebar-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.warehouse-sidebar-heading button { min-height: 44px; }
+.dafu-view-switch { display: grid; gap: 8px; }
+.dafu-view-switch button { min-height: 46px; padding: 9px 12px; text-align: start; }
 .dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
+#intake-view .workspace { padding-bottom: 80px; }
 .machine-workspace { padding-top: 18px; padding-bottom: 100px; }
 .machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
@@ -416,12 +446,14 @@ td.empty { text-align: center; color: var(--muted); }
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+#dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
+#inventory-view { width: 90%; max-width: 882px; }
 #inventory-view .table-scroll { overscroll-behavior-x: contain; }
 .inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
 
 @media (hover: hover) and (pointer: fine) {
   #dafu-module:has(#inventory-view:not([hidden])) .warehouse-header-wrap,
-  #inventory-view { max-width: 1320px; }
+  #inventory-view { max-width: 1188px; }
 
   #inventory-view .table-scroll { overflow: clip; }
   .inventory-table { min-width: 0; table-layout: fixed; }
@@ -514,13 +546,8 @@ td.empty { text-align: center; color: var(--muted); }
   color: var(--success);
   padding: 8px 10px;
 }
-.warehouse-toolbar {
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
+#warehouse-preview-note {
+  flex-basis: 100%;
   padding-inline-start: 56px;
 }
 .issue-workspace { padding-top: 12px; padding-bottom: 100px; }
@@ -607,11 +634,9 @@ td.empty { text-align: center; color: var(--muted); }
 @media (max-width: 540px) {
   .warehouse-header-wrap { padding-inline: 12px; }
   .warehouse-header { padding: 10px 12px; gap: 8px; }
-  .warehouse-toolbar { padding-inline-start: 0; }
+  #warehouse-preview-note { padding-inline-start: 0; }
   .warehouse-meta { gap: 6px; }
   .warehouse-pill { padding: 4px 7px; }
-  .dafu-view-switch { gap: 6px; }
-  .dafu-view-switch button { min-height: 42px; padding-inline: 7px; font-size: .82rem; }
   .issue-card { padding: 13px; }
   .issue-result { padding: 12px; }
 }
@@ -777,22 +802,31 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.4</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.6.5</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
         </div>
-        <div class="warehouse-toolbar">
-          <nav class="dafu-view-switch" aria-label="倉儲管理系統">
-            <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
-            <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-            <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
-            <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
-          </nav>
-          <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
-        </div>
+        <p id="warehouse-preview-note" class="machine-note">範例資料 · 試填只存於此瀏覽器</p>
       </header>
     </div>
+    <button class="secondary-btn warehouse-menu-trigger" id="warehouse-menu" type="button"
+            aria-haspopup="dialog" aria-controls="warehouse-sidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span> 選單
+      <span class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
+    </button>
+    <dialog class="warehouse-sidebar" id="warehouse-sidebar" aria-labelledby="warehouse-sidebar-title">
+      <div class="warehouse-sidebar-heading">
+        <h2 id="warehouse-sidebar-title">功能選單</h2>
+        <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
+      </div>
+      <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+        <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
+        <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+        <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
+        <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
+      </nav>
+    </dialog>
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
         <header class="machine-heading machine-list-heading">
@@ -2507,7 +2541,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   function renderUnreadCounts() {
     const records = snapshot.items.map(issueVersion).filter(key => isUnread(key, "records"));
     const review = reviews().map(issueVersion).filter(key => isUnread(key, "review"));
-    showCount("issue-nav-unread", new Set([...records, ...review]).size);
+    const count = new Set([...records, ...review]).size;
+    showCount("issue-nav-unread", count);
+    showCount("warehouse-menu-unread", count);
     showCount("issue-records-unread", records.length);
     showCount("issue-review-unread", review.length);
   }
@@ -3547,8 +3583,26 @@ window.createDafuInventory = function ({ byId, element, emptyRow, request }) {
     pickupMode = !!pickupPending;
     if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
+    const menu = byId("warehouse-menu");
+    const sidebar = byId("warehouse-sidebar");
+    menu.addEventListener("click", () => {
+      if (sidebar.open) return;
+      sidebar.showModal();
+      menu.setAttribute("aria-expanded", "true");
+      byId("show-" + activeView).focus();
+    });
+    byId("warehouse-sidebar-close").addEventListener("click", () => sidebar.close());
+    sidebar.addEventListener("close", () => menu.setAttribute("aria-expanded", String(sidebar.open)));
+    sidebar.addEventListener("click", event => {
+      if (event.target !== sidebar) return;
+      const { left, right, top, bottom } = sidebar.getBoundingClientRect();
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) sidebar.close();
+    });
     for (const view of Object.keys(views)) {
-      byId("show-" + view).addEventListener("click", () => setView(view));
+      byId("show-" + view).addEventListener("click", () => {
+        sidebar.close();
+        setView(view);
+      });
     }
     byId("report-from-resume").addEventListener("click", () => {
       if (selected) setView("issues", selected.machine.machine);
