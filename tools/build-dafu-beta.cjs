@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.6.15";
+const version = "0.7.0";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -162,6 +162,7 @@ function installDemo(sample) {
   window.DS_PORTAL_BRIDGE = {
     syncFolder,
     ...createDafuBetaOneDrive(),
+    photoIndex: createDafuPhotoIndex(),
     getSessionContext: () => ({
       token: "beta-ui-only",
       profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
@@ -489,7 +490,7 @@ function render(dataForPreview = sampleData(), previewNote = "範例資料 · �
     assert(source.includes(bridge), "Expected the standard Dafu Workstation bridge");
     return source.replaceAll(bridge, "window.DS_PORTAL_BRIDGE");
   };
-  const script = ["(() => {", read("tools/dafu-beta-onedrive.js"), "if (finishDafuPhotoLogin()) return;",
+  const script = ["(() => {", read("tools/dafu-beta-onedrive.js"), read("tools/dafu-beta-photo-index.js"), "if (finishDafuPhotoLogin()) return;",
     `(${installDemo.toString()})(${data});`,
     local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), read(moduleDir + "inventory.js"),
     local(read(moduleDir + "machines.js")), "})();"]

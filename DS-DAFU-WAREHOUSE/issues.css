@@ -255,3 +255,20 @@
   .issue-card { padding: 13px; }
   .issue-result { padding: 12px; }
 }
+
+#issue-cloud-test { margin-top: 12px; }
+#issue-cloud-settings summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+#issue-cloud-pair { max-width: 40rem; }
+#issue-cloud-pair input { width: 100%; min-width: 0; }
+#issue-cloud-note[data-error="true"] { color: var(--danger, #ff9aac); }
+#issue-cloud-other { margin: 14px 0; }
+.issue-cloud-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
