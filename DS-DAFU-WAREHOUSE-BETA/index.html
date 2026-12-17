@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.7.0</title>
+  <title>倉儲管理系統 BETA 0.7.1</title>
 
 
 
@@ -913,7 +913,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>倉儲管理系統</h1>
         </div>
         <div class="warehouse-meta">
-          <span class="warehouse-pill" id="warehouse-version">BETA 0.7.0</span>
+          <span class="warehouse-pill" id="warehouse-version">BETA 0.7.1</span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -1279,9 +1279,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             <details id="issue-cloud-settings">
               <summary>OneDrive 雲端測試 · 裝置配對</summary>
               <form id="issue-cloud-pair" class="issue-fields" autocomplete="off">
-                <p class="machine-note">輸入測試後端產生的一次性配對碼。登記裝置會共用本機「部品NG」的機番和單號，檢視裝置只讀取統計。配對有效 30 天。</p>
+                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置只送出「部品NG」的機番和單號，檢視裝置只讀取統計。配對有效 30 天。</p>
                 <label for="issue-cloud-code">一次性配對碼</label>
-                <input type="password" id="issue-cloud-code" autocomplete="off" maxlength="330" required>
+                <input type="password" id="issue-cloud-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="330" required>
                 <button class="secondary-btn" type="submit">配對這台裝置</button>
               </form>
               <button type="button" id="issue-cloud-forget" class="text-btn" hidden>解除本機配對</button>
@@ -1299,6 +1299,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
               <button type="button" class="text-btn" id="issue-list-stop" hidden>停止偵測</button>
             </div>
           </div>
+          <p id="issue-cloud-manual" class="machine-note" hidden>「更新」只讀取最近一次手動掃描的張數，不會啟動 GitHub Actions。</p>
           <div id="issue-cloud-other" hidden></div>
           <div id="issue-record-list"></div>
         </div>
@@ -1674,7 +1675,7 @@ function createDafuSyncFolder(readLedger, writeLedger) {
 // A test device gets a limited grant from the private test deployment. No Microsoft
 // credentials, OneDrive links, folder IDs or production DS sessions cross this API.
 function createDafuPhotoIndex() {
-  const storage = "ds-dafu-public-beta:070:test-device";
+  const storage = "ds-dafu-public-beta:071:test-device";
   const format = /^([\w-]{20,256})\.([a-f0-9]{64})$/;
   const issueKey = /^[A-Z0-9][A-Z0-9.-]{0,39}\/WH-\d{6}$/;
   const messages = {
@@ -1695,7 +1696,7 @@ function createDafuPhotoIndex() {
     try {
       const response = await fetch("https://script.google.com/macros/s/" + id + "/exec", {
         method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ version: "0.7.0", ...input }), signal,
+        body: JSON.stringify({ version: "0.7.1", ...input }), signal,
         credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
       });
       if (!response.ok) throw new Error();
@@ -1711,8 +1712,9 @@ function createDafuPhotoIndex() {
     return result;
   }
   async function pair(code, signal) {
-    const match = format.exec(code);
-    if (!match) throw new Error("請貼上完整的一次性配對碼。");
+    // A device code must be distinct from the private Actions job setting.
+    const match = /^([\w-]{20,256})\.p[a-f0-9]{64}$/.exec(code);
+    if (!match) throw new Error("請貼上 0.7.1 的 DAFU071_PAIR 一次性配對碼。");
     const id = match[1];
     const { role, token } = await post(id, { action: "pair", code }, signal);
     if (!["report", "view"].includes(role) || !/^[a-f0-9]{64}$/.test(token)) throw new Error("配對回覆異常。");
@@ -1731,7 +1733,7 @@ function createDafuPhotoIndex() {
     if (device()?.token !== token) throw new Error("配對設定已變更，請重新更新。");
     const counts = new Map();
     const invalid = () => { throw new Error("雲端回覆不完整，請再按更新。"); };
-    if (!Array.isArray(data.items) || data.items.length > 100 || typeof data.failed !== "boolean" ||
+    if (data.mode !== "manual" || typeof data.pending !== "boolean" || !Array.isArray(data.items) || data.items.length > 100 || typeof data.failed !== "boolean" ||
         !Number.isSafeInteger(data.at) || data.at < 0 || data.at > 8640000000000000 ||
         (data.at ? !Number.isSafeInteger(data.total) || data.total < 0 || data.total > 20000 : data.total !== null)) invalid();
     let matched = 0;
@@ -1741,7 +1743,7 @@ function createDafuPhotoIndex() {
       counts.set(row.key, row.count);
       matched += row.count || 0;
     }
-    if (matched > data.total) invalid();
+    if (matched > data.total || keys?.some(k => !counts.has(k))) invalid();
     return { counts, at: data.at, total: data.total, failed: data.failed,
       pending: data.pending === true, capped: data.capped === true, matched };
   }
@@ -3602,6 +3604,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     byId("issue-cloud-test").hidden = false;
     byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用部品NG機番、單號和照片張數"
       : role === "view" ? "範例資料 · 雲端照片統計唯讀，試填留在本機" : originalPreviewNote;
+    byId("issue-cloud-manual").hidden = !role;
     pairForm.hidden = !!role;
     forget.hidden = !role;
     byId("issue-cloud-settings").querySelector("summary").textContent = "OneDrive 雲端測試 · " +
@@ -3648,7 +3651,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       (data.total && !data.matched ? "請核對機番和單號。" : "") : "尚無成功掃描紀錄。";
     const state = data.capped ? "今天已達測試上限，明天再試。" : data.pending ? "雲端掃描中，請稍後按更新。"
       : data.failed ? "雲端掃描未完成。" : "";
-    message("issue-list-scan", state + summary, data.failed || data.capped || !data.at ? "error" : "");
+    const hint = !data.counts.size ? (shared.role() === "report" ?
+      "這台電腦沒有「部品NG」單可登記。" : "請先在登記電腦開啟異常單清單。") : "";
+    message("issue-list-scan", state + summary + hint, data.failed || data.capped || !data.at ? "error" : "");
   }
 
   async function scanListPhotos(mode = "auto") {
@@ -3672,7 +3677,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     try {
       if (sharedActive) {
         listFolder = null;
-        timer = setTimeout(() => lookup.abort(), 95000);
+        timer = setTimeout(() => lookup.abort(), 30000);
         await scanSharedPhotos(signal, mode);
         return;
       }
@@ -3728,7 +3733,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         listLookup = null;
         listSync.removeAttribute("aria-busy");
         const online = drive?.connected();
-        byId("issue-list-source").textContent = sharedActive ? "OneDrive · test 共用統計" : online ? "OneDrive 雲端照片"
+        byId("issue-list-source").textContent = sharedActive ? "OneDrive · test 共用張數（手動掃描）" : online ? "OneDrive 雲端照片"
           : listFolder ? "OneDrive · " + listFolder.handle.name : "OneDrive 照片";
         listAllow.hidden = !needsPermission;
         listPick.hidden = sharedActive || !sync || !!online;
