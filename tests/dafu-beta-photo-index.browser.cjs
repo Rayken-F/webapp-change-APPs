@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { render } = require("../tools/build-dafu-beta.cjs");
-const { service } = require(process.env.DAFU_PHOTO_BACKEND || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/PhotoTest/test.cjs");
+const { service } = require(process.env.DAFU_PHOTO_BACKEND || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/PhotoSync071/test.cjs");
 const backend = service();
 const base = "https://warehouse.test/DS-DAFU-WAREHOUSE-BETA/";
 const ledger = "ds-dafu-public-beta:0.2:demo-ledger";
@@ -43,6 +43,11 @@ async function open(browser, role) {
   };
   await enter();
   await page.locator("#issue-cloud-settings summary").click();
+  const requestsBefore = allRequests.length;
+  await page.fill("#issue-cloud-code",backend.settings.get("DAFU071_JOB"));
+  await page.click("#issue-cloud-pair button");
+  await page.getByText(/請貼上 0.7.1/).waitFor();
+  assert.equal(allRequests.length, requestsBefore);
   await page.fill("#issue-cloud-code",backend.pair(role));
   await page.click("#issue-cloud-pair button");
   const wait=text=>page.locator("#issue-list-scan").filter({hasText:text}).waitFor();
@@ -71,6 +76,8 @@ async function open(browser, role) {
     const phone=await open(browser,"view");
     await phone.wait("符合已登記異常單 2 張");
     assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
+    assert.ok((await phone.page.locator("#issue-cloud-manual").innerText()).includes("不會啟動 GitHub Actions"));
+    assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
     assert.ok((await phone.page.locator(".issue-cloud-row").innerText()).includes("WH-000003"));
     assert.equal(await phone.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     if(process.env.DAFU_CAPTURES) {
@@ -100,6 +107,8 @@ async function open(browser, role) {
     await phone.page.click("#issue-cloud-forget");
     await phone.page.locator("#issue-cloud-pair:not([hidden])").waitFor({state:"attached"});
     for (const req of allRequests) {
+      assert.equal(req.version,"0.7.1");
+      assert.ok(["pair","list"].includes(req.action));
       if(req.action==="list"&&req.role==="view") assert.equal(req.keys,undefined);
       if(req.action==="list"&&req.role==="report") assert.deepEqual(req.keys,["BETA-M02/WH-000003"]);
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);

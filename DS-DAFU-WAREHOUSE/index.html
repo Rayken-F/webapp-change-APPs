@@ -392,9 +392,9 @@
             <details id="issue-cloud-settings">
               <summary>OneDrive 雲端測試 · 裝置配對</summary>
               <form id="issue-cloud-pair" class="issue-fields" autocomplete="off">
-                <p class="machine-note">輸入測試後端產生的一次性配對碼。登記裝置會共用本機「部品NG」的機番和單號，檢視裝置只讀取統計。配對有效 30 天。</p>
+                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置只送出「部品NG」的機番和單號，檢視裝置只讀取統計。配對有效 30 天。</p>
                 <label for="issue-cloud-code">一次性配對碼</label>
-                <input type="password" id="issue-cloud-code" autocomplete="off" maxlength="330" required>
+                <input type="password" id="issue-cloud-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="330" required>
                 <button class="secondary-btn" type="submit">配對這台裝置</button>
               </form>
               <button type="button" id="issue-cloud-forget" class="text-btn" hidden>解除本機配對</button>
@@ -412,6 +412,7 @@
               <button type="button" class="text-btn" id="issue-list-stop" hidden>停止偵測</button>
             </div>
           </div>
+          <p id="issue-cloud-manual" class="machine-note" hidden>「更新」只讀取最近一次手動掃描的張數，不會啟動 GitHub Actions。</p>
           <div id="issue-cloud-other" hidden></div>
           <div id="issue-record-list"></div>
         </div>

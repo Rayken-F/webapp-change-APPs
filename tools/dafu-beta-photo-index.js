@@ -3,7 +3,7 @@
 // A test device gets a limited grant from the private test deployment. No Microsoft
 // credentials, OneDrive links, folder IDs or production DS sessions cross this API.
 function createDafuPhotoIndex() {
-  const storage = "ds-dafu-public-beta:070:test-device";
+  const storage = "ds-dafu-public-beta:071:test-device";
   const format = /^([\w-]{20,256})\.([a-f0-9]{64})$/;
   const issueKey = /^[A-Z0-9][A-Z0-9.-]{0,39}\/WH-\d{6}$/;
   const messages = {
@@ -24,7 +24,7 @@ function createDafuPhotoIndex() {
     try {
       const response = await fetch("https://script.google.com/macros/s/" + id + "/exec", {
         method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify({ version: "0.7.0", ...input }), signal,
+        body: JSON.stringify({ version: "0.7.1", ...input }), signal,
         credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
       });
       if (!response.ok) throw new Error();
@@ -40,8 +40,9 @@ function createDafuPhotoIndex() {
     return result;
   }
   async function pair(code, signal) {
-    const match = format.exec(code);
-    if (!match) throw new Error("請貼上完整的一次性配對碼。");
+    // A device code must be distinct from the private Actions job setting.
+    const match = /^([\w-]{20,256})\.p[a-f0-9]{64}$/.exec(code);
+    if (!match) throw new Error("請貼上 0.7.1 的 DAFU071_PAIR 一次性配對碼。");
     const id = match[1];
     const { role, token } = await post(id, { action: "pair", code }, signal);
     if (!["report", "view"].includes(role) || !/^[a-f0-9]{64}$/.test(token)) throw new Error("配對回覆異常。");
@@ -60,7 +61,7 @@ function createDafuPhotoIndex() {
     if (device()?.token !== token) throw new Error("配對設定已變更，請重新更新。");
     const counts = new Map();
     const invalid = () => { throw new Error("雲端回覆不完整，請再按更新。"); };
-    if (!Array.isArray(data.items) || data.items.length > 100 || typeof data.failed !== "boolean" ||
+    if (data.mode !== "manual" || typeof data.pending !== "boolean" || !Array.isArray(data.items) || data.items.length > 100 || typeof data.failed !== "boolean" ||
         !Number.isSafeInteger(data.at) || data.at < 0 || data.at > 8640000000000000 ||
         (data.at ? !Number.isSafeInteger(data.total) || data.total < 0 || data.total > 20000 : data.total !== null)) invalid();
     let matched = 0;
@@ -70,7 +71,7 @@ function createDafuPhotoIndex() {
       counts.set(row.key, row.count);
       matched += row.count || 0;
     }
-    if (matched > data.total) invalid();
+    if (matched > data.total || keys?.some(k => !counts.has(k))) invalid();
     return { counts, at: data.at, total: data.total, failed: data.failed,
       pending: data.pending === true, capped: data.capped === true, matched };
   }

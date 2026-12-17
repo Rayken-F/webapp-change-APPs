@@ -681,6 +681,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     byId("issue-cloud-test").hidden = false;
     byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用部品NG機番、單號和照片張數"
       : role === "view" ? "範例資料 · 雲端照片統計唯讀，試填留在本機" : originalPreviewNote;
+    byId("issue-cloud-manual").hidden = !role;
     pairForm.hidden = !!role;
     forget.hidden = !role;
     byId("issue-cloud-settings").querySelector("summary").textContent = "OneDrive 雲端測試 · " +
@@ -727,7 +728,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       (data.total && !data.matched ? "請核對機番和單號。" : "") : "尚無成功掃描紀錄。";
     const state = data.capped ? "今天已達測試上限，明天再試。" : data.pending ? "雲端掃描中，請稍後按更新。"
       : data.failed ? "雲端掃描未完成。" : "";
-    message("issue-list-scan", state + summary, data.failed || data.capped || !data.at ? "error" : "");
+    const hint = !data.counts.size ? (shared.role() === "report" ?
+      "這台電腦沒有「部品NG」單可登記。" : "請先在登記電腦開啟異常單清單。") : "";
+    message("issue-list-scan", state + summary + hint, data.failed || data.capped || !data.at ? "error" : "");
   }
 
   async function scanListPhotos(mode = "auto") {
@@ -751,7 +754,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     try {
       if (sharedActive) {
         listFolder = null;
-        timer = setTimeout(() => lookup.abort(), 95000);
+        timer = setTimeout(() => lookup.abort(), 30000);
         await scanSharedPhotos(signal, mode);
         return;
       }
@@ -807,7 +810,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         listLookup = null;
         listSync.removeAttribute("aria-busy");
         const online = drive?.connected();
-        byId("issue-list-source").textContent = sharedActive ? "OneDrive · test 共用統計" : online ? "OneDrive 雲端照片"
+        byId("issue-list-source").textContent = sharedActive ? "OneDrive · test 共用張數（手動掃描）" : online ? "OneDrive 雲端照片"
           : listFolder ? "OneDrive · " + listFolder.handle.name : "OneDrive 照片";
         listAllow.hidden = !needsPermission;
         listPick.hidden = sharedActive || !sync || !!online;
