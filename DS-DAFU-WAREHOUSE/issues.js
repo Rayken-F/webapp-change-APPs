@@ -129,6 +129,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const originalPreviewNote = byId("warehouse-preview-note")?.textContent;
   const pairForm = byId("issue-cloud-pair");
   const forget = byId("issue-cloud-forget");
+  const cloudDialog = byId("issue-cloud-photos");
+  const cloudLinks = byId("issue-cloud-links");
+  let cloudRequest;
   let sharedIndex, sharedActive = !!shared?.role();
   let detectedPhotos = new Map();
   let scannedCount = 0;
@@ -680,7 +683,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const role = shared.role();
     byId("issue-cloud-test").hidden = false;
     byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用部品NG機番、單號和照片張數"
-      : role === "view" ? "範例資料 · 雲端照片統計唯讀，試填留在本機" : originalPreviewNote;
+      : role === "view" ? "範例資料 · 共用照片唯讀，試填留在本機" : originalPreviewNote;
     byId("issue-cloud-manual").hidden = !role;
     pairForm.hidden = !!role;
     forget.hidden = !role;
@@ -695,16 +698,15 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     other.hidden = true;
     if (!sharedActive || !sharedIndex) return;
     const local = new Set(snapshot.items.filter(r => r.type === "部品NG").map(shared.key));
-    for (const [key, count] of sharedIndex.counts) {
+    for (const key of sharedIndex.counts.keys()) {
       if (local.has(key)) continue;
       if (other.hidden) {
         other.hidden = false;
-        other.append(element("strong", "共用異常單 · 僅顯示雲端張數"));
+        other.append(element("strong", "共用異常單"));
       }
       const [machine, id] = key.split("/");
       const row = element("div", undefined, "issue-cloud-row");
-      row.append(element("span", id + " · " + machine),
-        element("span", sharedCount(count), "issue-photo-count"));
+      row.append(element("span", id + " · " + machine), sharedPhotoControl(key));
       other.append(row);
     }
   }
@@ -713,6 +715,66 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     if (count === undefined) return sharedIndex ? "尚未登記這張單" : "雲端張數待確認";
     if (count === null) return "尚無掃描結果";
     return (sharedIndex.failed || sharedIndex.capped || sharedIndex.pending ? "上次" : "雲端") + "照片 " + count + " 張";
+  }
+
+  function sharedPhotoControl(key) {
+    const count = sharedIndex?.counts.get(key);
+    const label = element("span", sharedCount(count), "issue-photo-count");
+    if (!sharedIndex?.openable.has(key)) return label;
+    const button = action("", () => openCloudPhotos(key), "secondary-btn issue-cloud-open");
+    button.append(label, element("span", "查看 ›"));
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", "查看 " + key + " 的" + label.textContent);
+    return button;
+  }
+
+  function closeCloudPhotos() {
+    cloudRequest?.abort();
+    cloudRequest = null;
+    cloudLinks.replaceChildren();
+    if (cloudDialog.open) cloudDialog.close();
+  }
+
+  async function openCloudPhotos(key) {
+    const snapshot = sharedIndex;
+    if (!snapshot?.openable.has(key) || cloudDialog.open) return;
+    const [machine, id] = key.split("/");
+    const count = snapshot.counts.get(key);
+    const request = new AbortController();
+    cloudRequest = request;
+    byId("issue-cloud-title").textContent = "雲端照片 · " + count + " 張";
+    byId("issue-cloud-caption").textContent = id + " · " + machine;
+    message("issue-cloud-status", "正在讀取照片清單…");
+    cloudDialog.showModal();
+    const timer = setTimeout(() => request.abort(), 30000);
+    try {
+      const urls = await shared.photos(key, snapshot.at, count, request.signal);
+      if (cloudRequest !== request || sharedIndex !== snapshot || !cloudDialog.open) return;
+      message("issue-cloud-status", "點選照片後會開啟 OneDrive，請使用有權限的 Microsoft 帳號。");
+      // Native links keep the second tap a user gesture, including on iOS.
+      let offset = 0;
+      function showMore() {
+        more.remove();
+        const end = Math.min(offset + 30, urls.length);
+        while (offset < end) {
+          const link = element("a", "照片 " + String(offset + 1).padStart(2, "0"));
+          link.href = urls[offset++];
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.append(element("span", "OneDrive ↗"));
+          cloudLinks.append(link);
+        }
+        if (offset < urls.length) cloudLinks.append(more);
+      }
+      const more = action("顯示更多照片", showMore);
+      showMore();
+    } catch (error) {
+      if (cloudRequest === request) {
+        message("issue-cloud-status", request.signal.aborted ? "讀取逾時，請關閉後再試。" : error.message, "error");
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function scanSharedPhotos(signal, mode) {
@@ -730,11 +792,14 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       : data.failed ? "雲端掃描未完成。" : "";
     const hint = !data.counts.size ? (shared.role() === "report" ?
       "這台電腦沒有「部品NG」單可登記。" : "請先在登記電腦開啟異常單清單。") : "";
-    message("issue-list-scan", state + summary + hint, data.failed || data.capped || !data.at ? "error" : "");
+    const missing = !state && Array.from(data.counts).some(([key, count]) => count > 0 && !data.openable.has(key));
+    message("issue-list-scan", state + summary + hint + (missing ? "部分照片連結尚未同步，目前僅顯示張數。" : ""),
+      data.failed || data.capped || !data.at ? "error" : "");
   }
 
   async function scanListPhotos(mode = "auto") {
     if (!photoDetectionEnabled || (!sync?.listPhotos && !drive?.listPhotos)) return;
+    if (shared) closeCloudPhotos();
     listLookup?.abort();
     const lookup = new AbortController();
     listLookup = lookup;
@@ -828,7 +893,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const { links, savedCount } = displayPhotos(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
     if (sharedActive) {
-      actions.append(element("span", sharedCount(sharedIndex?.counts.get(shared.key(record))), "machine-note issue-photo-count"));
+      actions.append(sharedPhotoControl(shared.key(record)));
       if (savedCount) actions.append(element("span", "另有本機附件紀錄 " + savedCount + " 筆（可能重疊）", "machine-note"));
     } else {
       actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
@@ -1141,6 +1206,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   });
   if (shared) {
     updatePairControls();
+    byId("issue-cloud-close").addEventListener("click", closeCloudPhotos);
+    cloudDialog.addEventListener("close", () => { if (!cloudDialog.open) closeCloudPhotos(); });
     pairForm.addEventListener("submit", async event => {
       event.preventDefault();
       const input = byId("issue-cloud-code");
@@ -1160,12 +1227,14 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       } finally { submit.disabled = false; }
     });
     forget.addEventListener("click", () => {
+      closeCloudPhotos();
       shared.forget();
       byId("issue-cloud-settings").open = false;
       void refreshIssueList();
     });
     window.addEventListener("storage", event => {
       if (!shared.changed(event)) return;
+      closeCloudPhotos();
       listLookup?.abort();
       sharedIndex = null;
       sharedActive = !!shared.role();

@@ -392,7 +392,7 @@
             <details id="issue-cloud-settings">
               <summary>OneDrive 雲端測試 · 裝置配對</summary>
               <form id="issue-cloud-pair" class="issue-fields" autocomplete="off">
-                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置只送出「部品NG」的機番和單號，檢視裝置只讀取統計。配對有效 30 天。</p>
+                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置只送出「部品NG」的機番和單號。兩種裝置都能查看張數及開啟連結，照片由 OneDrive 驗證權限。配對有效 30 天。</p>
                 <label for="issue-cloud-code">一次性配對碼</label>
                 <input type="password" id="issue-cloud-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="330" required>
                 <button class="secondary-btn" type="submit">配對這台裝置</button>
@@ -429,6 +429,15 @@
         </div>
       </section>
     </main>
+    <dialog id="issue-cloud-photos" class="issue-photo-dialog" aria-labelledby="issue-cloud-title" aria-describedby="issue-cloud-caption">
+      <div class="issue-cloud-heading">
+        <h3 id="issue-cloud-title">雲端照片</h3>
+        <button type="button" class="secondary-btn" id="issue-cloud-close" autofocus>關閉</button>
+      </div>
+      <p id="issue-cloud-caption"></p>
+      <p class="machine-note" id="issue-cloud-status" role="status"></p>
+      <div id="issue-cloud-links"></div>
+    </dialog>
     <dialog id="issue-photo-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-title">
       <form id="issue-photo-form" class="issue-fields">
         <h2 id="issue-photo-title">補照片</h2>
