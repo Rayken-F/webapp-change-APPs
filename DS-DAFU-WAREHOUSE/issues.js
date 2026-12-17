@@ -131,6 +131,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const forget = byId("issue-cloud-forget");
   const cloudDialog = byId("issue-cloud-photos");
   const cloudLinks = byId("issue-cloud-links");
+  const gallery = byId("issue-cloud-gallery");
   let cloudRequest;
   let sharedIndex, sharedActive = !!shared?.role();
   let detectedPhotos = new Map();
@@ -682,8 +683,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     if (!shared) return;
     const role = shared.role();
     byId("issue-cloud-test").hidden = false;
-    byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用部品NG機番、單號和照片張數"
-      : role === "view" ? "範例資料 · 共用照片唯讀，試填留在本機" : originalPreviewNote;
+    byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用異常單內容及照片預覽"
+      : role === "view" ? "範例資料 · 共用單據與照片唯讀，試填留在本機" : originalPreviewNote;
     byId("issue-cloud-manual").hidden = !role;
     pairForm.hidden = !!role;
     forget.hidden = !role;
@@ -697,18 +698,31 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     other.replaceChildren();
     other.hidden = true;
     if (!sharedActive || !sharedIndex) return;
-    const local = new Set(snapshot.items.filter(r => r.type === "部品NG").map(shared.key));
+    const viewer = shared.role() === "view";
+    const shown = new Set(viewer ? [] : snapshot.items.map(shared.key));
+    for (const record of sharedIndex.reports) {
+      const key = shared.key(record);
+      if (shown.has(key)) continue;
+      shown.add(key);
+      if (other.hidden) {
+        other.hidden = false;
+        other.append(element("strong", "共用異常單 · 唯讀"));
+      }
+      other.append(issueCard(record, "cloud"));
+    }
     for (const key of sharedIndex.counts.keys()) {
-      if (local.has(key)) continue;
+      if (shown.has(key)) continue;
       if (other.hidden) {
         other.hidden = false;
         other.append(element("strong", "共用異常單"));
       }
       const [machine, id] = key.split("/");
       const row = element("div", undefined, "issue-cloud-row");
-      row.append(element("span", id + " · " + machine), sharedPhotoControl(key));
+      row.append(element("span", id + " · " + machine), sharedPhotoControl(key),
+        element("small", "待登記電腦同步單據內容", "machine-note"));
       other.append(row);
     }
+    if (viewer && !other.hidden && snapshot.items.length) other.append(element("strong", "本機試填單"));
   }
 
   function sharedCount(count) {
@@ -722,7 +736,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const label = element("span", sharedCount(count), "issue-photo-count");
     if (!sharedIndex?.openable.has(key)) return label;
     const button = action("", () => openCloudPhotos(key), "secondary-btn issue-cloud-open");
-    button.append(label, element("span", "查看 ›"));
+    button.append(label, element("span", sharedIndex.previews.has(key) ? "查看 ›" : "原圖 ↗"));
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-label", "查看 " + key + " 的" + label.textContent);
     return button;
@@ -731,13 +745,71 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   function closeCloudPhotos() {
     cloudRequest?.abort();
     cloudRequest = null;
+    gallery.replaceChildren();
+    gallery.hidden = true;
+    cloudDialog.classList.remove("has-preview");
+    cloudDialog.onkeydown = null;
     cloudLinks.replaceChildren();
     if (cloudDialog.open) cloudDialog.close();
   }
 
-  async function openCloudPhotos(key) {
+  function showCloudGallery(images, count, key) {
+    let index = 0, start, zoomed = false;
+    const stage = element("div", undefined, "issue-cloud-stage");
+    const image = element("img");
+    const step = element("span", "", "issue-cloud-position");
+    step.setAttribute("aria-live", "polite");
+    const prev = action("上一張", () => go(index - 1));
+    const next = action("下一張", () => go(index + 1));
+    const zoom = action("放大", () => scale(!zoomed));
+    function scale(value) {
+      zoomed = value;
+      stage.classList.toggle("zoomed", value);
+      zoom.textContent = value ? "還原" : "放大";
+      zoom.setAttribute("aria-pressed", String(value));
+      stage.scrollTop = stage.scrollLeft = 0;
+    }
+    function go(i) {
+      if (i < 0 || i >= images.length) return;
+      index = i;
+      scale(false);
+      prev.disabled = index === 0;
+      next.disabled = index === images.length - 1;
+      step.textContent = (index + 1) + " / " + images.length;
+      image.alt = key + " 照片 " + (index + 1);
+      image.src = images[index];
+    }
+    image.onerror = () => message("issue-cloud-status", "預覽圖無法顯示，請關閉後按更新。", "error");
+    stage.append(image);
+    stage.addEventListener("touchstart", event => {
+      start = !zoomed && event.touches.length === 1 ? event.touches[0] : null;
+    }, { passive:true });
+    stage.addEventListener("touchend", event => {
+      if (!start || zoomed || event.touches.length) return;
+      const dx = event.changedTouches[0].clientX - start.clientX;
+      const dy = event.changedTouches[0].clientY - start.clientY;
+      start = null;
+      if (Math.abs(dx) > Math.max(40, Math.abs(dy))) go(index + (dx < 0 ? 1 : -1));
+    }, { passive:true });
+    cloudDialog.onkeydown = event => {
+      if (!zoomed && ["ArrowLeft","ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        go(index + (event.key === "ArrowRight" ? 1 : -1));
+      }
+    };
+    const controls = element("div", undefined, "issue-cloud-controls");
+    controls.append(prev, step, next, zoom);
+    gallery.replaceChildren(stage,controls);
+    gallery.hidden = false;
+    cloudDialog.classList.add("has-preview");
+    message("issue-cloud-status", images.length < count ? "本次只產生前 " + images.length + " 張預覽圖。" :
+      (count > 1 ? "左右滑動可切換照片，放大後可拖曳查看。" : "放大後可拖曳查看。"));
+    go(0);
+  }
+
+  async function openCloudPhotos(key, original = false) {
     const snapshot = sharedIndex;
-    if (!snapshot?.openable.has(key) || cloudDialog.open) return;
+    if (!snapshot?.openable.has(key) || (cloudDialog.open && !original)) return;
     const [machine, id] = key.split("/");
     const count = snapshot.counts.get(key);
     const request = new AbortController();
@@ -745,12 +817,23 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     byId("issue-cloud-title").textContent = "雲端照片 · " + count + " 張";
     byId("issue-cloud-caption").textContent = id + " · " + machine;
     message("issue-cloud-status", "正在讀取照片清單…");
-    cloudDialog.showModal();
+    if (!cloudDialog.open) cloudDialog.showModal();
     const timer = setTimeout(() => request.abort(), 30000);
     try {
+      if (!original && snapshot.previews.has(key)) {
+        const images = await shared.preview(key, snapshot.at, snapshot.previews.get(key), request.signal);
+        if (cloudRequest !== request || sharedIndex !== snapshot || !cloudDialog.open) return;
+        showCloudGallery(images, count, key);
+        const full = action("用 OneDrive 開原圖（可能需登入）", () => {
+          full.remove();
+          void openCloudPhotos(key, true);
+        }, "text-btn");
+        gallery.append(full);
+        return;
+      }
       const urls = await shared.photos(key, snapshot.at, count, request.signal);
       if (cloudRequest !== request || sharedIndex !== snapshot || !cloudDialog.open) return;
-      message("issue-cloud-status", "點選照片後會開啟 OneDrive，請使用有權限的 Microsoft 帳號。");
+      message("issue-cloud-status", (original ? "" : "本次掃描未提供預覽。") + "開啟 OneDrive 原圖可能需要登入。");
       // Native links keep the second tap a user gesture, including on iOS.
       let offset = 0;
       function showMore() {
@@ -790,8 +873,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       (data.total && !data.matched ? "請核對機番和單號。" : "") : "尚無成功掃描紀錄。";
     const state = data.capped ? "今天已達測試上限，明天再試。" : data.pending ? "雲端掃描中，請稍後按更新。"
       : data.failed ? "雲端掃描未完成。" : "";
-    const hint = !data.counts.size ? (shared.role() === "report" ?
-      "這台電腦沒有「部品NG」單可登記。" : "請先在登記電腦開啟異常單清單。") : "";
+    const hint = data.legacy ? "等待測試後端更新為 0.7.3，暫時只同步張數。" :
+      data.reports.length ? "異常單 " + data.reports.length + " 筆，最後變更 " + formatTime(data.syncedAt) + "。" :
+      (shared.role() === "report" ? "這台電腦沒有測試單可登記。" : "請在原登記電腦的異常單清單按「更新」。");
     const missing = !state && Array.from(data.counts).some(([key, count]) => count > 0 && !data.openable.has(key));
     message("issue-list-scan", state + summary + hint + (missing ? "部分照片連結尚未同步，目前僅顯示張數。" : ""),
       data.failed || data.capped || !data.at ? "error" : "");
@@ -892,7 +976,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const { photoFolderLinks: folders } = dafuIssueAttachments(record);
     const { links, savedCount } = displayPhotos(record);
     const actions = element("div", undefined, "issue-actions issue-photo-actions");
-    if (sharedActive) {
+    const draft = sharedActive && shared.role() === "view";
+    if (draft) {
+      actions.append(element("span", "本機附件 " + savedCount + " 筆", "machine-note"));
+    } else if (sharedActive) {
       actions.append(sharedPhotoControl(shared.key(record)));
       if (savedCount) actions.append(element("span", "另有本機附件紀錄 " + savedCount + " 筆（可能重疊）", "machine-note"));
     } else {
@@ -942,7 +1029,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       appendRemoval(actions, url, label, true);
     });
     if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
-    if (sharedActive && sharedIndex?.total && !sharedIndex.failed && !sharedIndex.pending && !sharedIndex.capped &&
+    if (sharedActive && !draft && sharedIndex?.total && !sharedIndex.failed && !sharedIndex.pending && !sharedIndex.capped &&
         sharedIndex.counts.get(shared.key(record)) === 0) {
       const example = record.machine + "_" + record.id.replace(/^WH-/, "WH_") + "_01.jpg";
       actions.append(element("span", "請核對 test 內的檔名，例如 " + example, "machine-note issue-photo-hint"));
@@ -956,6 +1043,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
 
   function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
+    const cloudOnly = scope === "cloud";
     const version = issueVersion(record);
     Object.assign(article.dataset, { issueId: record.id, issueVersion: version, scope });
 
@@ -969,7 +1057,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const read = element("button", undefined, "issue-read-state");
     read.type = "button";
     const badges = element("div", undefined, "issue-badges");
-    badges.append(status, read);
+    badges.append(status);
+    if (!cloudOnly) badges.append(read);
     header.append(identity, badges);
 
     const description = element("div", undefined, "issue-description");
@@ -987,10 +1076,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       facts.append(field);
     }
     article.append(header, description, facts);
-    if (record.type === "部品NG") article.append(photoActions(record));
+    if (record.type === "部品NG") article.append(cloudOnly ? sharedPhotoControl(shared.key(record)) : photoActions(record));
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
     }
+    if (cloudOnly) return article;
     if (scope === "review") {
       const actions = element("div", undefined, "issue-actions");
       const approve = action("核准", () => review(record.id, "approved"), "primary-btn");
@@ -1035,7 +1125,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
 
   function updateReadStates() {
     renderUnreadCounts();
-    byId("dafu-module").querySelectorAll(".issue-result").forEach(renderReadStatus);
+    byId("dafu-module").querySelectorAll(".issue-result:not([data-scope=cloud])").forEach(renderReadStatus);
   }
 
   function renderLists() {
@@ -1165,11 +1255,21 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       resetBarcodeLookup();
       byId("issue-machine").value = machine.machine;
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
-      void refresh();
+      if (shared?.role() === "report") void refreshIssueListAfterEdit("issue-report-status");
+      else void refresh();
     } catch (error) {
       message("issue-report-status", error.message || "建立異常單失敗，請重試。", "error");
     } finally {
       submit.disabled = false;
+    }
+  }
+
+  async function refreshIssueListAfterEdit(statusId) {
+    const ok = await refresh();
+    if (shared?.role() !== "report") return;
+    if (ok) await scanListPhotos();
+    if (!ok || !sharedIndex) {
+      message(statusId, byId(statusId).textContent + " 請到異常單按「更新」確認同步。");
     }
   }
 
@@ -1184,7 +1284,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       message("issue-review-status", error.message || "審核失敗，請重試。", "error");
     } finally {
       reviewBusy = false;
-      await refresh();
+      await refreshIssueListAfterEdit("issue-review-status");
     }
   }
 
@@ -1207,6 +1307,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   if (shared) {
     updatePairControls();
     byId("issue-cloud-close").addEventListener("click", closeCloudPhotos);
+    window.addEventListener("pagehide", closeCloudPhotos);
     cloudDialog.addEventListener("close", () => { if (!cloudDialog.open) closeCloudPhotos(); });
     pairForm.addEventListener("submit", async event => {
       event.preventDefault();

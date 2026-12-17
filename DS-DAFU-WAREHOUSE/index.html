@@ -392,7 +392,7 @@
             <details id="issue-cloud-settings">
               <summary>OneDrive 雲端測試 · 裝置配對</summary>
               <form id="issue-cloud-pair" class="issue-fields" autocomplete="off">
-                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置只送出「部品NG」的機番和單號。兩種裝置都能查看張數及開啟連結，照片由 OneDrive 驗證權限。配對有效 30 天。</p>
+                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置會共用測試異常單內容、提報與審核資料。配對裝置可查看單據和照片預覽，請只配對可信任的裝置。配對有效 30 天。</p>
                 <label for="issue-cloud-code">一次性配對碼</label>
                 <input type="password" id="issue-cloud-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="330" required>
                 <button class="secondary-btn" type="submit">配對這台裝置</button>
@@ -412,7 +412,7 @@
               <button type="button" class="text-btn" id="issue-list-stop" hidden>停止偵測</button>
             </div>
           </div>
-          <p id="issue-cloud-manual" class="machine-note" hidden>「更新」只讀取最近一次手動掃描的張數，不會啟動 GitHub Actions。</p>
+          <p id="issue-cloud-manual" class="machine-note" hidden>「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。</p>
           <div id="issue-cloud-other" hidden></div>
           <div id="issue-record-list"></div>
         </div>
@@ -436,6 +436,7 @@
       </div>
       <p id="issue-cloud-caption"></p>
       <p class="machine-note" id="issue-cloud-status" role="status"></p>
+      <div id="issue-cloud-gallery" hidden></div>
       <div id="issue-cloud-links"></div>
     </dialog>
     <dialog id="issue-photo-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-title">

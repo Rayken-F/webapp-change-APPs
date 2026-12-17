@@ -9,7 +9,10 @@ const base = "https://warehouse.test/DS-DAFU-WAREHOUSE-BETA/";
 const ledger = "ds-dafu-public-beta:0.2:demo-ledger";
 const issues = ["部品損傷","單號異常","部品NG"].map((type, i) => ({
   type, id:"WH-00000"+(i+1), machine:i===2?"BETA-M02":"BETA-M01",
-  at: "2026-12-16T08:00:00Z", reportedBy: "private", description: "local-only",
+  at: "2026-12-16T08:00:00Z", reportedBy: "範例主管", description: "COVER刮傷",
+  reviewedAt:"2026-12-16T09:00:00Z",reviewedBy:"審核員",barcode:"DSP123456",
+  part:"1234",reference:"P123",fabrication:"AA1",tracking:"J01",item:"上蓋",spec:"C-1",
+  internalNote:"local-only",
   photoLinks: i===2 ? ["https://1drv.ms/i/private"] : [], status:i===2?"approved":"returned"
 }));
 const allRequests = [], errors = [];
@@ -34,6 +37,7 @@ async function open(browser, role) {
     // Simulate the final Apps Script ContentService JSON response.
     const reply = backend.post(body);
     if(corrupt && body.action==="photos") reply.drive="invalid.host/";
+    if(corrupt && body.action==="preview") reply.images=["https://example.com/a","javascript:void(0)"];
     return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:reply});
   });
   const page=await context.newPage();
@@ -101,7 +105,14 @@ async function open(browser, role) {
     assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
     assert.ok((await phone.page.locator("#issue-cloud-manual").innerText()).includes("不會啟動 GitHub Actions"));
     assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
-    assert.ok((await phone.page.locator(".issue-cloud-row").innerText()).includes("WH-000003"));
+    const cards=phone.page.locator(".issue-result[data-scope=cloud]");
+    assert.equal(await cards.count(),3);
+    const shared=cards.filter({hasText:"WH-000003"});
+    for(const s of ["BETA-M02","部品NG","COVER刮傷","範例主管","已核准","審核員","DSP123456","1234","P123","AA1","J01","上蓋","C-1"]){
+      assert.ok((await shared.innerText()).includes(s),s);
+    }
+    assert.equal(await cards.locator("a,button:not(.issue-cloud-open)").count(),0);
+    assert.equal(await phone.page.evaluate(k=>localStorage.getItem(k),ledger),null);
     assert.equal(await phone.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
     assert.equal(allRequests.some(r=>r.action==="photos"),false);
     if(process.env.DAFU_CAPTURES) {
@@ -134,11 +145,60 @@ async function open(browser, role) {
       }
       await client.close();
     }
+    const key="BETA-M02/WH-000003";
+    const imgs=await pc.page.evaluate(()=>["#09749a","#ac422c"].map((color,i)=>{
+      const c=document.createElement("canvas");
+      c.width=620; c.height=480;
+      const g=c.getContext("2d");
+      g.fillStyle=color; g.fillRect(0,0,c.width,c.height); g.fillStyle="white";
+      g.font="bold 40px sans-serif"; g.fillText("TEST  0"+(i+1),215,245);
+      return c.toDataURL("image/jpeg").split(",")[1];
+    }));
+    const previewScan=backend.publish(correct,true,{[key]:imgs});
+    assert.equal(previewScan.ok,true);
+    await phone.update("符合已登記異常單 2 張");
+    await pc.update("符合已登記異常單 2 張");
+    const oldDestinations=destinations.length;
+    for(const client of [pc,phone]){
+      const page=client.page;
+      await client.show();
+      const photo=page.locator("#issue-cloud-gallery img");
+      await photo.waitFor();
+      await photo.evaluate(el=>el.decode());
+      assert.ok((await photo.getAttribute("src")).endsWith(imgs[0]));
+      assert.equal(allRequests.at(-1).action,"preview");
+      assert.equal(await page.locator("#issue-cloud-links a").count(),0);
+      if(client===phone && process.env.DAFU_CAPTURES) await page.screenshot({path:process.env.DAFU_CAPTURES+"/preview.png"});
+      await page.getByRole("button",{name:"下一張"}).click();
+      assert.ok((await photo.getAttribute("src")).endsWith(imgs[1]));
+      await page.getByRole("button",{name:"放大",exact:true}).click();
+      assert.ok(await page.locator(".issue-cloud-stage").evaluate(e=>e.scrollWidth>e.clientWidth));
+      await page.getByRole("button",{name:"還原",exact:true}).click();
+      await page.locator(".issue-cloud-stage").evaluate(el=>{
+        for(const [type,x] of [["touchstart",60],["touchend",200]]) {
+          const point=new Touch({identifier:1,target:el,clientX:x,clientY:90});
+          el.dispatchEvent(new TouchEvent(type,{touches:type==="touchstart"?[point]:[],changedTouches:[point]}));
+        }
+      });
+      assert.ok((await photo.getAttribute("src")).endsWith(imgs[0]));
+      assert.ok(await page.locator("#issue-cloud-photos").evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+      await client.close();
+      assert.equal(await photo.count(),0);
+      assert.ok(!await page.evaluate(img=>JSON.stringify(localStorage).includes(img),imgs[0]));
+    }
+    assert.equal(destinations.length,oldDestinations);
     corrupt=true;
     await phone.show();
     await phone.page.locator("#issue-cloud-status[data-error=true]").waitFor();
     await phone.close();
     corrupt=false;
+    // A mobile draft with identical keys must not hide or mutate the reporting PC's card.
+    await phone.page.evaluate(([k,rows])=>localStorage.setItem(k,JSON.stringify({issues:rows})),[ledger,[{...issues[2],description:"local-only"}]]);
+    await phone.update("異常單 3 筆");
+    assert.ok((await shared.innerText()).includes("COVER刮傷"));
+    assert.ok((await phone.page.locator("#issue-record-list").innerText()).includes("local-only"));
+    await phone.page.evaluate(k=>localStorage.removeItem(k),ledger);
+    await phone.update("異常單 3 筆");
     backend.publish(correct.slice(0,1),true);
     await phone.show();
     await phone.page.getByText(/照片清單已變更/).waitFor();
@@ -171,13 +231,17 @@ async function open(browser, role) {
     await phone.page.click("#issue-cloud-forget");
     await phone.page.locator("#issue-cloud-pair:not([hidden])").waitFor({state:"attached"});
     for (const req of allRequests) {
-      assert.equal(req.version,"0.7.1");
-      assert.ok(["pair","list","photos"].includes(req.action));
-      if(req.action==="list"&&req.role==="view") assert.equal(req.keys,undefined);
+      assert.equal(req.version,"0.7.3");
+      assert.ok(["pair","list","photos","preview"].includes(req.action));
+      if(req.role==="view") {
+        assert.equal(req.keys,undefined);
+        assert.equal(req.records,undefined);
+      }
       if(req.action==="list"&&req.role==="report") assert.deepEqual(req.keys,["BETA-M02/WH-000003"]);
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);
     }
     assert.deepEqual(errors,[]);
+    console.log("PASS: full read-only cards, no attachments, mobile draft collision, lazy preview, swipe, zoom, cleanup, no sign-in requests");
     console.log("PASS: on-demand PC + touch links, exact per-issue order, two safe new tabs, no referrer, stale and revoked blocked");
     console.log("PASS: PC+phone with separate ledgers, correct issue, read-only viewer, no local data leak, stale/error/empty, reload and revoke");
   }finally{await browser.close();}

@@ -262,6 +262,13 @@
 #issue-cloud-pair input { width: 100%; min-width: 0; }
 #issue-cloud-note[data-error="true"] { color: var(--danger, #ff9aac); }
 #issue-cloud-other { margin: 14px 0; }
+#issue-cloud-other > strong { display: block; margin: 16px 0 10px; }
+.issue-result[data-scope="cloud"] > .issue-cloud-open { justify-self: start; }
+.issue-result[data-scope="cloud"] > .issue-photo-count { color: var(--muted); }
+@media (min-width: 340px) and (max-width: 600px) {
+  .issue-result[data-scope="cloud"] .issue-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .issue-result[data-scope="cloud"] .issue-facts > div:only-child { grid-column: 1 / -1; }
+}
 .issue-cloud-row {
   display: flex;
   flex-wrap: wrap;
@@ -311,3 +318,39 @@
 #issue-cloud-links a span { font-size: .9em; color: #e0d0ff; }
 #issue-cloud-links a:is(:focus-visible, :hover), .issue-cloud-open:hover { background: rgba(141, 99, 230, .42); }
 #issue-cloud-links a:focus-visible { outline-offset: -3px; }
+#issue-cloud-photos.has-preview { width: min(800px, calc(100% - 16px)); padding: 14px; }
+#issue-cloud-gallery { margin-top: 12px; }
+.issue-cloud-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: min(54dvh, 620px);
+  min-height: 150px;
+  background: #100e1c;
+  border-radius: 12px;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.issue-cloud-stage img { display: block; min-width: 0; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.issue-cloud-stage.zoomed {
+  display: block;
+  overflow: auto;
+  touch-action: auto;
+  overscroll-behavior: contain;
+}
+.issue-cloud-stage.zoomed img { width: 200%; max-width: none; height: auto; }
+.issue-cloud-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr .85fr;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.issue-cloud-controls button { min-height: 46px; padding: 6px 4px; font-size: .9rem; }
+.issue-cloud-controls button:disabled { opacity: .45; }
+#issue-cloud-gallery .text-btn { min-height: 44px; display: block; margin: 0 auto; font-size: .85rem; }
+@media (max-width: 385px) {
+  .issue-cloud-controls { gap: 4px; font-size: .84rem; }
+}
