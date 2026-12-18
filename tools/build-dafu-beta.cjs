@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.7.3";
+const version = "0.7.4";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -70,7 +70,7 @@ function sampleData() {
   };
 }
 
-function installDemo(sample) {
+function installDemo(sample, frontVersion) {
   // The Pages preview uses its own browser storage. It has no production endpoints.
   const storageKey = "ds-dafu-public-beta:0.2:demo-ledger";
   const issueUpdateKey = storageKey + ":issue-update";
@@ -157,12 +157,22 @@ function installDemo(sample) {
     return { parts, ledgerAvailable: true, planAvailable: !!parts.length, shippingEnabled: !!parts.length };
   }
 
+  function showVersion(status, serverVersion) {
+    const label = document.getElementById("warehouse-backend");
+    const badge = document.getElementById("warehouse-compatibility");
+    const match = serverVersion === frontVersion;
+    label.textContent = "後端 " + (serverVersion || status);
+    badge.hidden = !serverVersion;
+    badge.textContent = serverVersion ? (match ? "✓ 一致" : "不一致") : "";
+    badge.dataset.match = String(match);
+  }
+
   const syncFolder = createDafuSyncFolder(read, writeLedger);
   window.DS_PORTAL_CONTEXT = { embedded: true };
   window.DS_PORTAL_BRIDGE = {
     syncFolder,
     ...createDafuBetaOneDrive(),
-    photoIndex: createDafuPhotoIndex(),
+    photoIndex: createDafuPhotoIndex(frontVersion, showVersion),
     getSessionContext: () => ({
       token: "beta-ui-only",
       profile: { user: { account: "dafu-public-beta-020", displayName, role: manager ? "Manager" : "Operator" },
@@ -491,16 +501,22 @@ function render(dataForPreview = sampleData(), previewNote = "範例資料 · �
     return source.replaceAll(bridge, "window.DS_PORTAL_BRIDGE");
   };
   const script = ["(() => {", read("tools/dafu-beta-onedrive.js"), read("tools/dafu-beta-photo-index.js"), "if (finishDafuPhotoLogin()) return;",
-    `(${installDemo.toString()})(${data});`,
+    `(${installDemo.toString()})(${data}, ${JSON.stringify(version)});`,
     local(read(moduleDir + "app.js")), read(moduleDir + "issues.js"), read(moduleDir + "inventory.js"),
     local(read(moduleDir + "machines.js")), "})();"]
     .join("\n").replace(/<\/script/gi, "<\\/script");
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
-    read(moduleDir + "issues.css"), read(moduleDir + "glass.css")].join("\n");
+    read(moduleDir + "issues.css"), read(moduleDir + "glass.css"), read("tools/dafu-beta-version.css")].join("\n");
   return read(moduleDir + "index.html").replace(stripLinks, "")
     .replace(/<title>.*?<\/title>/, '<title>倉儲管理系統 BETA ' + version + '</title>')
     .replace("</head>", () => '<meta name="robots" content="noindex">\n<style>\n' + css + "\n</style>\n</head>")
-    .replace('id="warehouse-version" hidden></span>', 'id="warehouse-version">BETA ' + version + '</span>')
+    .replace('</h1>', ' <small class="beta-tag">BETA</small></h1>')
+    .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
+      `<span id="warehouse-version" role="status" aria-atomic="true">
+            <span>前端 ${version}</span>
+            <span id="warehouse-backend">後端 未配對</span>
+            <span id="warehouse-compatibility" hidden></span>
+          </span>`)
     .replace('id="warehouse-preview-note" class="machine-note" hidden></p>',
       () => 'id="warehouse-preview-note" class="machine-note">' + previewNote + '</p>')
     .replace("儲存後即可掃下一筆。斷線時資料留在此裝置，頁面開啟後會自動補送。",

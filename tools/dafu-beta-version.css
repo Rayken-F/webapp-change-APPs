@@ -1,0 +1,33 @@
+.warehouse-brand .beta-tag {
+  color: var(--accent);
+  font-size: .7em;
+  letter-spacing: .05em;
+}
+#warehouse-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+#warehouse-backend {
+  border-inline-start: 1px solid var(--glass-border);
+  padding-inline-start: 10px;
+  color: var(--text);
+  font-weight: 550;
+}
+#warehouse-compatibility {
+  padding: 3px 8px;
+  border-radius: 99px;
+  color: var(--warning);
+  background: rgba(255, 186, 92, .14);
+}
+#warehouse-compatibility[data-match="true"] {
+  color: var(--success);
+  background: rgba(99, 216, 166, .14);
+}
+@media (max-width: 680px) {
+  #warehouse-version { flex-basis: 100%; gap: 4px 7px; }
+  #warehouse-backend { padding-inline-start: 7px; }
+}

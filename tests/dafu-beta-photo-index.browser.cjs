@@ -16,7 +16,15 @@ const issues = ["部品損傷","單號異常","部品NG"].map((type, i) => ({
   photoLinks: i===2 ? ["https://1drv.ms/i/private"] : [], status:i===2?"approved":"returned"
 }));
 const allRequests = [], errors = [];
-let offline = false, corrupt = false;
+let offline = false, corrupt = false, serverVersion;
+async function header(page, backendText, result = "") {
+  const header = page.locator("#warehouse-version");
+  assert.ok((await header.innerText()).includes("前端 0.7.4"));
+  assert.equal(await header.locator("#warehouse-backend").innerText(), "後端 " + backendText);
+  const badge = header.locator("#warehouse-compatibility");
+  assert.equal(await badge.isVisible(), !!result);
+  assert.equal(await badge.textContent(), result);
+}
 const destinations = [];
 async function open(browser, role) {
   const mobile = role === "view";
@@ -36,6 +44,7 @@ async function open(browser, role) {
     if(offline)return route.abort();
     // Simulate the final Apps Script ContentService JSON response.
     const reply = backend.post(body);
+    if (body.action === "list" && serverVersion !== undefined) reply.serverVersion = serverVersion;
     if(corrupt && body.action==="photos") reply.drive="invalid.host/";
     if(corrupt && body.action==="preview") reply.images=["https://example.com/a","javascript:void(0)"];
     return route.fulfill({headers:{"Access-Control-Allow-Origin":"*"},json:reply});
@@ -44,6 +53,7 @@ async function open(browser, role) {
   page.setDefaultTimeout(5500);
   page.on("pageerror",e=>errors.push(e.message));
   await page.goto(base);
+  await header(page,"未配對");
   if(!mobile)await page.evaluate(([k,issues])=>localStorage.setItem(k,JSON.stringify({issues})),[ledger,issues]);
   const click=id=>page.locator("#"+id).click();
   const enter=async()=>{
@@ -105,6 +115,16 @@ async function open(browser, role) {
     assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
     assert.ok((await phone.page.locator("#issue-cloud-manual").innerText()).includes("不會啟動 GitHub Actions"));
     assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
+    for(const client of [pc,phone]) await header(client.page,"0.7.4","✓ 一致");
+    for (const [reported, label, badge] of [["0.7.5","0.7.5","不一致"], [null,"未回報版本",""],
+      ["<img onerror=x>","未回報版本",""], [undefined,"0.7.4","✓ 一致"]]) {
+      serverVersion = reported;
+      const start = allRequests.length;
+      await phone.update("異常單 3 筆");
+      assert.deepEqual(allRequests.slice(start).map(r=>r.action),["list"]);
+      await header(phone.page, label, badge);
+      assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
+    }
     const cards=phone.page.locator(".issue-result[data-scope=cloud]");
     assert.equal(await cards.count(),3);
     const shared=cards.filter({hasText:"WH-000003"});
@@ -117,6 +137,7 @@ async function open(browser, role) {
     assert.equal(allRequests.some(r=>r.action==="photos"),false);
     if(process.env.DAFU_CAPTURES) {
       for(const [kind,client] of [["desktop",pc],["mobile",phone]]) {
+        await client.page.screenshot({path:process.env.DAFU_CAPTURES+"/header-"+kind+".png"});
         await client.page.addStyleTag({content:".warehouse-header-wrap { position: static!important; }"});
         await client.page.locator("#issue-records").screenshot({path:process.env.DAFU_CAPTURES+"/cloud-"+kind+".png"});
       }
@@ -204,6 +225,7 @@ async function open(browser, role) {
     await phone.page.getByText(/照片清單已變更/).waitFor();
     await phone.close();
     await phone.page.reload();
+    await header(phone.page,"待確認（開啟異常單）");
     await phone.enter();
     await phone.wait("符合已登記異常單 1 張");
     assert.equal(await phone.page.locator(".issue-cloud-open").count(),1);
@@ -213,6 +235,7 @@ async function open(browser, role) {
     assert.equal(await phone.page.locator(".issue-cloud-open").count(),0);
     offline=true;
     await phone.update("連不上");
+    await header(phone.page,"查詢失敗");
     assert.deepEqual(await phone.counts(),[]);
     offline=false;
     backend.publish([]);
@@ -226,12 +249,14 @@ async function open(browser, role) {
     await phone.page.locator("#issue-cloud-status").filter({hasText:"撤銷"}).waitFor();
     await phone.close();
     await phone.update("撤銷");
+    await header(phone.page,"授權失效");
     assert.deepEqual(await phone.counts(),[]);
     await phone.page.locator("#issue-cloud-settings summary").click();
     await phone.page.click("#issue-cloud-forget");
     await phone.page.locator("#issue-cloud-pair:not([hidden])").waitFor({state:"attached"});
+    await header(phone.page,"未配對");
     for (const req of allRequests) {
-      assert.equal(req.version,"0.7.3");
+      assert.equal(req.version,"0.7.4");
       assert.ok(["pair","list","photos","preview"].includes(req.action));
       if(req.role==="view") {
         assert.equal(req.keys,undefined);
@@ -241,6 +266,7 @@ async function open(browser, role) {
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);
     }
     assert.deepEqual(errors,[]);
+    console.log("PASS: header matches only validated versions, mismatch, missing, malformed, offline, reload, revoke, forget, single request");
     console.log("PASS: full read-only cards, no attachments, mobile draft collision, lazy preview, swipe, zoom, cleanup, no sign-in requests");
     console.log("PASS: on-demand PC + touch links, exact per-issue order, two safe new tabs, no referrer, stale and revoked blocked");
     console.log("PASS: PC+phone with separate ledgers, correct issue, read-only viewer, no local data leak, stale/error/empty, reload and revoke");

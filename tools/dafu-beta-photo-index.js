@@ -2,7 +2,9 @@
 
 // Keep the original pairing. Only the reporting device can publish card fields.
 // Fetch previews on demand, never put them in the browser's ledger.
-function createDafuPhotoIndex() {
+function createDafuPhotoIndex(frontVersion, showVersion) {
+  let lookup = 0;
+  let previewVersion = frontVersion;
   const storage = "ds-dafu-public-beta:071:test-device";
   const format = /^([\w-]{20,256})\.([a-f0-9]{64})$/;
   const issueKey = /^[A-Z0-9][A-Z0-9.-]{0,39}\/WH-\d{6}$/;
@@ -12,7 +14,7 @@ function createDafuPhotoIndex() {
     limit: "測試版最多登記 100 筆異常單。",
     records: "異常單資料不完整，請確認機番、單號和提報時間。",
     capacity: "測試專案儲存空間不足，本次未同步。原始資料仍保留在登記電腦。",
-    invalid: "請確認原 Apps Script 部署已更新為 0.7.3。",
+    invalid: "請確認原 Apps Script 部署已更新為 " + frontVersion + "。",
     stale: "照片清單已變更，請關閉後按「更新」再試。",
     busy: "雲端正在更新，請稍後再試。"
   };
@@ -23,7 +25,14 @@ function createDafuPhotoIndex() {
     } catch {}
     return null;
   }
-  async function post(id, input, signal, version = "0.7.3") {
+  function resetVersion() {
+    lookup++;
+    previewVersion = frontVersion;
+    showVersion(device() ? "待確認（開啟異常單）" : "未配對");
+  }
+  resetVersion();
+
+  async function post(id, input, signal, version = frontVersion) {
     let result;
     try {
       const response = await fetch("https://script.google.com/macros/s/" + id + "/exec", {
@@ -39,16 +48,18 @@ function createDafuPhotoIndex() {
     }
     signal.throwIfAborted();
     if (result?.ok !== true) {
-      // While the owner upgrades the deployment, keep the existing count-only
-      // protocol working. Never retry a denied grant or a preview request.
-      if (version === "0.7.3" && result?.error === "invalid" && ["list","pair","photos"].includes(input.action)) {
-        const { records, ...legacy } = input;
-        const data = await post(id, legacy, signal, "0.7.1");
-        return { ...data, legacy: true };
+      // Only retry an unsupported protocol, never a denied grant or preview.
+      if (result?.error === "invalid" && ["list","pair","photos"].includes(input.action)) {
+        if (version === frontVersion) return post(id, input, signal, "0.7.3");
+        if (version === "0.7.3") {
+          const { records, ...legacy } = input;
+          const data = await post(id, legacy, signal, "0.7.1");
+          return { ...data, legacy: true };
+        }
       }
       throw new Error(Object.hasOwn(messages, result?.error) ? messages[result.error] : "雲端回覆異常，請稍後再試。");
     }
-    return result;
+    return input.action === "list" ? { ...result, protocol: version } : result;
   }
   async function pair(code, signal) {
     // A device code must be distinct from the private Actions job setting.
@@ -58,6 +69,7 @@ function createDafuPhotoIndex() {
     const { role, token } = await post(id, { action: "pair", code }, signal);
     if (!["report", "view"].includes(role) || !/^[a-f0-9]{64}$/.test(token)) throw new Error("配對回覆異常。");
     localStorage.setItem(storage, JSON.stringify({ role, id, token }));
+    resetVersion();
   }
   function key(record) {
     return record.machine.trim().toUpperCase() + "/" + record.id.trim().toUpperCase();
@@ -78,7 +90,26 @@ function createDafuPhotoIndex() {
     }
     return row;
   }
+  // Reuse the authenticated list request. Never infer a version from the request
+  // protocol, an older response or the presence of a device token.
   async function read(records, signal, refresh) {
+    const request = ++lookup;
+    showVersion("查詢中…");
+    try {
+      const { protocol, ...data } = await readList(records, signal, refresh);
+      signal.throwIfAborted();
+      if (lookup === request) {
+        previewVersion = protocol;
+        showVersion("未回報版本", data.serverVersion);
+      }
+      return data;
+    } catch (error) {
+      if (lookup === request) showVersion(!device() ? "未配對" :
+        error.message === messages.access ? "授權失效" : "查詢失敗");
+      throw error;
+    }
+  }
+  async function readList(records, signal, refresh) {
     const current = device();
     if (!current) throw new Error("請重新配對這台裝置。");
     const { id, role, token } = current;
@@ -112,14 +143,17 @@ function createDafuPhotoIndex() {
         !Number.isSafeInteger(data.reports.at) || data.reports.at <= 0)) invalid();
     const reports = (data.reports?.rows || []).map(card);
     if (new Set(reports.map(key)).size !== reports.length || reports.some(r => r.type === "部品NG" && !counts.has(key(r)))) invalid();
-    return { counts, openable, previews, reports, legacy: data.legacy === true, syncedAt: data.reports?.at, at: data.at, total: data.total, failed: data.failed,
+    const serverVersion = typeof data.serverVersion === "string" && /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(data.serverVersion)
+      ? data.serverVersion : null;
+    return { counts, openable, previews, reports, serverVersion, protocol: data.protocol,
+      legacy: data.legacy === true, syncedAt: data.reports?.at, at: data.at, total: data.total, failed: data.failed,
       pending: data.pending === true, capped: data.capped === true, matched };
   }
   async function preview(key, at, count, signal) {
     const current = device();
     if (!current) throw new Error(messages.access);
     const { id, role, token } = current;
-    const data = await post(id, { action: "preview", role, token, key, at }, signal);
+    const data = await post(id, { action: "preview", role, token, key, at }, signal, previewVersion);
     if (device()?.token !== token) throw new Error(messages.access);
     if (data.key !== key || data.at !== at || !Array.isArray(data.images) || data.images.length !== count ||
         !count || count > 12) throw new Error(messages.stale);
@@ -153,5 +187,14 @@ function createDafuPhotoIndex() {
     if (links.size !== count) throw new Error(messages.stale);
     return Array.from(links);
   }
-  return { role: () => device()?.role, changed: event => !event.key || event.key === storage, pair, read, key, photos, preview, forget: () => localStorage.removeItem(storage) };
+  function changed(event) {
+    if (event.key && event.key !== storage) return false;
+    resetVersion();
+    return true;
+  }
+  function forget() {
+    localStorage.removeItem(storage);
+    resetVersion();
+  }
+  return { role: () => device()?.role, changed, pair, read, key, photos, preview, forget };
 }
