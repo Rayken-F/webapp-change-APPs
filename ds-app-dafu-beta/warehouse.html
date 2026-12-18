@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲管理 · BETA 0.8.2</title>
+  <title>大福倉儲管理 · BETA 0.8.3</title>
 
 
 
@@ -1068,6 +1068,69 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 }
 
 #copy-top {display:none}
+/* Allow the back button and the machine identity to scroll together. */
+.warehouse-header-wrap:has(~ #machine-browser:not([hidden]) #machine-resume:not([hidden])) {position:static}
+.link-import {margin-bottom:14px;padding:0 16px}
+.link-import summary {cursor:pointer;padding:14px 0;color:var(--accent);font-weight:650}
+.link-import[open] {padding-bottom:16px}
+.link-import textarea {display:block;width:100%;margin:8px 0;resize:vertical}
+.link-import button {margin:10px 8px 0 0}
+.link-badge {display:block;overflow-wrap:anywhere;max-width:16ch;color:var(--success);padding:0 3px 5px}
+.machine-parts {margin-top:14px;padding:18px;overflow-wrap:anywhere}
+.parts-heading,#parts-picker,#parts-pages {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.parts-heading {justify-content:space-between}
+.parts-heading h2 {font-size:1.2rem}
+#parts-picker {margin-top:12px}
+#parts-picker select {min-height:44px;width:auto;max-width:100%;font-variant-numeric:tabular-nums}
+#parts-clear {min-height:44px}
+.machine-parts .machine-note {margin-top:10px}
+#parts-results label {display:block;margin:16px 0 6px}
+#parts-count {scroll-margin-top:10px;padding-bottom:12px}
+#parts-rows details {border-top:1px solid var(--line)}
+#parts-rows summary {
+  display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;
+  gap:10px;cursor:pointer;padding:14px 3px;list-style:none;
+}
+#parts-rows summary::-webkit-details-marker {display:none}
+#parts-rows summary::before {content:"›";font-size:1.4rem;text-align:center;color:var(--accent)}
+#parts-rows details[open] summary::before {transform:rotate(90deg)}
+#parts-rows summary strong {color:var(--focus)}
+#parts-rows small {display:block;color:var(--muted);font-weight:400;margin-top:4px;font-size:.84rem}
+#parts-rows summary:is(:hover,:focus-visible) {background:rgba(218,193,247,.06)}
+.parts-qty {font-variant-numeric:tabular-nums;text-align:right;font-weight:700}
+.parts-line {
+  display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:12px;padding:12px 14px;
+  font-size:.88rem;line-height:1.5;background:rgba(14,12,31,.25);margin-bottom:5px;border-radius:9px;
+}
+.parts-line strong {text-align:right}
+#parts-pages {justify-content:center;margin-top:12px}
+@media(max-width:850px) {
+  .parts-line {grid-template-columns:1fr;gap:4px}
+  .parts-line strong {text-align:left}
+  .machine-parts {padding:14px}
+  #parts-rows summary {gap:7px;font-size:.91rem;padding-inline:0}
+  #parts-rows small {font-size:.77rem}
+}
+@media(max-width:680px) {
+  #machine-resume {min-height:calc(100dvh - 68px);padding-top:6px}
+  #machine-resume .resume-facts {margin:8px 0 0}
+  #machine-resume #resume-machine {font-size:1.35rem}
+  #parts-picker {margin-top:8px}
+  #parts-picker select {flex:1;min-width:0}
+  #parts-picker:has(#parts-clear:not([hidden])) select {flex-basis:100%}
+  #parts-picker:has(#parts-clear:not([hidden])) #parts-clear {order:-1;margin-left:auto}
+  #parts-picker:has(#parts-clear:not([hidden])) label {order:-2}
+  #parts-results label {margin-top:10px}
+  #parts-pages {padding-inline:0}
+}
+@media(max-width:400px) {
+  #parts-rows summary {grid-template-columns:14px 1fr}
+  .parts-qty {grid-column:2;text-align:left}
+  #parts-rows .parts-qty small {display:inline;margin-left:8px}
+}
+@media(max-width:365px) {
+  #parts-picker select {flex-basis:100%}
+}
 /* Reserve space below the scroll area for navigation on small screens. */
 @media(max-width:1220px) {
   #dafu-module:has(#issue-view[hidden]) {
@@ -1127,7 +1190,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           <h1>大福倉儲 <span class="beta-tag">BETA</span></h1>
         </div>
         <div class="warehouse-meta">
-          <span id="warehouse-version"><span>前端 0.8.2</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>
+          <span id="warehouse-version"><span>前端 0.8.3</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>
           <span class="warehouse-pill" id="warehouse-user" hidden></span>
           <span class="warehouse-notification" id="warehouse-notification" role="img"
                 aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
@@ -1154,13 +1217,21 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
     <main class="workspace machine-workspace" id="machine-browser">
       <section id="machine-list" aria-labelledby="machine-list-title">
         <header class="machine-heading machine-list-heading">
-          <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project">生產計劃表 · 唯讀</p></div>
+          <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project">生產計劃表 · 點選機番查看共用料件</p></div>
           <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
         </header>
+        <details class="card link-import" id="link-import">
+          <summary>貼上機番與製番對照</summary>
+          <label for="link-input">從 Excel 複製「機番、製番、追番」三欄。追番可留空，代表整個製番。</label>
+          <textarea id="link-input" rows="3" maxlength="60000" autocomplete="off" spellcheck="false" placeholder="每行一組，欄位用 Tab 分隔"></textarea>
+          <p class="machine-note">同一機番可分多行。只取代有填製番的機台，重新整理或登出後清除。資料不會上傳。</p>
+          <button type="button" class="secondary-btn" id="link-apply" disabled>套用試配</button>
+          <span role="status" id="link-feedback" class="machine-note"></span>
+        </details>
         <div class="card machine-list-card">
           <div class="machine-search">
-            <label for="machine-search">搜尋機番、機型或日期</label>
-            <input id="machine-search" type="search" autocomplete="off" placeholder="輸入機番、機型或日期">
+            <label for="machine-search">搜尋機番、機型、日期或試配製番</label>
+            <input id="machine-search" type="search" autocomplete="off" placeholder="點選機番查看料件清單">
             <p id="machine-list-status" class="machine-note" role="status"></p>
           </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
@@ -1181,8 +1252,31 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
             <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
           </dl>
-          <p class="machine-note">此副本尚無機番與料件對照。可從「選單」另查料件資料庫。</p>
           <div id="resume-issues" hidden></div>
+        </div>
+        <div class="card machine-parts" id="machine-parts">
+          <div class="parts-heading">
+            <h2>料件清單</h2>
+            <button type="button" class="secondary-btn" id="parts-refresh">更新料件</button>
+          </div>
+          <p id="parts-state" class="machine-note" role="status"></p>
+          <div id="parts-picker" hidden>
+            <label for="parts-fab">製番</label>
+            <select id="parts-fab"></select>
+            <button type="button" class="text-btn" id="parts-clear">清除試配</button>
+          </div>
+          <div id="parts-results" hidden>
+            <p class="machine-note">採購量僅供核對，單機需求量待確認。共用製番請勿重複計算。</p>
+            <label for="parts-search">搜尋料號、品名、追番或採購單</label>
+            <input type="search" id="parts-search" autocomplete="off" placeholder="可用空格組合關鍵字">
+            <p id="parts-count" class="machine-note" role="status"></p>
+            <div id="parts-rows"></div>
+            <div id="parts-pages" class="inventory-pagination">
+              <button type="button" class="secondary-btn" id="parts-prev">上一頁</button>
+              <span id="parts-page"></span>
+              <button type="button" class="secondary-btn" id="parts-next">下一頁</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
@@ -1445,9 +1539,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   const back = document.getElementById("return-to-portal");
   back.addEventListener("click", api.back);
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
-  document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
+  document.getElementById("warehouse-compatibility").textContent = "✓ 相容";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試 · "+(api.viewTimer ? "UI 3" : "請重新整理工作台");
+  note.textContent = "計劃與料件唯讀 · 異常單測試";
 })({"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"catalog":{"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"}]}});
 if(!window.warehouse080) return;
   const issueTabs = document.querySelector("#issue-view .issue-tabs");
@@ -2586,6 +2680,232 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   };
 };
 
+// Inputs come from the two read-only, DS-authorized test projections. No inferred
+// matches, stock updates, local storage or network submission of trial links.
+function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
+  const links=new Map(); // machine -> fabrication -> tracking codes (empty = whole fabrication)
+  const fab=$("parts-fab"), search=$("parts-search"), state=$("parts-state");
+  let machine, rows=[], page=0, generation=0, shared="";
+  // Pin the agreed shared preview to this test plan only. SHA-256 over
+  // JSON.stringify([sorted machine IDs, chosen fabrication]) avoids publishing
+  // the IDs in Pages. DS authorization remains mandatory for both projections.
+  async function sharedForCopy(machines,choices) {
+    if (!crypto.subtle) return "";
+    const names=machines.map(item=>item.machine).sort();
+    const expected="3ced5ec624f16c41e85d31c3252be28e215dedada5703047d7a1613232151477";
+    const results=await Promise.all([...choices.keys()].map(async code=>{
+      const input=new TextEncoder().encode(JSON.stringify([names,code]));
+      const digest=await crypto.subtle.digest("SHA-256",input);
+      const hex=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
+      return hex===expected?code:"";
+    }));
+    return results.find(Boolean)||"";
+  }
+  function label(key) {
+    return Array.from(links.get(key)||[],([code,tracks])=>
+      code+(tracks.size?"（追番 "+[...tracks].join("、")+"）":"")).join("、");
+  }
+  function parse(text,items) {
+    const known=new Set(plan().map(p=>p.machine)), available=new Map(), result=new Map();
+    for (const row of items) {
+      if (!row.fabrication) continue;
+      if (!available.has(row.fabrication)) available.set(row.fabrication,new Set());
+      available.get(row.fabrication).add(row.tracking);
+    }
+    text.split(/\r\n?|\n/).forEach((line,index)=>{
+      if (!line.trim()) return;
+      const columns=line.split("\t").map(s=>s.trim());
+      const [key,code,track=""]=columns;
+      if (!index && key==="機番" && ["製番","製番代號"].includes(code)) return;
+      function reject(msg){ throw Error("第 "+(index+1)+" 行"+msg+"，本次未套用。"); }
+      if (columns.length<2 || columns.length>3) reject("請複製兩欄或三欄");
+      if (!known.has(key)) reject("查無此機番");
+      if (!code && !track) return;
+      if (!available.has(code)) reject("查無此製番");
+      if (track && !available.get(code).has(track)) reject("追番與製番不符，請保留開頭的 0");
+      if (!result.has(key)) result.set(key,new Map());
+      const group=result.get(key);
+      if (group.has(code) && Boolean(group.get(code).size)!==Boolean(track))
+        reject("同一組機番與製番不能同時指定全部及部分追番");
+      if (!group.has(code)) group.set(code,new Set());
+      if (track) group.get(code).add(track);
+    });
+    if (!result.size) throw Error("請至少填妥一組機番與製番。");
+    return result;
+  }
+  const input=$("link-input"), feedback=$("link-feedback");
+  input.oninput=()=>{feedback.textContent="";};
+  $("link-apply").onclick=async()=>{
+    const epoch=generation;
+    const button=$("link-apply");
+    button.disabled=input.disabled=true;
+    feedback.textContent="正在核對測試副本…";
+    try {
+      const data=await read(false);
+      if (epoch!==generation) return;
+      const parsed=parse(input.value,data.items);
+      for (const [key,group] of parsed) links.set(key,group);
+      input.value="";
+      renderPlan();
+      feedback.textContent="已試配 "+parsed.size+" 台。點選機番查看料件。";
+    } catch (e) {
+      feedback.textContent=e.message;
+    } finally {
+      if (epoch!==generation) feedback.textContent="畫面已切換，本次未套用。";
+      input.disabled=false;
+      button.disabled=!plan() || $("refresh-machines").disabled;
+    }
+  };
+
+  function render() {
+    const override=links.get(machine);
+    const group=override || (shared?new Map([[shared,new Set()]]):null);
+    const selected=rows.filter(row=>{
+      const tracks=group?.get(row.fabrication);
+      return tracks && (!tracks.size || tracks.has(row.tracking));
+    });
+    $("parts-clear").hidden=!override;
+    $("parts-clear").textContent=shared?"恢復共用":"清除試配";
+    $("parts-results").hidden=!selected.length;
+    $("parts-rows").replaceChildren();
+    if (!group) {
+      state.textContent="製番待確認。選擇製番即可試看採購明細，重新整理或登出後清除。";
+      return;
+    }
+    state.textContent=override?"本頁試配 · "+label(machine)+" · 重新整理或登出後清除":
+      "共用料件 · 例外機台可改選製番試配。";
+    // Never show a partial list if a refreshed copy dropped one of the keys.
+    for (const [code,tracks] of group) {
+      const present=new Set(selected.filter(r=>r.fabrication===code).map(r=>r.tracking));
+      if (present.size && [...tracks].every(t=>present.has(t))) continue;
+      $("parts-results").hidden=true;
+      state.textContent+="。此副本缺少對應製番或追番，請重新確認對照。";
+      return;
+    }
+    // Count only matching purchase lines, once each. Preserve all spec variants
+    // and keep blank units separate from known units, even for the same part.
+    const filtered=matches(search,selected);
+    const grouped=new Map();
+    for (const row of filtered) {
+      const key=JSON.stringify([row.partNumber,row.unit]);
+      if (!grouped.has(key)) grouped.set(key,[]);
+      grouped.get(key).push(row);
+    }
+    const pages=Math.max(1,Math.ceil(grouped.size/size));
+    page=Math.min(page,pages-1);
+    $("parts-pages").hidden=pages===1;
+    $("parts-prev").disabled=!page;
+    $("parts-next").disabled=page+1===pages;
+    $("parts-page").textContent="第 "+(page+1)+"／"+pages+" 頁";
+    $("parts-count").textContent=filtered.length?
+      (search.value.trim()?"篩選後 ":"")+new Set(filtered.map(r=>r.partNumber)).size+
+      " 個料號 · "+filtered.length+" 筆採購明細 · 展開料號核對規格與單號":
+      "沒有符合關鍵字的料件。";
+    const quantity=n=>n.toLocaleString("zh-TW",{maximumFractionDigits:10});
+    for (const lines of [...grouped.values()].slice(page*size,(page+1)*size)) {
+      const first=lines[0], units=first.unit||"單位未填";
+      const names=new Set(lines.map(r=>r.item));
+      const total=lines.reduce((sum,r)=>sum+r.quantity,0);
+      const detail=element("details"), summary=element("summary");
+      const info=element("span");
+      info.append(element("strong",first.partNumber),
+        element("small",names.size===1?first.item:names.size+" 種品名規格"));
+      const amount=element("span",quantity(total)+" "+units,"parts-qty");
+      amount.append(element("small",lines.length+" 筆採購量合計"));
+      summary.append(info,amount);
+      detail.append(summary);
+      for (const r of lines) {
+        const line=element("div",undefined,"parts-line");
+        const description=element("span",r.item);
+        description.append(element("small",[r.category,r.type,r.spec].filter(Boolean).join(" · ")));
+        line.append(description,
+          element("span",r.fabrication+" · 追番 "+(r.tracking||"未填")),
+          element("span",r.purchase+" · 項次 "+r.line),
+          element("strong",quantity(r.quantity)+" "+units));
+        detail.append(line);
+      }
+      $("parts-rows").append(detail);
+    }
+  }
+  fab.onchange=()=>{
+    if (!fab.value) return;
+    feedback.textContent="";
+    if (fab.value===shared) links.delete(machine);
+    else links.set(machine,new Map([[fab.value,new Set()]]));
+    search.value="";
+    page=0;
+    render();
+  };
+  $("parts-clear").onclick=()=>{
+    feedback.textContent="";
+    links.delete(machine);
+    fab.disabled=false;
+    fab.value=shared;
+    fab.options[0].text="選擇製番";
+    search.value="";
+    render();
+    fab.focus();
+  };
+  search.oninput=()=>{page=0;render();};
+  for (const [id,step] of [["parts-prev",-1],["parts-next",1]]) {
+    $(id).onclick=()=>{
+      page+=step;
+      render();
+      $("parts-count").scrollIntoView({block:"start"});
+    };
+  }
+  function leave() {
+    generation++;
+    rows=[];
+    shared="";
+    machine=null;
+    $("parts-rows").replaceChildren();
+    $("parts-results").hidden=$("parts-picker").hidden=true;
+    fab.replaceChildren();
+    state.textContent=search.value="";
+  }
+  async function open(key,force=false) {
+    leave();
+    machine=key;
+    page=0;
+    const epoch=generation;
+    const refresh=$("parts-refresh");
+    refresh.disabled=true;
+    state.textContent="正在讀取製番與料件…";
+    try {
+      const data=await read(force);
+      if (epoch!==generation) return;
+      rows=data.items;
+      const choices=new Map();
+      for (const {fabrication} of rows) {
+        if (fabrication) choices.set(fabrication,(choices.get(fabrication)||0)+1);
+      }
+      if (!choices.size) throw Error("料件副本沒有製番。");
+      const common=await sharedForCopy(plan(),choices);
+      if (epoch!==generation) return;
+      shared=common;
+      const current=links.get(key);
+      const single=current?.size===1 && !current.values().next().value.size;
+      fab.disabled=!!current && !single;
+      fab.append(new Option(fab.disabled?"已套用對照表":"選擇製番",""));
+      fab.options[0].disabled=true;
+      for (const [code,count] of [...choices].sort(([a],[b])=>a.localeCompare(b))) {
+        fab.append(new Option(code+" · "+count+" 筆"+(code===shared?"（共用）":""),code));
+      }
+      if (single && choices.has(current.keys().next().value)) fab.value=current.keys().next().value;
+      else if (!current && shared) fab.value=shared;
+      $("parts-picker").hidden=false;
+      render();
+    } catch (e) {
+      if (epoch===generation) state.textContent=e.message+" 請按「更新料件」重試。";
+    } finally {
+      if (epoch===generation) refresh.disabled=false;
+    }
+  }
+  $("parts-refresh").onclick=()=>open(machine,true);
+  return {open,leave,label};
+}
+
 // Only the DS test shell uses this read-only projection. Never persist the copy in browser storage.
 (() => {
   const bridge=window.warehouse080, {profile}=bridge.getSessionContext();
@@ -2609,10 +2929,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   $("warehouse-user").hidden=false;
   $("dafu-module").hidden=false;
 
-  const matches=(input,rows)=>{
+  const matches=(input,rows,extra=()=>"")=>{
     const words=input.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
     return rows.filter(row=>{
-      const line=Object.values(row).join("\n").toUpperCase();
+      const line=(Object.values(row).join("\n")+"\n"+extra(row)).toUpperCase();
       return words.every(word=>line.includes(word));
     });
   };
@@ -2625,6 +2945,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   let plan, catalog, page=0, lastTrigger, scrollYBefore;
   const size=25;
   const module=$("dafu-module");
+  const machineParts=createMachineParts({
+    $,element,matches,size,plan:()=>plan,renderPlan,
+    read:force=>bridge.readCopy(account,"catalog",force)
+  });
   function scrollCopy(y){
     const inner=getComputedStyle(module).overflowY==="auto";
     module.scrollTop=inner?y:0;
@@ -2632,6 +2956,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   }
   $("copy-top").onclick=()=>scrollCopy(0);
   function showPlan(){
+    machineParts.leave();
+    if (!$("machine-resume").hidden) renderPlan();
     $("machine-resume").hidden=true;
     $("machine-list").hidden=false;
   }
@@ -2644,17 +2970,19 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     $("resume-delivery").textContent=item.deliveryDate;
     $("machine-list").hidden=true;
     $("machine-resume").hidden=false;
+    machineParts.open(item.machine);
     scrollCopy(0);
     $("resume-machine").focus({preventScroll:true});
+    if (matchMedia("(max-width:680px)").matches) $("machine-resume").scrollIntoView({block:"start"});
   }
   $("back-to-machines").onclick=()=>{
     showPlan();
-    lastTrigger?.focus({preventScroll:true});
+    (lastTrigger?.isConnected?lastTrigger:$("machine-search")).focus({preventScroll:true});
     scrollCopy(scrollYBefore);
   };
   function renderPlan(){
     if (!plan) return;
-    const list=matches($("machine-search"),plan);
+    const list=matches($("machine-search"),plan,item=>machineParts.label(item.machine));
     const body=$("machine-rows");
     $("machine-list-status").textContent="顯示 "+list.length+"／"+plan.length+" 台";
     if (!list.length) return empty(body,4,"沒有符合的機台。");
@@ -2663,7 +2991,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       const button=element("button",item.machine,"machine-link");
       button.type="button";
       button.onclick=()=>openMachine(item,button);
-      row.insertCell().append(button);
+      if (lastTrigger?.textContent===item.machine) lastTrigger=button;
+      const cell=row.insertCell(),label=machineParts.label(item.machine);
+      cell.append(button);
+      if (label) cell.append(element("small","試配 "+label,"link-badge"));
       row.append(element("td",item.model,item.model==="流用"?"machine-model-reused":""),
         element("td",item.startDate),element("td",item.deliveryDate));
       return row;
@@ -2706,7 +3037,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
-    if (isPlan) showPlan();
+    if (isPlan) { showPlan(); $("link-apply").disabled=true; }
     if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
       const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
@@ -2733,7 +3064,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       else { catalog=null; $("inventory-pagination").hidden=true; }
       status.textContent=error.message+" 請按「"+refresh.textContent+"」重試。";
       empty(body,isPlan?4:5,"未載入測試副本。");
-    } finally { refresh.disabled=false; }
+    } finally {
+      refresh.disabled=false;
+      if (isPlan) $("link-apply").disabled=!plan || $("link-input").disabled;
+    }
   }
   $("machine-search").oninput=renderPlan;
   $("refresh-machines").onclick=()=>load(true,true);
@@ -2759,6 +3093,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   for(const name of Object.keys(views)){
     $("show-"+name).onclick=()=>{
       sidebar.close();
+      machineParts.leave();
       for(const [k,id] of Object.entries(views)){
         $(id).hidden=name!==k;
         $("show-"+k).setAttribute("aria-pressed",String(name===k));
