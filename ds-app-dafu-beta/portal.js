@@ -44,7 +44,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=082-ui2";
+  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=082-ui3";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -121,6 +121,12 @@
     busy(false);
     status(message,!!message);
   }
+  function requireIdentity(s,user) {
+    if ((s.account && s.account !== user.account) || (s.role && s.role !== user.role)) throw failure("CHANGED");
+  }
+  function invalidSession(error) {
+    return ["DENIED","ROLE","SESSION","CHANGED","REVIEW_DENIED","INVALID"].includes(error.code);
+  }
   async function query(s, action, args={}) {
     valid(s);
     const controller = new AbortController();
@@ -141,7 +147,7 @@
           !["OPERATOR","MANAGER"].includes(user.role) || data.canReview !== (user.role==="MANAGER"))
         throw failure("INVALID");
       valid(s);
-      if ((s.account && s.account !== user.account) || (s.role && s.role !== user.role)) throw failure("CHANGED");
+      requireIdentity(s,user);
       s.checkedAt=Date.now();
       return data;
     } catch (err) {
@@ -151,7 +157,49 @@
       requests.delete(controller);
     }
   }
-  function openModule() {
+  // Start this separately authorized read alongside plan only after a successful
+  // DS login. A reused token must first pass the warehouse's own identity check.
+  function preloadCatalog(s,epoch) {
+    if (document.hidden || navigator.connection?.saveData) return;
+    const entry={};
+    s.cache.set("catalog",entry);
+    entry.pending=query(s,"catalog").then(data=>{
+      if (generation!==epoch) throw failure("SESSION");
+      requireIdentity(s,data.user);
+      if (!Array.isArray(data.items) || !Number.isInteger(data.distinct)) throw failure("COPY_DATA");
+      entry.at=Date.now();
+      entry.value=data;
+      entry.pending=null;
+      return data;
+    });
+    // Failure of an optional read must not block the plan. Only an explicit
+    // session failure closes this login, never a newer one.
+    entry.pending.catch(error=>{
+      if (s.cache.get("catalog")===entry) s.cache.delete("catalog");
+      if (generation===epoch && invalidSession(error)) logout(error.message);
+    });
+  }
+  function showTimings(t) {
+    const seconds=ms=>(ms/1000).toFixed(1)+" 秒";
+    const wait=ms=>ms<100 ? "不到 0.1 秒" : seconds(ms);
+    const lines=[
+      (t.direct ? "DS 登入 "+seconds(t.verified-t.start) : "沿用登入")+" · "+
+        (t.plan ? "權限與機台清單 " : "倉管驗證 ")+seconds(t.menu-t.verified),
+      "到工作台 "+seconds(t.menu-t.start)
+    ];
+    if (t.machineAt) lines.push("進入倉儲到機台顯示 "+wait(t.machineAt-t.enter));
+    if (t.catalogAt) {
+      lines.push("點選料件到可查詢 "+wait(t.catalogAt-t.catalogClick));
+      lines.push("從登入到料件可查詢 "+seconds(t.catalogAt-t.start)+"（含操作及停留）");
+    }
+    $("timing").replaceChildren();
+    lines.forEach((line,index)=>{
+      if (index) $("timing").append(document.createElement("br"));
+      $("timing").append(line);
+    });
+  }
+  function openModule(clicked=performance.now()) {
+    session.timing.enter ??= clicked;
     $("shell").hidden=true;
     $("module").hidden=false;
     saveTab();
@@ -194,14 +242,15 @@
   async function authenticate(mode) {
     if (waiting) return;
     if (session) {
+      const clicked=performance.now();
       try { valid(session); } catch(err) { return logout(err.message); }
       const s=session;
-      if (mode==="enter" && fresh(s) && !s.checking) return openModule();
+      if (mode==="enter" && fresh(s) && !s.checking) return openModule(clicked);
       $("enter").disabled=$("recheck").disabled=true;
       status("正在確認倉儲權限…");
       try {
         await revalidate(s,true);
-        if (session===s && mode==="enter") openModule();
+        if (session===s && mode==="enter") openModule(clicked);
       } catch { /* revalidate reports the failure */ }
       finally { if (session===s) $("enter").disabled=$("recheck").disabled=false; }
       return;
@@ -238,27 +287,31 @@
       // plan performs the same DS and Y/Z checks as access. A broken copy
       // must not prevent access to the other views or grant access on its own.
       let data;
-      try { data=await query(s,"plan"); }
+      s.cache=new Map();
+      const plan=query(s,"plan");
+      if (mode==="login") preloadCatalog(s,epoch);
+      try { data=await plan; }
       catch(err) {
         if (epoch!==generation || !err.code.startsWith("COPY_")) throw err;
         data=await query(s,"access");
       }
       if (epoch!==generation) return;
       const {user}=data;
-      session={...s,account:user.account,role:user.role,displayName:user.displayName || user.account,
-        cache:new Map()};
-      if (Array.isArray(data.machines)) session.cache.set("plan",{value:data,at:s.checkedAt});
+      Object.assign(s,{account:user.account,role:user.role,displayName:user.displayName || user.account});
+      // A fast preload could have finished before the role was known.
+      const early=s.cache.get("catalog")?.value;
+      if (early) requireIdentity(s,early.user);
+      if (mode!=="login") preloadCatalog(s,epoch);
+      s.timing={start,verified,direct:mode==="login",plan:Array.isArray(data.machines),menu:performance.now()};
+      session=s;
+      if (s.timing.plan) session.cache.set("plan",{value:data,at:s.checkedAt});
       scheduleExpiry();
       if (!session) return;
       $("login").hidden=true;
       $("more").hidden=$("enter").hidden=false;
       $("display-name").textContent=session.displayName;
       $("role").textContent=session.role==="MANAGER" ? "主管 · MANAGER" : "倉管 · OPERATOR";
-      const seconds=ms=>(ms/1000).toFixed(1)+" 秒";
-      $("timing").textContent=[
-        mode==="login" ? "DS 登入 "+seconds(verified-start) : "沿用登入",
-        (data.machines?"權限與機台清單 ":"倉管驗證 ")+seconds(performance.now()-verified)
-      ].join(" · ");
+      showTimings(s.timing);
       permissionMessage();
       if (s.inModule) openModule();
       else saveTab();
@@ -280,7 +333,7 @@
         if (!active()) throw failure("SESSION");
         return result;
       } catch(error) {
-        if (active() && ["DENIED","ROLE","SESSION","CHANGED","REVIEW_DENIED","INVALID"].includes(error.code)) logout(error.message);
+        if (active() && invalidSession(error)) logout(error.message);
         throw error;
       }
     }
@@ -314,6 +367,21 @@
       } finally { entry.pending=null; }
     }
     return Object.freeze({
+      // Use the portal's monotonic clock for both the click and the rendered
+      // view. Never persist timings or include user data in the measurements.
+      viewTimer(kind) {
+        const t=s.timing, clicked=performance.now();
+        const machine=kind==="plan";
+        return ()=>{
+          if (!active() || document.hidden || $("module").hidden) return;
+          if (machine && !t.machineAt) t.machineAt=performance.now();
+          else if (kind==="catalog" && !t.catalogAt) {
+            t.catalogClick=clicked;
+            t.catalogAt=performance.now();
+          } else return;
+          showTimings(t);
+        };
+      },
       getSessionContext:()=>active() ? {token:true,version:VERSION,profile:{
         user:{account:s.account,displayName:s.displayName,role:s.role},permissions:{dafu_warehouse_enabled:true}
       }} : null,

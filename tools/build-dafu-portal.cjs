@@ -43,7 +43,7 @@ function mount(sample) {
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
   document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試 · UI 2";
+  note.textContent = "計劃與料件唯讀 · 異常單測試 · "+(api.viewTimer ? "UI 3" : "請重新整理工作台");
 }
 
 function section(source, start, end, value) {

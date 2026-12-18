@@ -16,6 +16,7 @@ async function main(){
   const errors=[], actions=[], svc=service();
   const {env,post,token}=svc;
   let late, check, badVersion=false, loginCount=0, failNext, expiresAt, useRpc=false;
+  let blockPlan, blockCatalog;
   const tabKey="ds-dafu-beta-tab-v1";
   const staticFiles=["ds-app-dafu-beta/index.html","ds-app-dafu-beta/warehouse.html","ds-app/config.js",
     "ds-app/auth-transport.js","ds-app-dafu-beta/portal.js","ds-app-dafu-beta/portal.css","ds-app/auth-bridge.js"];
@@ -74,6 +75,8 @@ async function main(){
         assert.equal(body.session_token,token);assert.equal(body.version,"0.8.2");
         assert.ok(!("role" in body) && !("account" in body));
         actions.push(body.action);
+        if (body.action==="plan" && blockPlan) await blockPlan;
+        if (body.action==="catalog" && blockCatalog) await blockCatalog;
         if (failNext===body.action) {
           failNext=null;
           return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.2"}});
@@ -182,7 +185,6 @@ async function main(){
     assert.equal(await pc.inputValue("#password"),"");
     assert.ok(await pc.evaluate(([k,t,p])=>!localStorage.length && sessionStorage.length===1 &&
       JSON.parse(sessionStorage.getItem(k)).token===t && !JSON.stringify(sessionStorage).includes(p),[tabKey,token,fakePassword]));
-    assert.deepEqual(actions,["plan"]);
     assert.match(await pc.innerText("#timing"),/DS 登入 [\d.]+ 秒 · 權限與機台清單 [\d.]+ 秒/);
     assert.match(await pc.innerText("#role"),/OPERATOR/);
     let f=await open(pc);
@@ -298,20 +300,34 @@ async function main(){
     },ms);
     const before=actions.length;
     await ui.goto(url);
+    let releaseCatalog;
+    blockCatalog=new Promise(resolve=>{releaseCatalog=resolve;});
+    const requested=ui.waitForRequest(r=>r.url()===testEndpoint && r.postDataJSON().action==="catalog");
     await signin();
+    await requested;
+    assert.deepEqual(actions.slice(before).sort(),["catalog","plan"]);
     const logins=loginCount;
     await ui.click("#enter");
     f=ui.frameLocator("#module iframe");
     await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
+    await ui.waitForFunction(()=>document.getElementById("timing").textContent.includes("進入倉儲到機台顯示"));
     await f.locator("#machine-search").fill("abc");
     await switchTo("inventory");
+    await f.locator("#inventory-status").filter({hasText:"正在讀取"}).waitFor();
+    assert.doesNotMatch(await ui.textContent("#timing"),/點選料件/);
+    blockCatalog=null;
+    releaseCatalog();
     await f.locator("#inventory-status").filter({hasText:"947 筆"}).waitFor();
+    await ui.waitForFunction(()=>document.getElementById("timing").textContent.includes("點選料件到可查詢"));
+    const firstTiming=await ui.textContent("#timing");
+    assert.match(firstTiming,/從登入到料件可查詢 [\d.]+ 秒（含操作及停留）/);
     await f.locator("#inventory-next").click();
     await resume(0);
     await switchTo("machines");
     assert.equal(await f.locator("#machine-search").inputValue(),"abc");
     await switchTo("inventory");
     await f.locator("#return-to-portal").click();
+    assert.equal(await ui.textContent("#timing"),firstTiming);
     await ui.click("#enter");
     await f.locator("#inventory-page").filter({hasText:"第 2／38 頁"}).waitFor();
     assert.deepEqual(actions.slice(before).sort(),["catalog","list","plan"]);
@@ -380,6 +396,31 @@ async function main(){
     await ui.locator("#status.error").filter({hasText:"變動"}).waitFor();
     assert.ok(await ui.locator("#enter").isHidden());
     console.log("PASS expiry on resume, workstation RPC without credential replay, explicit exit");
+    let releasePlan;
+    blockPlan=new Promise(resolve=>{releasePlan=resolve;});
+    const early=ui.waitForResponse(r=>r.url()===testEndpoint && r.request().postDataJSON().action==="catalog");
+    await ui.fill("#account","demo");await ui.fill("#password",fakePassword);
+    await ui.click("#submit");
+    await (await early).finished();
+    assert.ok(await ui.locator("#enter").isHidden());
+    assert.equal(await ui.locator("#module iframe").count(),0);
+    assert.equal(await ui.evaluate(k=>sessionStorage.getItem(k),tabKey),null);
+    env.enabled=false;
+    releasePlan();
+    blockPlan=null;
+    await ui.locator("#status.error").filter({hasText:"Y 欄"}).waitFor();
+    assert.equal(await ui.locator("#module iframe").count(),0);
+    env.enabled=true;
+    await ui.evaluate(()=>Object.defineProperty(navigator,"connection",{value:{saveData:true}}));
+    const saved=actions.length;
+    await signin();
+    await ui.click("#enter");
+    await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
+    assert.equal(actions.slice(saved).includes("catalog"),false);
+    await switchTo("inventory");
+    await f.locator("#inventory-status").filter({hasText:"947 筆"}).waitFor();
+    assert.equal(actions.slice(saved).filter(a=>a==="catalog").length,1);
+    console.log("PASS parallel reads, visible timings, early result stays gated, save-data on demand");
     assert.deepEqual(errors,[]);
     console.log("PASS all HTTP requests intercepted, no online services used");
   }finally{await browser.close();}

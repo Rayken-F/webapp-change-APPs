@@ -113,6 +113,8 @@
   async function load(isPlan,force=false){
     const refresh=$(isPlan?"refresh-machines":"inventory-refresh");
     if (refresh.disabled) return;
+    const mark=bridge.viewTimer?.(isPlan?"plan":"catalog");
+    const view=$(isPlan?"machine-list":"inventory-view");
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
@@ -120,6 +122,10 @@
     if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
       const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
+      // Report after the first visible frame with results, not on network completion.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if (view.getClientRects().length && body.rows.length && !refresh.disabled) mark?.();
+      }));
       if (isPlan) {
         if (plan===data.machines && !force) return;
         lastTrigger=null;
@@ -175,10 +181,4 @@
     };
   }
   void load(true);
-  // Preload only after authenticated entry. Opening the view shares this request.
-  if (!navigator.connection?.saveData) {
-    const warm=()=>{ if (!document.hidden && !catalog) void bridge.readCopy(account,"catalog").catch(()=>{}); };
-    if (window.requestIdleCallback) window.requestIdleCallback(warm,{timeout:1500});
-    else setTimeout(warm,200);
-  }
 })();
