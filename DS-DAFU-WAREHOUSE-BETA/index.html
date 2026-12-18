@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.7.5</title>
+  <title>倉儲管理系統 BETA 0.7.5 · UI 1</title>
 
 
 
@@ -1015,6 +1015,34 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 /* Let the full header scroll away on phones, including landscape. */
 @media (max-width: 680px), (max-width: 1024px) and (any-pointer: coarse) {
   .warehouse-header-wrap { position: static; }
+  #issue-view .issue-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin: 0 -12px 10px;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
+    background: linear-gradient(112deg, #352958, #282242);
+    border-bottom: 1px solid var(--glass-border);
+  }
+  #issue-view .issue-tabs button {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: clamp(.875rem, 4vw, 1rem);
+    white-space: normal;
+  }
+  /* Keep even an empty review panel tall enough to switch tabs in place.
+     The workspace already reserves 100px at the bottom for the menu. */
+  #issue-view > [role="tabpanel"] {
+    min-height: calc(100dvh - var(--issue-tabs-height, 57px) - 100px);
+  }
+  #issue-view [role="tabpanel"],
+  #issue-view [role="tabpanel"] :is(button, input, select, textarea, summary, a) {
+    scroll-margin-top: calc(var(--issue-tabs-height, 57px) + 10px);
+  }
 }
 @media (max-width: 680px) {
   #warehouse-version { flex-basis: 100%; gap: 4px 7px; }
@@ -2027,6 +2055,25 @@ if (finishDafuPhotoLogin()) return;
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
   const displayName = manager ? "範例主管" : "範例倉管";
+
+  // Only the mobile BETA pins the tabs. A short or newly selected panel
+  // should start just below them, even after scrolling through a long list.
+  const issueTabs = document.querySelector("#issue-view .issue-tabs");
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (issueTabs.offsetHeight) issueTabs.parentElement.style.setProperty("--issue-tabs-height", issueTabs.offsetHeight + "px");
+    }).observe(issueTabs);
+  }
+  function alignIssuePanel(event) {
+    if (event.type === "keydown" && !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (!event.target.closest('[role="tab"]') || getComputedStyle(issueTabs).position !== "sticky" ||
+        issueTabs.getBoundingClientRect().top > 1) return;
+    const selected = issueTabs.querySelector('[aria-selected="true"]');
+    document.getElementById(selected.getAttribute("aria-controls")).scrollIntoView({block:"start"});
+  }
+  issueTabs.addEventListener("click", alignIssuePanel);
+  issueTabs.addEventListener("keydown", alignIssuePanel);
+
   function applyDispatch(lane, entry) {
     const { action, previousPallet, pallet, shared, kind } = entry;
     if (action === "update" || action === "cancel") {
