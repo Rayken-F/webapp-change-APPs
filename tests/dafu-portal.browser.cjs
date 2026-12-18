@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const {chromium}=require("playwright");
-const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/test.cjs");
+const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/v081/test.cjs");
 const root=path.resolve(process.env.DAFU_ROOT || path.join(__dirname,".."));
 const origin="https://warehouse.test", url=origin+"/ds-app-dafu-beta/";
 const sessionKey="ds_iqcc_session_v2";
@@ -49,7 +49,7 @@ async function main(){
         }
         assert.equal(dest,testEndpoint);
         assert.ok(!r.postData().includes(fakePassword));
-        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.0");
+        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.1");
         assert.ok(!("role" in body) && !("account" in body));
         actions.push(body.action);
         const data=post(body);
@@ -70,13 +70,31 @@ async function main(){
     await page.click("#enter");
     const f=page.frameLocator("#module iframe");
     await f.locator("#machine-search").waitFor();
-    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.0");
+    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.1");
     assert.ok(await f.locator("#authorization-message").isHidden());
     await f.locator("#machine-search").fill("BETA-M02");
     await f.locator("#machine-list").getByText("BETA-M02",{exact:true}).first().waitFor();
     await f.locator("#warehouse-menu").click();
     await f.locator("#show-issues").click();
     return f;
+  }
+  async function gallery(page,f,scope,tag){
+    const button=f.locator("#issue-"+scope+"-list .issue-cloud-open").first();
+    await button.click();
+    const dialog=f.locator("#issue-cloud-photos");
+    const photo=dialog.locator("img");
+    await photo.waitFor();
+    await photo.evaluate(img=>img.decode());
+    assert.ok((await photo.getAttribute("src")).startsWith("data:image/jpeg;base64,"));
+    assert.equal(await dialog.locator("a").count(),0);
+    assert.equal(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await take(page,tag+"-preview");
+    await dialog.getByRole("button",{name:"下一張"}).click();
+    await dialog.locator(".issue-cloud-position").filter({hasText:"2 / 2"}).waitFor();
+    await dialog.getByRole("button",{name:"放大"}).click();
+    assert.ok(await dialog.locator(".zoomed").count());
+    await dialog.locator("#issue-cloud-close").click();
+    await photo.waitFor({state:"detached"});
   }
   async function report(f,text){
     await f.locator("#issue-machine").fill("BETA-M02");
@@ -104,7 +122,23 @@ async function main(){
     await report(f,"測試刮傷 <img src=x>");
     await f.locator("#issue-tab-records").click();
     await f.locator("#issue-record-list").getByText("測試刮傷 <img src=x>",{exact:true}).waitFor();
-    assert.ok(await f.locator("#issue-record-list .issue-photo-count").isHidden());
+    await f.locator("#issue-record-list .issue-photo-count").filter({hasText:"尚未掃描"}).waitFor();
+    assert.equal(await f.locator("#issue-cloud-pair").count(),0);
+    svc.publish();
+    await f.locator(".issue-refresh[data-scope=records]").click();
+    await f.locator("#issue-list-scan").filter({hasText:"符合部品NG單 2 張"}).waitFor();
+    await f.locator("#issue-record-list .issue-cloud-open").scrollIntoViewIfNeeded();
+    await gallery(pc,f,"record","pc");
+    svc.publish([]);
+    await f.locator("#issue-record-list .issue-cloud-open").click();
+    await f.locator("#issue-cloud-status").filter({hasText:"狀態已變更"}).waitFor();
+    await f.locator("#issue-cloud-close").click();
+    await f.locator(".issue-refresh[data-scope=records]").click();
+    await f.locator("#issue-record-list .issue-photo-count").filter({hasText:"0 張"}).waitFor();
+    svc.publish();
+    await f.locator(".issue-refresh[data-scope=records]").click();
+    await f.locator("#issue-record-list .issue-cloud-open").waitFor();
+    console.log("PASS pre-scan vs zero, authenticated previews, stale snapshot, zoom and cleanup");
     await take(pc,"operator");
     await f.locator("#return-to-portal").click();
     await pc.click("#exit");
@@ -121,12 +155,17 @@ async function main(){
     await f.locator("#issue-review-list .primary-btn").first().waitFor();
     assert.equal(await f.locator("body").evaluate(el=>el.scrollWidth<=innerWidth),true);
     await take(phone,"review");
+    await gallery(phone,f,"review","phone");
     await f.locator("#issue-review-list .primary-btn").first().click();
     await f.locator("#issue-review-status").filter({hasText:"已核准"}).waitFor();
     assert.equal(post({action:"list"}).items[0].status,"approved");
     assert.equal(loginCount,1);
-    env.enabled=false;
     await f.locator("#issue-tab-records").click();
+    await f.locator("#issue-record-list .issue-cloud-open").waitFor();
+    await f.locator("#issue-record-list .issue-state").filter({hasText:"已核准"}).waitFor();
+    await take(phone,"phone-record");
+    env.enabled=false;
+    await f.locator("#issue-record-list .issue-cloud-open").click();
     await phone.waitForSelector("#status.error");
     assert.match(await phone.innerText("#status"),/Y 欄/);
     assert.equal(await phone.locator("iframe").count(),0);
@@ -165,6 +204,8 @@ async function main(){
     await phone.evaluate(k=>{localStorage.removeItem(k);window.dispatchEvent(new StorageEvent("storage",{key:k}));},sessionKey);
     await phone.waitForSelector("#status.error");
     assert.equal(await phone.locator("iframe").count(),0);
+    assert.ok(actions.every(a=>["access","preview","list","review","report"].includes(a)));
+    assert.ok(actions.filter(a=>a==="preview").length>=4);
     assert.deepEqual(errors,[]);
     console.log("PASS missing role, incorrect version, cancelled session, downgrade and retention of DS login");
     console.log("PASS all HTTP requests intercepted, no online services used");

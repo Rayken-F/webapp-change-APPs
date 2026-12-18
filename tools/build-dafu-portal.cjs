@@ -69,23 +69,43 @@ function render() {
   issues = section(issues, "  function syncPermissionIcon()", "  function action(",
     "  function syncPermissionIcon() { return false; }\n  async function systemReminders() {}\n");
   issues = section(issues, '    navigator.permissions?.query(', '    void refresh();', '');
-  issues = issues.replace('if (record.type === "部品NG") article.append(cloudOnly',
-    'if (photoEnabled && record.type === "部品NG") article.append(cloudOnly');
+  // The DS session replaces 0.7.5 pairing and local folder detection.
+  issues = section(issues, "  function updatePairControls()", "  function closeCloudPhotos()", "");
+  issues = section(issues, "  async function openCloudPhotos(", "  function issueCard(", read("tools/dafu-portal-photos.js"));
+  issues = section(issues, '    if (record.type === "部品NG") article.append(', '    if (record.reviewedAt)',
+    '    if (record.type === "部品NG") article.append(portalPhotoControl(record));\n');
+  issues = section(issues, '    renderSharedRows();', '    renderList("issue-review-list"',
+    '    renderPortalScan(snapshot.scan);\n    renderList("issue-record-list", snapshot.items, "目前沒有異常單。");\n');
+  issues = issues.replace("const { items, canReview, notices = [] }", "const { items, canReview, notices = [], scan }")
+    .replace("snapshot = { items, canReview, notices };", "snapshot = { items, canReview, notices, scan };");
+  issues = section(issues, '  async function refreshIssueList(', '  async function refreshFromButton',
+    "  const refreshIssueList = refresh;\n");
+  issues = section(issues, '      if (sharedActive) {\n        const error', '    } finally {\n      button.disabled = false;',
+    '      message(statusId, "已更新 " + formatTime(new Date()).slice(-8), "success");\n');
+  issues = section(issues, '  async function refreshIssueListAfterEdit(', '  async function review(',
+    "  const refreshIssueListAfterEdit = refresh;\n");
+  issues = section(issues, '  if (shared) {\n    updatePairControls();', '  preview.addEventListener("close"',
+    '  byId("issue-photo-detection").hidden = true;\n');
+  assert(issues.includes("snapshot = { items, canReview, notices, scan };") && !issues.includes("scanListPhotos("));
   const js = ["(() => {", "("+mount.toString()+")("+JSON.stringify(sampleData())+");",
     "if(!window.warehouse080) return;",tabs,issues,read(base+"inventory.js"),read(base+"machines.js"),"})();"]
     .join("\n").replaceAll("window.parent.DS_PORTAL_BRIDGE","window.warehouse080")
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.0</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.1</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
-      '\n#show-intake,#issue-cloud-settings {display:none} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
+      '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.8.0</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
+      '<span id="warehouse-version"><span>前端 0.8.1</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
+  html = section(html, '          <div id="issue-cloud-test"', '          <div id="issue-list-sync"', "");
+  html = section(html, '            <div class="issue-actions">\n              <button type="button" class="primary-btn" id="issue-list-allow"',
+    '          <p id="issue-cloud-manual"', '          </div>\n');
+  html = html.replace("「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。","「更新」只讀取最新單據與掃描結果。新增或改名的照片會在下次手動掃描後顯示。");
   return html.replace("</body>",()=>"<script>"+js+"</script></body>");
 }
 if(require.main===module) {
