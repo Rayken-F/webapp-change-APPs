@@ -9,9 +9,10 @@ const env='IQC_IMAGE_PRODUCTION_V1';let checks=0;function ok(name,value){assert.
  const browser=await chromium.launch({executablePath:process.env.EDGE_EXECUTABLE});
  try{
   const ctx=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block'});
-  let allowed=false,account='TEST',submits=0,mode='success';const receipts=new Map(),posts=[],errors=[];
+  let allowed=false,account='TEST',submits=0,mode='success';const receipts=new Map(),posts=[],errors=[],cloud=[];
   await ctx.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());if(url.origin===origin)return route.continue();
+   if(/vision\.googleapis\.com$/.test(url.hostname)||/portal_iqc_cloud_ocr|image_base64/.test(req.url()+(req.postData()||'')))cloud.push(url.hostname);
    if(url.hostname!=='script.google.com')return route.abort();
    if(req.resourceType()==='document')return route.fulfill({contentType:'text/html',body:'fixture'});
    const body=req.method()==='POST'?JSON.parse(req.postData()):{};let result={ok:true,items:[],priorities:[]};
@@ -35,7 +36,9 @@ const env='IQC_IMAGE_PRODUCTION_V1';let checks=0;function ok(name,value){assert.
   allowed=true;await page.reload();await page.locator('#appShell').waitFor({state:'visible'});await page.locator('#navMore').click();await page.getByText('IQC 圖像辨識',{exact:true}).click();
   let frame=await page.locator('iframe[data-module-key="iqcImage"]').elementHandle().then(x=>x.contentFrame());await frame.locator('#iqcRcRegion option[value="B3"]').waitFor({state:'attached'});const idle=()=>frame.waitForFunction(()=>!__DS_IQC_RC31.isBusy());await idle();
   ok('independent permission opens image without daily permission',await frame.locator('#iqcImageRc').isVisible());
-  ok('production title and one start button',await frame.locator('.iqc-rc-top h2').textContent()==='📷 IQC 圖像辨識 V1.3.1'&&await frame.getByRole('button',{name:'開始辨識',exact:true}).count()===1);
+  ok('production title and one start button',await frame.locator('.iqc-rc-top h2').textContent()==='📷 IQC 圖像辨識 V1.3.2'&&await frame.getByRole('button',{name:'開始辨識',exact:true}).count()===1);
+  ok('production only loads local recognition',await frame.locator('#iqcHybridV15Card,#iqcHybridSyncBtn,script[src*="iqc-hybrid"]').count()===0&&await frame.evaluate(()=>!window.__DS_IQC_HYBRID_V21&&!window.__DS_IQC_HYBRID_V15&&!__DS_IQC_RC31.claimCloud));
+  await frame.evaluate(()=>window.dispatchEvent(new Event('online')));
   const key=await frame.evaluate(()=>IqcProduction.key('ds_iqc_image_rc_active_batch'));
   const snap=()=>frame.evaluate(()=>IqcSubmitStore31.snapshot(localStorage.getItem(IqcProduction.key('ds_iqc_image_rc_active_batch'))));
   const batch=(await snap()).batch.id;
@@ -169,6 +172,7 @@ const env='IQC_IMAGE_PRODUCTION_V1';let checks=0;function ok(name,value){assert.
   ok('removed rejection no longer appears in current batch list',!(await frame.evaluate(()=>__DS_IQC_RC31.listBatches())).some(b=>b.id===discard.batch.id));
   allowed=false;await page.evaluate(()=>DS_PORTAL_BRIDGE.reauthenticate());await page.waitForFunction(()=>!document.querySelector('iframe[data-module-key="iqcImage"]'));
   ok('revoked permission removes existing image frame',await page.locator('iframe[data-module-key="iqcImage"]').count()===0);
+  ok('no cloud status checks, photo uploads or cloud recognition requests',cloud.length===0);
   ok('no page runtime errors',errors.length===0);
   console.log(JSON.stringify({checks,submits,screenshots:out}));
  }finally{await browser.close();await new Promise(r=>server.close(r));}
