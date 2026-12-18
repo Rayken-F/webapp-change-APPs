@@ -27,19 +27,47 @@
   color: var(--success);
   background: rgba(99, 216, 166, .14);
 }
+/* Cover the full issue column behind the translucent desktop header. */
+.warehouse-header-wrap:has(~ #issue-view:not([hidden])) {
+  min-width: min(100%, 980px);
+  background: linear-gradient(to right, transparent, #211c38 16px calc(100% - 16px), transparent);
+}
+#issue-view {
+  --issue-header-height: var(--warehouse-height, 0px);
+  --issue-pinned-height: calc(var(--issue-header-height) + var(--issue-tabs-height, 57px));
+}
+#issue-view .issue-tabs {
+  position: sticky;
+  top: var(--issue-header-height);
+  z-index: 2;
+  margin: 0 -16px 10px;
+  padding: 6px 16px;
+  background: linear-gradient(112deg, #352958, #282242);
+  border-bottom: 1px solid var(--glass-border);
+  border-radius: 0 0 14px 14px;
+}
+/* Keep short panels pinned on tab switches. The workspace reserves 100px for the menu. */
+#issue-view > [role="tabpanel"] {
+  min-height: calc(100dvh - var(--issue-pinned-height) - 100px);
+}
+#issue-view [role="tabpanel"],
+#issue-view [role="tabpanel"] :is(button, input, select, textarea, summary, a) {
+  scroll-margin-top: calc(var(--issue-pinned-height) + 10px);
+}
 /* Let the full header scroll away on phones, including landscape. */
 @media (max-width: 680px), (max-width: 1024px) and (any-pointer: coarse) {
   .warehouse-header-wrap { position: static; }
+  .warehouse-header-wrap:has(~ #issue-view:not([hidden])) {
+    min-width: 0;
+    background: transparent;
+  }
+  #issue-view { --issue-header-height: 0px; }
   #issue-view .issue-tabs {
-    position: sticky;
-    top: 0;
-    z-index: 2;
     flex-wrap: nowrap;
     gap: 6px;
-    margin: 0 -12px 10px;
+    margin-inline: -12px;
     padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
-    background: linear-gradient(112deg, #352958, #282242);
-    border-bottom: 1px solid var(--glass-border);
+    border-radius: 0;
   }
   #issue-view .issue-tabs button {
     flex: 1 1 auto;
@@ -48,15 +76,6 @@
     padding: 6px 4px;
     font-size: clamp(.875rem, 4vw, 1rem);
     white-space: normal;
-  }
-  /* Keep even an empty review panel tall enough to switch tabs in place.
-     The workspace already reserves 100px at the bottom for the menu. */
-  #issue-view > [role="tabpanel"] {
-    min-height: calc(100dvh - var(--issue-tabs-height, 57px) - 100px);
-  }
-  #issue-view [role="tabpanel"],
-  #issue-view [role="tabpanel"] :is(button, input, select, textarea, summary, a) {
-    scroll-margin-top: calc(var(--issue-tabs-height, 57px) + 10px);
   }
 }
 @media (max-width: 680px) {

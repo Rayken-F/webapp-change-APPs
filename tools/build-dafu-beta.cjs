@@ -8,7 +8,7 @@ const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
 const version = "0.7.5";
-const uiRevision = 1;
+const uiRevision = 2;
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -92,18 +92,22 @@ function installDemo(sample, frontVersion) {
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
   const displayName = manager ? "範例主管" : "範例倉管";
 
-  // Only the mobile BETA pins the tabs. A short or newly selected panel
-  // should start just below them, even after scrolling through a long list.
+  // The desktop header can wrap when the viewport or version badge changes.
   const issueTabs = document.querySelector("#issue-view .issue-tabs");
+  const header = document.querySelector(".warehouse-header-wrap");
   if (window.ResizeObserver) {
-    new ResizeObserver(() => {
-      if (issueTabs.offsetHeight) issueTabs.parentElement.style.setProperty("--issue-tabs-height", issueTabs.offsetHeight + "px");
-    }).observe(issueTabs);
+    const sizes = new ResizeObserver(() => {
+      const style = issueTabs.parentElement.style;
+      style.setProperty("--warehouse-height", header.getBoundingClientRect().height + "px");
+      if (issueTabs.offsetHeight) style.setProperty("--issue-tabs-height", issueTabs.getBoundingClientRect().height + "px");
+    });
+    sizes.observe(header);
+    sizes.observe(issueTabs);
   }
   function alignIssuePanel(event) {
     if (event.type === "keydown" && !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    if (!event.target.closest('[role="tab"]') || getComputedStyle(issueTabs).position !== "sticky" ||
-        issueTabs.getBoundingClientRect().top > 1) return;
+    if (!event.target.closest('[role="tab"]') ||
+        issueTabs.getBoundingClientRect().top > parseFloat(getComputedStyle(issueTabs).top) + 1) return;
     const selected = issueTabs.querySelector('[aria-selected="true"]');
     document.getElementById(selected.getAttribute("aria-controls")).scrollIntoView({block:"start"});
   }

@@ -25,19 +25,23 @@ async function header(page, backendText, result = "") {
   assert.equal(await badge.isVisible(), !!result);
   assert.equal(await badge.textContent(), result);
 }
-async function checkMobileHeader(page) {
+async function checkIssueTabs(page, mobile) {
   const original = page.viewportSize();
-  for (const [width,height] of [[320,568],[375,812],[430,737],[932,430]]) {
+  const sizes = mobile ? [[320,568],[375,812],[430,737],[932,430]] : [[1366,768],[800,600],[1920,1080]];
+  for (const [width,height] of sizes) {
     await page.setViewportSize({width,height});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const refresh = page.locator("#issue-records .issue-refresh");
     await refresh.evaluate(button => button.scrollIntoView({block:"start"}));
-    const visible = await refresh.evaluate(button => {
+    const visible = await refresh.evaluate((button, mobile) => {
       const rect = button.getBoundingClientRect();
       const header = document.querySelector(".warehouse-header-wrap").getBoundingClientRect();
       const tabs = document.querySelector(".issue-tabs").getBoundingClientRect();
-      return scrollY > 0 && header.bottom <= 0 && Math.abs(tabs.top) < 1 && tabs.bottom <= rect.top &&
+      const pinned = mobile ? header.bottom <= 0 && Math.abs(tabs.top) < 1
+        : header.top === 0 && Math.abs(tabs.top - header.bottom) < 1;
+      return scrollY > 0 && pinned && tabs.bottom <= rect.top &&
         button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
-    });
+    }, mobile);
     assert.ok(visible, "Refresh stays tappable after scrolling at " + width);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     for (const tab of ["review", "workbench", "records"]) {
@@ -46,14 +50,27 @@ async function checkMobileHeader(page) {
         const rect = el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
       }), "Pinned tab stays tappable at " + width);
-      await button.tap();
+      if (mobile) await button.tap();
+      else await button.click();
       const panel = page.locator("#issue-" + tab);
       await panel.waitFor();
-      assert.ok(await panel.evaluate(el => {
+      assert.ok(await panel.evaluate((el, mobile) => {
         const bar = document.querySelector(".issue-tabs").getBoundingClientRect();
+        const top = mobile ? 0 : document.querySelector(".warehouse-header-wrap").getBoundingClientRect().bottom;
         const gap = el.getBoundingClientRect().top - bar.bottom;
-        return Math.abs(bar.top) < 1 && gap >= 0 && gap <= 12;
-      }), "Switching to " + tab + " reveals the start of the panel at " + width);
+        return Math.abs(bar.top - top) < 1 && gap >= 0 && gap <= 12;
+      }, mobile), "Switching to " + tab + " reveals the start of the panel at " + width);
+    }
+    if (!mobile) {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.locator("#issue-tab-records").press("Home");
+      await page.locator("#issue-workbench").waitFor();
+      assert.ok(await page.locator("#issue-workbench").evaluate(el => {
+        const gap = el.getBoundingClientRect().top - document.querySelector(".issue-tabs").getBoundingClientRect().bottom;
+        return gap >= 0 && gap <= 12;
+      }), "Keyboard navigation keeps the form visible at " + width);
+      await page.locator("#issue-tab-workbench").press("ArrowRight");
+      await page.locator("#issue-records").waitFor();
     }
     await page.locator("#warehouse-compatibility").filter({hasText:"✓ 一致"}).waitFor();
   }
@@ -151,9 +168,8 @@ async function open(browser, role) {
     assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
     assert.ok((await phone.page.locator("#issue-cloud-manual").innerText()).includes("不會啟動 GitHub Actions"));
     assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
-    await checkMobileHeader(phone.page);
-    assert.equal(await pc.page.locator(".warehouse-header-wrap").evaluate(el=>getComputedStyle(el).position),"sticky");
-    assert.notEqual(await pc.page.locator(".issue-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
+    await checkIssueTabs(phone.page, true);
+    await checkIssueTabs(pc.page, false);
     for(const client of [pc,phone]) await header(client.page,"0.7.5","✓ 一致");
     for (const [reported, label, badge] of [["0.7.4","0.7.4","不一致"], [null,"未回報版本",""],
       ["<img onerror=x>","未回報版本",""], [undefined,"0.7.5","✓ 一致"]]) {
@@ -304,7 +320,7 @@ async function open(browser, role) {
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS: mobile tabs stay pinned, switching reveals panel starts, refresh stays tappable, desktop unchanged");
+    console.log("PASS: pinned desktop and mobile tabs, visible panel starts, refresh and keyboard navigation");
     console.log("PASS: header matches only validated versions, mismatch, missing, malformed, offline, reload, revoke, forget, single request");
     console.log("PASS: full read-only cards, no attachments, mobile draft collision, lazy preview, swipe, zoom, cleanup, no sign-in requests");
     console.log("PASS: on-demand PC + touch links, exact per-issue order, two safe new tabs, no referrer, stale and revoked blocked");
