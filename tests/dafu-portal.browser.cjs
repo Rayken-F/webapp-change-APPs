@@ -1,0 +1,173 @@
+"use strict";
+// No live requests, credentials, or changes to either DS or the access sheet.
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const {chromium}=require("playwright");
+const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/test.cjs");
+const root=path.resolve(process.env.DAFU_ROOT || path.join(__dirname,".."));
+const origin="https://warehouse.test", url=origin+"/ds-app-dafu-beta/";
+const sessionKey="ds_iqcc_session_v2";
+const fakePassword="test-only-secret";
+const take=async(page,name)=>{
+  if(process.env.DAFU_PREVIEWS) await page.screenshot({path:path.join(process.env.DAFU_PREVIEWS,name+".png")});
+};
+async function main(){
+  const browser=await chromium.launch({executablePath:process.env.EDGE_EXECUTABLE || "/usr/bin/chromium",args:["--no-sandbox"]});
+  const errors=[], actions=[], svc=service();
+  const {env,post,token}=svc;
+  let late, check, badVersion=false, loginCount=0;
+  const staticFiles=["ds-app-dafu-beta/index.html","ds-app-dafu-beta/warehouse.html","ds-app/config.js",
+    "ds-app/auth-transport.js","ds-app-dafu-beta/portal.js","ds-app-dafu-beta/portal.css"];
+  const script=fs.readFileSync(path.join(root,staticFiles[4]),"utf8");
+  const src=script;
+  assert.match(src,/const DEPLOYMENT = "AKfy[\w-]{30,200}"/);
+  const testEndpoint="https://script.google.com/macros/s/"+src.match(/const DEPLOYMENT = "([\w-]+)"/)[1]+"/exec";
+  const auth=fs.readFileSync(path.join(root,staticFiles[2]),"utf8").match(/AUTH_API_URL: "([^"]+)"/)[1];
+  assert.notEqual(testEndpoint,auth);
+  async function pageAt(width,height){
+    const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block"});
+    page.setDefaultTimeout(4500);
+    page.on("pageerror",e=>{console.error("PAGE",e.message);errors.push(e.message)});
+    page.on("console",m=>{if(m.type()==="error")console.error("console",m.text().slice(0,150))});
+    await page.route("**/*",async route=>{
+      const r=route.request(), dest=r.url();
+      try{
+        if(dest.startsWith(origin+"/")){
+          const file=new URL(dest).pathname.slice(1).replace(/\/$/,"/index.html");
+          assert.ok(staticFiles.includes(file),file);
+          if(file===staticFiles[4])return route.fulfill({contentType:"application/javascript",body:src});
+          return route.fulfill({path:path.join(root,file)});
+        }
+        const body=r.postDataJSON();
+        assert.equal(r.method(),"POST");
+        if(dest===auth){
+          assert.equal(body.api,"workstation_login");
+          assert.equal(body.user_id,"demo");
+          assert.equal(body.password,fakePassword);
+          loginCount++;
+          return route.fulfill({json:{ok:true,sessionToken:token,user:{account:"DEMO"},permissions:{}}});
+        }
+        assert.equal(dest,testEndpoint);
+        assert.ok(!r.postData().includes(fakePassword));
+        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.0");
+        assert.ok(!("role" in body) && !("account" in body));
+        actions.push(body.action);
+        const data=post(body);
+        if(badVersion)data.version="0.7.5";
+        if(late) {check();await late;}
+        return await route.fulfill({json:data});
+      }catch(e){errors.push(e.message);console.error(e.message);await route.abort().catch(()=>{});}
+    });
+    return page;
+  }
+  async function reuse(page){
+    await page.goto(url);
+    await page.evaluate(([k,t])=>localStorage.setItem(k,t),[sessionKey,token]);
+    await page.reload();
+    await page.click("#reuse");
+  }
+  async function open(page){
+    await page.click("#enter");
+    const f=page.frameLocator("#module iframe");
+    await f.locator("#machine-search").waitFor();
+    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.0");
+    assert.ok(await f.locator("#authorization-message").isHidden());
+    await f.locator("#machine-search").fill("BETA-M02");
+    await f.locator("#machine-list").getByText("BETA-M02",{exact:true}).first().waitFor();
+    await f.locator("#warehouse-menu").click();
+    await f.locator("#show-issues").click();
+    return f;
+  }
+  async function report(f,text){
+    await f.locator("#issue-machine").fill("BETA-M02");
+    await f.locator("#issue-type").selectOption({label:"部品NG"});
+    await f.locator("#issue-description").fill(text);
+    await f.locator("#issue-submit").click();
+    await f.locator("#issue-report-status").filter({hasText:/WH-\d{6}/}).waitFor();
+  }
+  try{
+    const pc=await pageAt(1366,830);
+    await pc.goto(url+"warehouse.html");
+    await pc.locator("#authorization-message").waitFor();
+    assert.equal(actions.length,0);
+    await pc.goto(url+"?role=MANAGER&endpoint=https://evil.test");
+    await take(pc,"login");
+    assert.ok(await pc.locator("#reuse").isHidden());
+    await pc.fill("#account","demo");await pc.fill("#password",fakePassword);
+    await pc.click("#submit");
+    await pc.waitForSelector("#enter");
+    assert.equal(await pc.inputValue("#password"),"");
+    assert.ok(await pc.evaluate(()=>[localStorage,sessionStorage].every(storage=>!storage.length)));
+    assert.match(await pc.innerText("#role"),/OPERATOR/);
+    let f=await open(pc);
+    assert.ok(await f.locator("#issue-tab-review").isHidden());
+    await report(f,"測試刮傷 <img src=x>");
+    await f.locator("#issue-tab-records").click();
+    await f.locator("#issue-record-list").getByText("測試刮傷 <img src=x>",{exact:true}).waitFor();
+    assert.ok(await f.locator("#issue-record-list .issue-photo-count").isHidden());
+    await take(pc,"operator");
+    await f.locator("#return-to-portal").click();
+    await pc.click("#exit");
+    assert.ok(!await pc.locator("iframe").count());
+    assert.ok(!await pc.evaluate(t=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(t)),token));
+    console.log("PASS direct gate, DS-only credentials, operator report and logout");
+    const phone=await pageAt(390,844);
+    env.role="MANAGER";
+    await reuse(phone);
+    await phone.waitForSelector("#enter");
+    await take(phone,"manager");
+    f=await open(phone);
+    await f.locator("#issue-tab-review").click();
+    await f.locator("#issue-review-list .primary-btn").first().waitFor();
+    assert.equal(await f.locator("body").evaluate(el=>el.scrollWidth<=innerWidth),true);
+    await take(phone,"review");
+    await f.locator("#issue-review-list .primary-btn").first().click();
+    await f.locator("#issue-review-status").filter({hasText:"已核准"}).waitFor();
+    assert.equal(post({action:"list"}).items[0].status,"approved");
+    assert.equal(loginCount,1);
+    env.enabled=false;
+    await f.locator("#issue-tab-records").click();
+    await phone.waitForSelector("#status.error");
+    assert.match(await phone.innerText("#status"),/Y 欄/);
+    assert.equal(await phone.locator("iframe").count(),0);
+    assert.equal(await phone.evaluate(k=>localStorage.getItem(k),sessionKey),token);
+    console.log("PASS phone reuse, shared review, immediate access check on refresh and revocation");
+    env.enabled=true;env.role="";
+    await phone.click("#reuse");
+    await phone.locator("#status.error").filter({hasText:"Z 欄"}).waitFor();
+    env.role="MANAGER";badVersion=true;
+    await phone.click("#reuse");
+    await phone.locator("#status.error").filter({hasText:"版本"}).waitFor();
+    badVersion=false;
+    let release;
+    late=new Promise(r=>{release=r});
+    const called=new Promise(r=>{check=r});
+    await phone.click("#reuse");await called;
+    await phone.click("#cancel");release();
+    late=null;
+    await phone.waitForTimeout(150);
+    assert.ok(await phone.locator("#enter").isHidden());
+    await phone.click("#reuse");await phone.waitForSelector("#enter");
+    env.role="OPERATOR";
+    await phone.click("#enter");
+    await phone.locator("#status.error").filter({hasText:"變動"}).waitFor();
+    await phone.click("#reuse");await phone.waitForSelector("#enter");
+    await phone.click("#exit");
+    assert.equal(await phone.evaluate(k=>localStorage.getItem(k),sessionKey),token);
+    env.role="MANAGER";
+    await phone.click("#reuse");await phone.waitForSelector("#enter");
+    f=await open(phone);
+    await report(f,"測試單退回");
+    await f.locator("#issue-tab-review").click();
+    await f.locator("#issue-review-list").getByRole("button",{name:"退回",exact:true}).click();
+    await f.locator("#issue-review-status").filter({hasText:"已退回"}).waitFor();
+    assert.equal(post({action:"list"}).items[0].status,"returned");
+    await phone.evaluate(k=>{localStorage.removeItem(k);window.dispatchEvent(new StorageEvent("storage",{key:k}));},sessionKey);
+    await phone.waitForSelector("#status.error");
+    assert.equal(await phone.locator("iframe").count(),0);
+    assert.deepEqual(errors,[]);
+    console.log("PASS missing role, incorrect version, cancelled session, downgrade and retention of DS login");
+    console.log("PASS all HTTP requests intercepted, no online services used");
+  }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

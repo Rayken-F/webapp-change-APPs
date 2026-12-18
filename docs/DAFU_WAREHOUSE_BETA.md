@@ -1,8 +1,21 @@
 # 大福倉儲 BETA 發布
 
-大福程式在 `beta/dafu-warehouse`。公開的 GitHub Pages 預覽只部署 `DS-DAFU-WAREHOUSE-BETA/`，網址固定為 `https://rayken-f.github.io/webapp-change-APPs/DS-DAFU-WAREHOUSE-BETA/`。
+大福程式在 `beta/dafu-warehouse`。原有的照片預覽保留在 `DS-DAFU-WAREHOUSE-BETA/`，網址固定為 `https://rayken-f.github.io/webapp-change-APPs/DS-DAFU-WAREHOUSE-BETA/`。
 
 頁面使用生成腳本內的範例機台、採購與領料資料。試填入料、部品與條碼對照保留在當前瀏覽器，由本機模擬後台回覆。自 0.6.13 起，「部品NG」補照片可另外連線個人版 OneDrive。公開程式碼不含個人資料夾設定。
+
+## 0.8.0 獨立 DS 登入與倉儲權限測試
+
+使用 https://rayken-f.github.io/webapp-change-APPs/ds-app-dafu-beta/ 。正式工作台沒有加入口。測試頁僅共用原 DS 登入設定與傳輸程式。輸入密碼時只送往原 DS 登入服務。也可按「沿用這台裝置的 DS 登入」。新的測試登入只留在當頁記憶體。「退出測試工作台」會關閉倉儲畫面，不清除原 DS 登入。
+
+倉儲必須同時開啟權限並指定等級。OPERATOR 可查詢與提報，MANAGER 另可核准或退回。每次讀寫測試單都要驗證 DS 登入狀態，並重新查核倉儲權限。單據由獲授權的測試人員共用，上限 60 筆。機番範例為 BETA-M01、BETA-M02、BETA-M03。測試區未接正式庫存、入料、出貨、0.7.5 照片或掃描排程。
+
+1. 登入後在「更多」按「大福倉儲管理」，核對前後端 0.8.0 一致。
+2. OPERATOR 進「選單 → 異常處理台 → 提報異常」，機番 BETA-M02、類型部品NG、說明「測試刮傷」，按「建立異常單」。到「異常單」查看待審核單，畫面只有兩個頁籤。
+3. MANAGER 進「主管審核」，核對同一張測試單後按「核准」或「退回」。原帳號按「異常單 → 更新」查看狀態。取消倉儲權限後再更新，應離開模組。
+4. 若失敗，只提供前後端版號、操作步驟和錯誤文字。請遮住帳號、個資和單據內容。
+
+產生模組使用 `node tools/build-dafu-portal.cjs`，加上 `--check` 可比對輸出。搭配同層的私人後端測試檔執行 `node tests/dafu-portal.browser.cjs`。所有網路請求都在 Chromium 攔截，未使用真實帳號。發布 PR 只取 `ds-app-dafu-beta/` 目錄。
 
 ## 0.7.5 電腦與手機頁籤置頂
 
