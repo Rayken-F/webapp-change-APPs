@@ -1,0 +1,4043 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>大福倉儲管理 · BETA 0.8.0</title>
+
+
+
+
+
+
+
+
+
+
+
+<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<style>:root{
+  color-scheme:dark;
+  --bg:#09112f;
+  --bg2:#251168;
+  --panel:rgba(31,48,117,.88);
+  --panel2:rgba(23,35,91,.94);
+  --line:rgba(194,208,255,.18);
+  --text:#f7f8ff;
+  --muted:#bdc9ee;
+  --accent:#7565ff;
+  --accent2:#4ca5ff;
+  --success:#75e2ae;
+  --danger:#ff758c;
+  --shadow:0 24px 70px rgba(2,6,28,.32);
+  --nav-h:64px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;background:linear-gradient(145deg,var(--bg),#182966 44%,var(--bg2));color:var(--text)}
+body{min-height:100dvh}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.eyebrow,.section-kicker{letter-spacing:.1em;font-size:11px;font-weight:800;color:#a9bcff}
+.login-view{min-height:100dvh;padding:calc(env(safe-area-inset-top,0px) + 36px) 20px calc(env(safe-area-inset-bottom,0px) + 28px);display:grid;place-content:center;gap:30px}
+.login-brand{display:flex;gap:16px;align-items:center;max-width:520px}
+.brand-mark,.mini-mark{display:grid;place-items:center;background:linear-gradient(145deg,#5469ff,#50b8ff);box-shadow:0 18px 40px rgba(69,91,255,.35);font-weight:900}
+.brand-mark{width:72px;height:72px;border-radius:24px;font-size:26px}.mini-mark{width:42px;height:42px;border-radius:14px;font-size:16px}
+.login-brand h1{font-size:34px;margin:5px 0}.login-brand p{margin:0;color:var(--muted);line-height:1.7}
+.login-card{width:min(520px,calc(100vw - 40px));padding:24px;border:1px solid var(--line);border-radius:28px;background:rgba(13,24,66,.78);backdrop-filter:blur(18px);box-shadow:var(--shadow);display:grid;gap:16px}
+label{display:grid;gap:8px;color:#eaf0ff;font-weight:700}input,select{width:100%;border:1px solid rgba(171,191,255,.22);border-radius:16px;background:rgba(255,255,255,.07);color:#fff;padding:14px 15px;outline:none}input:focus,select:focus{border-color:#8090ff;box-shadow:0 0 0 3px rgba(117,101,255,.18)}
+.password-field{display:grid;grid-template-columns:1fr 48px;gap:8px}.password-field input{min-width:0}.icon-btn{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.08);color:#fff;min-height:44px}.remember-row{grid-template-columns:auto 1fr;align-items:center;font-weight:500;color:var(--muted)}.remember-row input{width:20px;height:20px}
+.primary-btn,.secondary-btn,.danger-btn,.text-btn{border:0;border-radius:16px;font-weight:800;color:#fff}.primary-btn{min-height:52px;background:linear-gradient(135deg,#7666ff,#4d3eff);box-shadow:0 12px 32px rgba(90,67,255,.28)}.secondary-btn{padding:12px 16px;background:rgba(85,105,255,.16);border:1px solid rgba(126,151,255,.35)}.danger-btn{padding:12px 16px;background:rgba(255,90,115,.14);border:1px solid rgba(255,117,140,.38);color:#ffb4c0}.text-btn{background:transparent;color:#bfcaff;padding:8px}
+.login-note{font-size:12px;line-height:1.6;color:#91a2d3}
+.app-shell{min-height:100dvh;padding-bottom:calc(var(--ds-nav-real-h,var(--nav-h)) + 10px)}
+.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 18px 12px;background:linear-gradient(180deg,rgba(9,17,47,.98),rgba(9,17,47,.84) 75%,rgba(9,17,47,0));backdrop-filter:blur(14px)}.topbar-brand{display:flex;gap:12px;align-items:center}.topbar h1{font-size:24px;margin:2px 0}.user-chip{border:1px solid var(--line);background:rgba(255,255,255,.07);color:#fff;border-radius:18px;padding:8px 12px;display:grid;text-align:right;gap:2px}.user-chip span{font-weight:800}.user-chip small{color:#aebce8}
+.main-view{width:min(980px,100%);margin:0 auto;padding:8px 16px 30px}.module-view{animation:fadeIn .18s ease-out}@keyframes fadeIn{from{opacity:.3;transform:translateY(5px)}to{opacity:1;transform:none}}
+.hero-card{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding:22px;border:1px solid rgba(122,158,255,.3);border-radius:26px;background:linear-gradient(135deg,rgba(29,73,164,.66),rgba(87,41,151,.62));box-shadow:var(--shadow)}.hero-card h2{font-size:26px;margin:5px 0 8px}.hero-card p{color:#ccd6f7;margin:0;line-height:1.65;max-width:650px}.hero-kicker{font-size:12px;color:#9fe1ff;font-weight:800;letter-spacing:.08em}
+.progress-strip{margin:16px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.progress-item{padding:15px;border:1px solid var(--line);border-radius:20px;background:rgba(18,31,82,.72)}.progress-item span{display:block;color:#9eadd8;font-size:12px}.progress-item strong{display:block;margin-top:7px;font-size:18px;color:#dfe6ff}
+.priority-section{margin-top:18px;padding:18px;border:1px solid var(--line);border-radius:26px;background:rgba(14,26,71,.76);box-shadow:var(--shadow)}.section-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.section-head h3{font-size:23px;margin:3px 0}.filter-row{display:flex;gap:8px;overflow-x:auto;padding:12px 0 4px;scrollbar-width:none}.filter-chip{flex:0 0 auto;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#b9c6ed;padding:8px 13px;font-weight:700}.filter-chip.active{color:#fff;background:rgba(115,101,255,.28);border-color:#8174ff}.priority-list{display:grid;gap:10px;margin-top:12px}
+.priority-card{position:relative;padding:15px 15px 14px;border:1px solid rgba(178,195,255,.18);border-radius:18px;background:linear-gradient(135deg,rgba(41,59,132,.86),rgba(29,40,102,.82));overflow:hidden}.priority-card::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:#7282ff}.priority-card[data-status="緊急"]::before{background:#ff768d}.priority-card[data-status="中等"]::before{background:#ffbf69}.priority-card[data-status="暫緩"]::before{background:#94a0bf}.priority-card[data-status="常態"]::before{background:#63d3bb}.priority-line1{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:17px;font-weight:900}.priority-divider{color:#6576ad}.priority-desc{margin-top:7px;color:#dfe6ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}.priority-line3{margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:#aebde8;font-size:13px}.status-badge{padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.16);font-weight:800;color:#fff}.edit-priority{position:absolute;right:10px;top:10px;border:0;background:rgba(255,255,255,.08);color:#dce4ff;border-radius:11px;padding:7px 9px}.empty-state{padding:28px 16px;text-align:center;color:#97a8d8;border:1px dashed rgba(175,194,255,.22);border-radius:18px}
+.bottom-nav{position:fixed;z-index:50;left:0;right:0;bottom:0;min-height:0;padding:6px 8px max(6px,calc(env(safe-area-inset-bottom,0px) - 8px));display:flex;justify-content:center;align-items:flex-start;gap:3px;background:rgba(7,14,42,.96);border-top:1px solid rgba(176,195,255,.15);backdrop-filter:blur(18px);box-shadow:0 -12px 34px rgba(0,0,0,.16)}.nav-item{min-width:0;max-width:150px;flex:1;border:0;background:transparent;color:#8798c7;border-radius:16px;padding:5px 4px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:10px;font-weight:800;line-height:1.15}.nav-item.active{color:#fff;background:rgba(103,91,255,.17)}.nav-item.locked{opacity:.45}.nav-icon{font-size:19px;line-height:1}
+.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.tool-card{border:1px solid var(--line);border-radius:22px;background:rgba(22,37,96,.76);color:#fff;padding:18px;text-align:left;min-height:116px}.tool-card strong{display:block;font-size:18px;margin-bottom:6px}.tool-card span{font-size:13px;color:#9fb0dc;line-height:1.55}
+.modal-backdrop{position:fixed;inset:0;z-index:100;background:rgba(3,8,28,.72);backdrop-filter:blur(6px);display:grid;align-items:end;justify-items:center}.modal-sheet{width:min(640px,100%);max-height:92dvh;overflow-y:auto;border-radius:28px 28px 0 0;background:#121d4e;border:1px solid rgba(180,198,255,.22);box-shadow:0 -25px 70px rgba(0,0,0,.34);padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px))}.modal-head{display:flex;justify-content:space-between;align-items:center}.modal-head h3{margin:3px 0;font-size:23px}.modal-head .icon-btn{width:44px;font-size:25px}.priority-form{display:grid;gap:14px;margin-top:18px}.priority-form small{color:#91a5dc}.rt-preview{padding:13px 14px;border-radius:16px;background:rgba(255,255,255,.055);border:1px solid var(--line);color:#aebde8;font-size:13px;line-height:1.6}.rt-preview strong{color:#fff}.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:4px}.modal-actions .primary-btn{min-width:140px}.rt-suggestions{position:relative;margin-top:-4px;border:1px solid var(--line);border-radius:14px;background:#15225b;max-height:210px;overflow:auto}.rt-option{display:block;width:100%;border:0;border-bottom:1px solid rgba(255,255,255,.07);background:transparent;color:#fff;padding:10px 12px;text-align:left}.rt-option small{display:block;color:#93a5d6;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loading-overlay{position:fixed;z-index:200;inset:0;background:rgba(5,10,33,.72);backdrop-filter:blur(8px);display:grid;place-items:center;padding:20px}.loading-card{width:min(360px,90vw);padding:24px;border:1px solid var(--line);border-radius:24px;background:#111c4b;text-align:center;box-shadow:var(--shadow);display:grid;justify-items:center;gap:8px}.loading-card span{color:#a8b7df;line-height:1.55}.spinner{width:34px;height:34px;border:3px solid rgba(255,255,255,.14);border-top-color:#7d72ff;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:fixed;z-index:220;left:50%;bottom:calc(var(--ds-nav-real-h,var(--nav-h)) + 12px);transform:translateX(-50%);width:min(520px,calc(100vw - 32px));padding:12px 16px;border-radius:16px;background:#17245d;border:1px solid rgba(177,196,255,.25);box-shadow:var(--shadow);text-align:center;font-weight:700}.toast.error{background:#5d1e3b;border-color:#b64b6e}.user-menu{position:fixed;z-index:90;right:16px;top:calc(env(safe-area-inset-top,0px) + 74px);width:220px;padding:12px;border:1px solid var(--line);border-radius:18px;background:#121d4e;box-shadow:var(--shadow)}.user-menu-name{padding:8px 7px 12px;font-weight:800}.user-menu button{width:100%;border:0;border-radius:12px;background:rgba(255,255,255,.07);color:#fff;padding:10px}
+@media(max-width:640px){.hero-card{display:grid}.hero-card .secondary-btn{width:100%}.progress-strip{grid-template-columns:1fr}.priority-section{padding:14px}.priority-line1{padding-right:44px;font-size:15px}.priority-desc{font-size:13px}.bottom-nav{gap:0}.nav-item{font-size:10px}.tool-grid{grid-template-columns:1fr 1fr}.topbar{padding-left:14px;padding-right:14px}.user-chip{max-width:120px}.user-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+
+/* DS App Shell v1.4 — iOS fixed module viewport / zero ghost gap */
+:root{--ds-nav-real-h:var(--nav-h)}
+.app-shell.module-mode{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:auto;
+  min-height:0;
+  overflow:hidden;
+  padding:0;
+  background:#07112b;
+}
+.app-shell.module-mode .topbar{display:none!important}
+.app-shell.module-mode .main-view{
+  position:fixed;
+  z-index:1;
+  top:0;
+  left:0;
+  right:0;
+  bottom:var(--ds-nav-real-h);
+  width:auto;
+  max-width:none;
+  height:auto!important;
+  min-height:0;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  background:#07112b;
+}
+.app-shell.module-mode .module-host,
+.app-shell.module-mode .module-frame-host{
+  position:absolute;
+  inset:0;
+  width:auto;
+  height:auto;
+  min-height:0;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+  background:#07112b;
+}
+.module-frame{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-height:0;
+  border:0;
+  margin:0;
+  padding:0;
+  background:#07112b;
+  display:block;
+}
+.module-frame.hidden{display:none!important}
+/* v1.4.3 — iOS PWA viewport anchor fix
+   不再把 body position:fixed；iOS standalone 會把 fixed body 鎖在較小的 layout viewport，
+   造成切到 iframe module 後整條 bottom nav 被往上推，底下露出黑色空白。 */
+html:has(body.ds-module-active){
+  width:100%;
+  min-height:100%;
+  overflow:hidden!important;
+  overscroll-behavior:none;
+  background:#07112b!important;
+}
+body.ds-module-active{
+  width:100%;
+  min-height:100dvh;
+  overflow:hidden!important;
+  overscroll-behavior:none;
+  background:#07112b!important;
+}
+.app-shell.module-mode{
+  height:var(--ds-shell-vh,100dvh);
+  max-height:var(--ds-shell-vh,100dvh);
+}
+.app-shell.module-mode .bottom-nav{
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  z-index:60;
+}
+
+.workspace, .authorization-message { max-width: 980px; margin: 0 auto; padding: 24px 16px 28px; }
+[hidden] { display: none !important; }
+.page-heading, .entry-footer, .recent-heading, .counters > div { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.page-heading { align-items: end; margin-bottom: 16px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(1.55rem, 4vw, 2rem); }
+h2 { font-size: 1.12rem; }
+.page-heading p { color: var(--muted); font-size: .9rem; margin-top: 5px; }
+.date-chip {
+  flex-shrink: 0;
+  display: grid;
+  gap: 4px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  background: rgba(15, 26, 71, .72);
+  border-radius: 14px;
+  font-size: .8rem;
+  color: var(--muted);
+}
+.date-chip time { color: var(--text); font-weight: 800; font-variant-numeric: tabular-nums; }
+.workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(235px, 1fr); gap: 12px; align-items: start; }
+.card { background: rgba(14, 26, 71, .76); border: 1px solid var(--line); border-radius: 22px; }
+.entry-card, .sync-card, .recent-heading { padding: 16px; }
+.scan-panel { margin: 12px 0; padding: 10px; background: rgba(88, 111, 226, .14); border: 1px solid var(--line); border-radius: 15px; }
+.scan-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+.scan-panel label, .fields label { display: block; margin-bottom: 5px; font-size: .9rem; }
+input, textarea { min-width: 0; }
+#barcode { font-family: ui-monospace, monospace; }
+#barcode[readonly] { font-weight: 800; color: #a9dcff; }
+textarea {
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  padding: 10px 14px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255,255,255,.07);
+}
+textarea:focus, button:focus-visible, .table-scroll:focus-visible { outline: 2px solid #a9bcff; outline-offset: 2px; }
+.fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; }
+#scan-hint, .field-hint, .optional, .sync-help, .recent-heading span { color: var(--muted); font-size: .8rem; line-height: 1.5; }
+#scan-hint, .field-hint { display: block; margin-top: 5px; }
+.optional { font-weight: 400; margin-left: 4px; }
+.primary-btn { min-width: 114px; padding: 0 12px; }
+.secondary-btn { padding: 8px 10px; white-space: nowrap; }
+button:disabled { opacity: .5; cursor: default; }
+.entry-footer { margin-top: 10px; }
+.part-picker { border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+.part-picker-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 9px; }
+.part-selects { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.part-selects label { display: block; margin-bottom: 5px; font-size: .89rem; }
+.part-selects select { min-width: 0; min-height: 44px; padding: 8px 10px; }
+.part-selects select:disabled { opacity: .65; }
+@media (max-width: 540px) {
+  .part-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .part-picker .part-selects > :last-child { grid-column: 1 / -1; }
+}
+.catalog-selection p { color: var(--muted); font-size: .83rem; line-height: 1.45; }
+.catalog-selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.catalog-selection p { overflow-wrap: anywhere; }
+.catalog-selection button { flex: 0 0 auto; min-height: 40px; }
+#entry-message { color: var(--success); font-size: .87rem; overflow-wrap: anywhere; }
+#entry-message[data-error="true"] { color: #ff9aac; }
+#draft-message { color: var(--muted); font-size: .82rem; line-height: 1.5; }
+.sync-message { color: var(--success); font-size: .87rem; margin: 10px 0; }
+.sync-message[data-state="waiting"] { color: #ffd399; }
+.sync-message[data-state="error"] { color: #ff9aac; }
+.counters { margin: 0; border-top: 1px solid var(--line); }
+.counters div { min-height: 42px; border-bottom: 1px solid var(--line); }
+.counters dt { color: var(--muted); font-size: .92rem; }
+.counters dd { margin: 0; font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sync-help { margin: 10px 0; }
+.sync-button { width: 100%; min-height: 44px; }
+.recent-card { margin-top: 12px; }
+.recent-heading { flex-wrap: wrap; }
+.table-scroll { overflow-x: auto; border-radius: 0 0 22px 22px; }
+table { width: 100%; min-width: 640px; font-size: .88rem; border-collapse: collapse; text-align: left; }
+th, td { padding: 10px 12px; border-top: 1px solid var(--line); }
+th { background: rgba(96, 117, 233, .15); color: var(--muted); white-space: nowrap; }
+td { overflow-wrap: anywhere; }
+td:first-child:not(.empty) { font-family: ui-monospace, monospace; min-width: 8rem; max-width: 14rem; }
+td:nth-child(4), td:nth-child(5) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.empty { text-align: center; color: var(--muted); }
+.badge { display: inline-block; padding: 3px 7px; border-radius: 8px; white-space: nowrap; }
+.badge.pending { background: rgba(239, 173, 92, .15); color: #ffd399; }
+.badge.synced { background: rgba(117, 226, 174, .15); color: var(--success); }
+.badge.error, .row-error { color: #ff9aac; }
+.row-error { display: block; min-width: 105px; font-size: .8rem; }
+
+@media (max-width: 680px) {
+  .workspace { padding: 14px 12px 24px; }
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .entry-card, .sync-card, .recent-heading { padding: 12px; }
+  .page-heading { align-items: start; }
+  .page-heading p { font-size: .82rem; }
+}
+
+.warehouse-menu-trigger.secondary-btn {
+  position: fixed;
+  inset-inline-start: max(12px, env(safe-area-inset-left, 0px));
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  z-index: 3;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: #3a2b5e;
+  box-shadow: 0 5px 16px rgba(10, 7, 20, .34);
+}
+.warehouse-menu-trigger > span:first-child { margin-inline-end: 4px; }
+.warehouse-sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, calc(100% - 34px));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: max(18px, env(safe-area-inset-top, 0px)) 16px max(18px, env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 0 22px 22px 0;
+  background: linear-gradient(155deg, #2e224a, #1b172d);
+  color: var(--text);
+  box-shadow: 12px 0 35px rgba(7, 4, 17, .32);
+}
+.warehouse-sidebar[open] { display: grid; align-content: start; gap: 16px; }
+.warehouse-sidebar::backdrop { background: rgba(12, 8, 22, .63); }
+html:has(.warehouse-sidebar[open]) { overflow: hidden; }
+.warehouse-sidebar-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.warehouse-sidebar-heading button { min-height: 44px; }
+.dafu-view-switch { display: grid; gap: 8px; }
+.dafu-view-switch button { min-height: 46px; padding: 9px 12px; text-align: start; }
+.dafu-view-switch button[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
+#intake-view .workspace { padding-bottom: 80px; }
+.machine-workspace { padding-top: 18px; padding-bottom: 100px; }
+.machine-heading, .resume-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.machine-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.machine-list-heading { flex-wrap: wrap; }
+.machine-list-actions { align-items: center; margin-inline-start: auto; }
+.machine-list-actions button { min-height: 42px; }
+.machine-heading p { color: var(--muted); font-size: .89rem; margin-top: 4px; overflow-wrap: anywhere; }
+.machine-search { padding: 14px; }
+.machine-search label { margin-bottom: 6px; font-size: .91rem; }
+.machine-search input { min-height: 44px; }
+.machine-note { color: var(--muted); font-size: .85rem; line-height: 1.55; }
+#machine-list-status { margin-top: 8px; }
+.machine-table { min-width: 640px; }
+.machine-model-reused { color: #ea93aa; }
+.machine-status-cell { white-space: nowrap; }
+.machine-status { display: inline-block; border-radius: 7px; padding: 3px 7px; font-weight: 700; background: #263260; color: #d3ddfb; }
+.machine-status.none { background: #252b3b; color: #a3aab8; }
+.machine-status.processing { background: #362b1b; color: #de9821; }
+.machine-status.ready { background: #153428; color: #22c55e; }
+.machine-status.delivery { background: #101a33; color: #3b82f6; }
+.machine-check { display: inline-flex; align-items: center; gap: 7px; }
+.machine-check input { width: 20px; min-height: 20px; margin: 0 6px 0 0; padding: 0; accent-color: #9ea7ff; vertical-align: middle; }
+.pickup-actions {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #1a2756;
+  box-shadow: 0 8px 24px rgba(3, 8, 28, .22);
+}
+.pickup-actions .machine-note { margin: 0; white-space: nowrap; }
+.pickup-actions button, .pickup-review-actions button { min-height: 44px; }
+.pickup-review {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  color: #eaf0ff;
+  background: #182452;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.pickup-review[open] { display: flex; flex-direction: column; gap: 10px; }
+.pickup-review::backdrop { background: rgba(3, 8, 28, .72); }
+.pickup-review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+}
+.pickup-review-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 4px; }
+.pickup-review-list li + li { border-top: 1px solid var(--line); }
+.pickup-review-list li strong { overflow-wrap: anywhere; }
+.pickup-review-kind { flex-shrink: 0; color: #cddaff; }
+.pickup-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.pickup-status:not(:empty) { margin-bottom: 10px; }
+.pickup-switch { display: flex; align-items: center; gap: 8px; max-width: 100%; }
+.pickup-switch .machine-note { margin: 0; }
+.pickup-switch > button { flex-shrink: 0; }
+#complete-pickup[aria-pressed="true"] { border-color: #9ea7ff; background: #39368a; }
+.machine-table td:first-child:not(.empty) { min-width: 0; max-width: none; }
+.machine-table th, .machine-table td { padding: 8px 10px; }
+.machine-link {
+  display: block;
+  width: 100%;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  color: #b9daff;
+  background: transparent;
+  padding: 7px 3px;
+  text-align: left;
+  font: inherit;
+  font-weight: 750;
+}
+.machine-table tbody tr:has(button):hover { background: rgba(96, 117, 233, .12); }
+.resume-actions .text-btn { min-height: 42px; }
+.resume-summary {
+  padding: 18px;
+  background: linear-gradient(135deg, rgba(28, 67, 148, .7), rgba(55, 33, 122, .7));
+}
+#resume-machine { color: #fff; margin-top: 2px; overflow-wrap: anywhere; }
+.resume-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.resume-facts dt, .resume-order-heading { font-size: .83rem; color: var(--muted); }
+.resume-facts dd { margin: 4px 0 0; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.resume-orders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; border-top: 1px solid var(--line); padding-top: 10px; }
+.resume-order-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.resume-order-group[data-has-boxes="false"] .resume-order-row { grid-template-columns: minmax(0, 1fr); }
+.resume-order-entries { display: grid; gap: 5px; margin-top: 5px; overflow-wrap: anywhere; }
+.resume-content { margin-top: 14px; }
+.resume-tabs { display: flex; gap: 3px; padding: 6px; border-bottom: 1px solid var(--line); }
+.resume-tabs button {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font-size: .91rem;
+  font-weight: 750;
+  padding: 6px 8px;
+}
+.resume-tabs button[aria-selected="true"] { color: #fff; border-color: #929cff; background: #363781; }
+.panel-status { padding: 12px 14px; }
+.parts-table { min-width: 800px; }
+.parts-table :is(th, td):nth-child(n+5) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.parts-state { display: inline-block; border-radius: 7px; padding: 2px 6px; white-space: nowrap; }
+.parts-state.sufficient { background: rgba(117, 226, 174, .16); color: var(--success); }
+.parts-state.short { background: rgba(241, 83, 111, .18); color: #ff9aac; }
+.shipment-panel { margin-bottom: 14px; padding: 14px; }
+.shipment-panel summary { width: fit-content; cursor: pointer; font-weight: 700; }
+#ship-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 10px; margin: 10px 0; }
+.shipment-full { grid-column: 1 / -1; }
+#ship-form > div { min-width: 0; }
+.shipment-actions { justify-content: flex-start; }
+#ship-status[data-error="true"], #pickup-status[data-error="true"] { color: #ff9aac; }
+.machine-events { list-style: none; margin: 0; padding: 0 14px; }
+.machine-events li { border-top: 1px solid var(--line); padding: 12px 0; overflow-wrap: anywhere; }
+.event-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 10px; margin-bottom: 5px; }
+.event-header time { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.event-header strong { font-size: .9rem; color: #c3d9ff; }
+.event-person, .event-detail { margin-top: 4px; font-size: .88rem; color: var(--muted); }
+.log-more { margin: 0 14px 14px; }
+
+@media (max-width: 540px) {
+  .machine-workspace { padding-bottom: 100px; }
+  .machine-table { font-size: .79rem; }
+  .machine-table th, .machine-table td { padding: 7px 6px; }
+  .machine-table td:nth-child(3), .machine-table td:nth-child(4) { white-space: nowrap; }
+  .resume-summary { padding: 14px; }
+  .resume-facts { gap: 8px; }
+  .resume-facts dd { font-size: .9rem; }
+  .resume-orders { grid-template-columns: minmax(0, 1fr); }
+  .resume-tabs button { font-size: .82rem; padding-inline: 5px; }
+  .resume-actions { flex-wrap: wrap; }
+  #ship-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+.inventory-table { min-width: 960px; }
+.inventory-table td:first-child:not(.empty) { min-width: 100px; font-family: inherit; }
+.inventory-table td:nth-child(5) { min-width: 220px; white-space: normal; }
+.inventory-table td:nth-child(4), .inventory-table td:nth-child(7), .inventory-table td:nth-child(8) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.warehouse-header-wrap,
+#inventory-view { width: 90%; max-width: 882px; }
+#inventory-view .table-scroll { overscroll-behavior-x: contain; }
+.inventory-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .warehouse-header-wrap,
+  #inventory-view { max-width: 1188px; }
+
+  #inventory-view .table-scroll { overflow: clip; }
+  .inventory-table { min-width: 0; table-layout: fixed; }
+  .inventory-table th, .inventory-table td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .inventory-table td:first-child:not(.empty), .inventory-table td:nth-child(5) {
+    min-width: 0;
+    max-width: none;
+  }
+  .inventory-table td:nth-child(4), .inventory-table td:nth-child(7), .inventory-table td:nth-child(8) {
+    white-space: normal;
+  }
+  .inventory-table th:nth-child(4), .inventory-table th:nth-child(7) { width: 14%; }
+  .inventory-table th:nth-child(5) { width: 24%; }
+  .inventory-table th:nth-child(8) { width: 8%; }
+}
+
+@media (hover: hover) and (pointer: fine) and (max-width: 720px) {
+  .inventory-table th, .inventory-table td { padding-inline: 5px; }
+}
+
+.warehouse-header-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+.warehouse-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 18px;
+  background: #141f51;
+}
+.warehouse-brand, .warehouse-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.warehouse-brand h1 { font-size: clamp(1.15rem, 3vw, 1.42rem); }
+.warehouse-mark {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #9caaff, #8074eb);
+  color: #14153e;
+  font-weight: 900;
+  letter-spacing: .04em;
+}
+.warehouse-meta { flex-wrap: wrap; min-width: 0; }
+.warehouse-pill {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: #d7e0ff;
+  font-size: .82rem;
+}
+.warehouse-notification { font-size: .88rem; line-height: 1; }
+.issue-unread-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25em;
+  min-height: 1.25em;
+  padding: 0 .2em;
+  border-radius: 999px;
+  background: #ffacb9;
+  color: #34203d;
+  font-size: .72em;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+.issue-workspace [data-success="true"] {
+  border: 1px solid rgba(117, 226, 174, .28);
+  border-radius: 10px;
+  background: rgba(117, 226, 174, .09);
+  color: var(--success);
+  padding: 8px 10px;
+}
+#warehouse-preview-note {
+  flex-basis: 100%;
+  padding-inline-start: 56px;
+}
+.issue-tabs, .issue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.issue-tabs { margin-bottom: 14px; }
+.issue-tabs button { min-height: 42px; border-radius: 999px; }
+.issue-tabs button[aria-selected="true"] { border-color: #9ea7ff; background: #39368a; }
+.issue-card { min-width: 0; padding: 16px; }
+.issue-card > .issue-refresh-status:not(:empty) { margin-bottom: 10px; }
+#issue-list-sync {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  background: rgba(149, 120, 237, .09);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+#issue-list-sync > div:first-child { flex: 1 1 260px; min-width: 0; }
+#issue-list-scan { margin: 4px 0 0; }
+#issue-list-scan[data-error="true"] { color: var(--danger, #ff9aac); }
+.issue-photo-hint { flex-basis: 100%; overflow-wrap: anywhere; }
+.issue-photo-auto {
+  margin-top: 6px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: .8rem;
+  color: var(--success);
+  background: rgba(117, 226, 174, .12);
+}
+.issue-refresh[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: .72em;
+  height: .72em;
+  margin-inline-end: .45em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: issue-refresh-spin .8s linear infinite;
+}
+@keyframes issue-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .issue-refresh[aria-busy="true"]::before { animation: none; }
+}
+.issue-card > .machine-note { margin-top: 6px; }
+.issue-fields { display: grid; gap: 12px; margin-top: 16px; }
+.issue-fields label { display: block; margin-bottom: 5px; font-size: .89rem; }
+.issue-fields :is(input, select) { min-height: 44px; }
+.issue-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.issue-actions button { min-height: 42px; }
+.issue-photo-dialog {
+  width: min(460px, calc(100% - 24px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  color: var(--text);
+  background: #30264d;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.issue-photo-dialog::backdrop { background: rgba(13, 8, 21, .68); }
+.issue-photo-dialog .issue-fields { margin: 0; }
+.issue-photo-dialog [data-error="true"] { color: var(--danger, #ff9aac); }
+.issue-photo-dialog .issue-actions { justify-content: flex-end; }
+#issue-photo-detection {
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(14, 12, 33, .25);
+}
+#issue-photo-detection legend { padding: 0 6px; font-weight: 700; }
+#issue-sync-controls { margin-block: 4px 10px; }
+#issue-sync-controls .issue-actions { margin-top: 8px; justify-content: flex-start; }
+#issue-sync-note, #issue-sync-name, #issue-photo-remove-target { overflow-wrap: anywhere; }
+#issue-sync-preview { width: min(900px, calc(100% - 24px)); }
+#issue-sync-name { margin: 0; font-size: 1rem; }
+#issue-sync-image { width: 100%; max-height: 70dvh; object-fit: contain; }
+#issue-sync-status:empty { display: none; }
+#issue-drive-settings summary { color: var(--accent); cursor: pointer; padding: 4px 0; }
+#issue-drive-settings label { margin-top: 8px; }
+#issue-photo-detection-status { margin: 6px 0 10px; overflow-wrap: anywhere; }
+#issue-photo-candidates { max-height: 28dvh; overflow-y: auto; }
+#issue-photo-candidates label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(171, 153, 244, .1);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+#issue-photo-candidates label:has(:checked) { background: rgba(171, 153, 244, .24); }
+#issue-photo-candidates input { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: #936bd1; }
+#issue-photo-candidates:not(:empty) { margin-bottom: 8px; }
+#issue-photo-status:empty { display: none; }
+#issue-photo-form > .issue-actions { position: sticky; bottom: -18px; padding-block: 6px; background: #30264d; }
+#issue-photo-field textarea, .issue-photo-dialog textarea { width: 100%; }
+.issue-photo-actions { align-items: flex-start; }
+.issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }
+.issue-photo-actions summary { display: list-item; color: var(--accent); cursor: pointer; }
+.issue-photo-actions ul { margin: 0; padding-left: 20px; }
+.issue-photo-count { padding-block: 8px; }
+.issue-result {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: #111a40;
+  overflow-wrap: anywhere;
+}
+.issue-result + .issue-result { margin-top: 10px; }
+.issue-result[data-unread="true"] {
+  border-color: #818cdc;
+  box-shadow: inset 3px 0 0 #aaa9ff;
+  background: #1c2756;
+  cursor: pointer;
+}
+.issue-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.issue-id { margin: 0 0 4px; font: inherit; font-size: 1.02rem; font-weight: 800; }
+.issue-identity { min-width: 0; }
+.issue-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.issue-description p { margin-top: 3px; white-space: pre-wrap; }
+.issue-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  background: rgba(10, 17, 49, .36);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.issue-facts > div { padding: 6px 8px; }
+.issue-facts dt { color: var(--muted); font-size: .8rem; }
+.issue-facts dd { margin: 2px 0 0; font-size: .92rem; font-weight: 700; }
+.issue-state, .issue-read-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 4px 9px;
+  white-space: nowrap;
+  font-size: .8rem;
+  font-weight: 750;
+}
+.issue-state { background: #362b1b; color: #ffcd83; }
+.issue-state[data-state="approved"] { background: #153428; color: #79e1a8; }
+.issue-state[data-state="returned"] { background: #482542; color: #ffa8ba; }
+.issue-read-state { background: #202948; color: #c3cce6; }
+.issue-read-state[aria-disabled="true"] { cursor: default; }
+.issue-result[data-unread="true"] .issue-read-state {
+  border-color: #a5a9ee;
+  background: #3e3d82;
+  color: #f0edff;
+}
+.issue-result[data-unread="true"] .issue-read-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c5baff;
+}
+.issue-workspace [data-error="true"] { color: #ff9aac; }
+@media (max-width: 680px) {
+  .warehouse-header-wrap { padding-inline: 12px; }
+}
+@media (max-width: 540px) {
+  .warehouse-header { padding: 10px 12px; gap: 8px; }
+  #warehouse-preview-note { padding-inline-start: 0; }
+  .warehouse-meta { gap: 6px; }
+  .warehouse-pill { padding: 4px 7px; }
+  .issue-card { padding: 13px; }
+  .issue-result { padding: 12px; }
+}
+
+#issue-cloud-test { margin-top: 12px; }
+#issue-cloud-settings summary { cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
+#issue-cloud-pair { max-width: 40rem; }
+#issue-cloud-pair input { width: 100%; min-width: 0; }
+#issue-cloud-note[data-error="true"] { color: var(--danger, #ff9aac); }
+#issue-cloud-other { margin: 14px 0; }
+#issue-cloud-other > strong { display: block; margin: 16px 0 10px; }
+.issue-result[data-scope="cloud"] > .issue-cloud-open { justify-self: start; }
+.issue-result[data-scope="cloud"] > .issue-photo-count { color: var(--muted); }
+@media (min-width: 340px) and (max-width: 600px) {
+  .issue-result[data-scope="cloud"] .issue-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .issue-result[data-scope="cloud"] .issue-facts > div:only-child { grid-column: 1 / -1; }
+}
+.issue-cloud-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.issue-cloud-open, .issue-photo-actions .issue-cloud-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 14px;
+  background: rgba(141, 99, 230, .28);
+}
+.issue-cloud-open span:last-child { font-size: .88em; color: #e0d0ff; }
+.issue-cloud-heading, #issue-cloud-links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.issue-cloud-heading h3 { margin: 0; }
+#issue-cloud-close { min-width: 56px; min-height: 44px; }
+#issue-cloud-caption { overflow-wrap: anywhere; margin: 8px 0; }
+#issue-cloud-links {
+  display: grid;
+  gap: 10px;
+  max-height: 48dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#issue-cloud-links:not(:empty) { margin-top: 16px; }
+#issue-cloud-links a {
+  min-height: 54px;
+  padding: 10px 14px;
+  font-weight: 700;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: rgba(141, 99, 230, .22);
+  text-decoration: none;
+}
+#issue-cloud-links a span { font-size: .9em; color: #e0d0ff; }
+#issue-cloud-links a:is(:focus-visible, :hover), .issue-cloud-open:hover { background: rgba(141, 99, 230, .42); }
+#issue-cloud-links a:focus-visible { outline-offset: -3px; }
+#issue-cloud-photos.has-preview { width: min(800px, calc(100% - 16px)); padding: 14px; }
+#issue-cloud-gallery { margin-top: 12px; }
+.issue-cloud-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: min(54dvh, 620px);
+  min-height: 150px;
+  background: #100e1c;
+  border-radius: 12px;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+}
+.issue-cloud-stage img { display: block; min-width: 0; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.issue-cloud-stage.zoomed {
+  display: block;
+  overflow: auto;
+  touch-action: auto;
+  overscroll-behavior: contain;
+}
+.issue-cloud-stage.zoomed img { width: 200%; max-width: none; height: auto; }
+.issue-cloud-controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr .85fr;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.issue-cloud-controls button { min-height: 46px; padding: 6px 4px; font-size: .9rem; }
+.issue-cloud-controls button:disabled { opacity: .45; }
+#issue-cloud-gallery .text-btn { min-height: 44px; display: block; margin: 0 auto; font-size: .85rem; }
+@media (max-width: 385px) {
+  .issue-cloud-controls { gap: 4px; font-size: .84rem; }
+}
+
+:root {
+  color-scheme: dark;
+  --text: #eee9f7;
+  --muted: #bdb3d0;
+  --accent: #cdb4fb;
+  --focus: #91d1df;
+  --success: #a7dcc1;
+  --danger: #f5afc8;
+  --warning: #edc28e;
+  --line: rgba(199, 176, 246, .18);
+  --glass-border: rgba(190, 167, 238, .29);
+  --surface: linear-gradient(123deg, rgba(166, 132, 232, .15), rgba(122, 102, 187, .046) 50%, rgba(105, 126, 205, .10)) rgba(30, 25, 51, .49);
+  --violet-fill: linear-gradient(142deg, #724bb8, #563a9a 69%, #413778);
+  --surface-shadow: 0 12px 32px rgba(9, 7, 19, .30), inset 0 1px 0 rgba(229, 210, 255, .19), inset 0 0 0 3px rgba(203, 180, 255, .048);
+  --control-border: rgba(196, 172, 235, .35);
+}
+
+html {
+  background:
+    radial-gradient(44rem 31rem at 16% 9rem, rgba(103, 70, 170, .5), transparent),
+    radial-gradient(38rem 28rem at 88% 10rem, rgba(81, 92, 161, .35), transparent),
+    radial-gradient(36rem 32rem at 58% 33rem, rgba(91, 62, 148, .34), transparent),
+    linear-gradient(150deg, #171327, #1e1933 64%, #151824);
+}
+body { background: transparent; }
+
+.card {
+  background: var(--surface);
+  border-color: var(--glass-border);
+  box-shadow: var(--surface-shadow);
+}
+
+.warehouse-header {
+  background: linear-gradient(116deg, rgba(52, 39, 87, .84), rgba(32, 27, 61, .79) 58%, rgba(39, 43, 77, .85));
+}
+.warehouse-brand h1 { letter-spacing: .02em; }
+.warehouse-mark {
+  color: var(--text);
+  background: var(--violet-fill);
+  border: 1px solid rgba(230, 206, 255, .34);
+  box-shadow: 0 4px 11px rgba(16, 9, 30, .38), inset 0 1px 0 rgba(247, 221, 255, .3), inset 0 0 0 3px rgba(225, 193, 251, .08);
+}
+.warehouse-pill {
+  color: var(--muted);
+  background: rgba(203, 177, 235, .08);
+}
+#warehouse-version { color: var(--accent); font-weight: 750; }
+.warehouse-notification {
+  background: rgba(216, 162, 109, .11);
+  border: 1px solid rgba(230, 184, 137, .26);
+  border-radius: 50%;
+  padding: 5px;
+}
+
+.primary-btn,
+.dafu-view-switch button[aria-pressed="true"],
+#complete-pickup[aria-pressed="true"],
+.issue-tabs button[aria-selected="true"],
+.resume-tabs button[aria-selected="true"] {
+  color: var(--text);
+  background: var(--violet-fill);
+  border-color: #a181d2;
+  box-shadow: 0 3px 10px rgba(13, 8, 22, .25), inset 0 1px 0 rgba(245, 220, 255, .24);
+}
+.primary-btn { border: 1px solid #a181d2; }
+.secondary-btn {
+  color: var(--text);
+  border-color: var(--glass-border);
+  background: linear-gradient(164deg, rgba(196, 166, 242, .16), rgba(141, 130, 205, .06));
+  box-shadow: inset 0 1px 0 rgba(242, 220, 255, .11);
+}
+.text-btn, .machine-link, .event-header strong { color: var(--accent); }
+.machine-link:hover, .text-btn:hover { background: rgba(178, 149, 244, .15); }
+
+label { color: var(--text); }
+input:not([type="checkbox"]), select, textarea {
+  color: var(--text);
+  border-color: var(--control-border);
+  background: rgba(15, 13, 32, .51);
+}
+input::placeholder, textarea::placeholder { color: #afa3c4; opacity: 1; }
+input:focus, select:focus, textarea:focus {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+button:focus-visible, .table-scroll:focus-visible { outline-color: var(--accent); }
+.machine-check input { accent-color: #936bd1; }
+#barcode[readonly] { color: var(--focus); background: #252a43; }
+
+th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
+.machine-table tbody tr:nth-child(even) { background: rgba(218, 193, 247, .04); }
+.machine-table tbody tr:has(button):hover { background: rgba(218, 193, 247, .09); }
+.machine-model-reused { color: #e6a6bd; }
+.machine-status.none { background: #342e43; color: #c9c2d4; }
+.machine-status.processing, .badge.pending, .issue-state { background: #46362e; color: var(--warning); }
+.machine-status.ready, .parts-state.sufficient, .badge.synced, .issue-state[data-state="approved"] {
+  background: #253b38;
+  color: var(--success);
+}
+.machine-status.delivery { background: #2b3650; color: #b9cfff; }
+.parts-state.short, .issue-state[data-state="returned"] { background: #492e42; color: var(--danger); }
+
+.scan-panel {
+  background: linear-gradient(120deg, rgba(125, 197, 215, .13), rgba(119, 85, 201, .09) 72%);
+  border-color: rgba(145, 209, 223, .33);
+}
+.scan-panel label { color: var(--focus); }
+.date-chip, .part-picker, .catalog-selection { background: rgba(16, 12, 29, .22); }
+.counters dd { color: var(--accent); }
+.sync-message[data-state="waiting"] { color: var(--warning); }
+#entry-message[data-error="true"], .sync-message[data-state="error"], .badge.error, .row-error,
+#ship-status[data-error="true"], #pickup-status[data-error="true"], .issue-workspace [data-error="true"] { color: var(--danger); }
+
+.resume-summary { background: linear-gradient(126deg, rgba(115, 75, 173, .36), rgba(46, 36, 79, .61) 62%, rgba(79, 94, 157, .24)); }
+#resume-machine { color: var(--text); }
+.pickup-actions, .pickup-review {
+  color: var(--text);
+  background: #30264d;
+  box-shadow: var(--surface-shadow);
+}
+.pickup-review-kind { color: var(--accent); }
+.pickup-review::backdrop { background: rgba(13, 8, 21, .68); }
+
+.issue-result {
+  background: rgba(20, 17, 41, .38);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 rgba(234, 213, 250, .10);
+}
+.issue-result[data-unread="true"] {
+  background: linear-gradient(120deg, rgba(144, 98, 212, .28), rgba(118, 140, 226, .093));
+  border-color: #9b78cb;
+  box-shadow: inset 3px 0 0 #bf99f5, inset 0 1px 0 rgba(240, 212, 255, .17);
+}
+.issue-facts { background: rgba(14, 12, 33, .36); }
+.issue-read-state { background: #34304a; color: #d0c5e0; }
+.issue-result[data-unread="true"] .issue-read-state {
+  background: #523b7c;
+  border-color: #9b79cc;
+  color: #e9d8fb;
+}
+.issue-result[data-unread="true"] .issue-read-state::before { background: #c8a6f5; }
+.issue-unread-count { background: #c19af1; color: #291b44; }
+.issue-workspace [data-success="true"] {
+  background: #293c3a;
+  border-color: #527869;
+}
+
+.warehouse-brand .beta-tag {
+  color: var(--accent);
+  font-size: .7em;
+  letter-spacing: .05em;
+}
+#warehouse-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+#warehouse-backend {
+  border-inline-start: 1px solid var(--glass-border);
+  padding-inline-start: 10px;
+  color: var(--text);
+  font-weight: 550;
+}
+#warehouse-compatibility {
+  padding: 3px 8px;
+  border-radius: 99px;
+  color: var(--warning);
+  background: rgba(255, 186, 92, .14);
+}
+#warehouse-compatibility[data-match="true"] {
+  color: var(--success);
+  background: rgba(99, 216, 166, .14);
+}
+/* Cover the full issue column behind the translucent desktop header. */
+.warehouse-header-wrap:has(~ #issue-view:not([hidden])) {
+  min-width: min(100%, 980px);
+  background: linear-gradient(to right, transparent, #211c38 16px calc(100% - 16px), transparent);
+}
+#issue-view {
+  --issue-header-height: var(--warehouse-height, 0px);
+  --issue-pinned-height: calc(var(--issue-header-height) + var(--issue-tabs-height, 57px));
+}
+#issue-view .issue-tabs {
+  position: sticky;
+  top: var(--issue-header-height);
+  z-index: 2;
+  margin: 0 -16px 10px;
+  padding: 6px 16px;
+  background: linear-gradient(112deg, #352958, #282242);
+  border-bottom: 1px solid var(--glass-border);
+  border-radius: 0 0 14px 14px;
+}
+/* Keep short panels pinned on tab switches. The workspace reserves 100px for the menu. */
+#issue-view > [role="tabpanel"] {
+  min-height: calc(100dvh - var(--issue-pinned-height) - 100px);
+}
+#issue-view [role="tabpanel"],
+#issue-view [role="tabpanel"] :is(button, input, select, textarea, summary, a) {
+  scroll-margin-top: calc(var(--issue-pinned-height) + 10px);
+}
+/* Let the full header scroll away on phones, including landscape. */
+@media (max-width: 680px), (max-width: 1024px) and (any-pointer: coarse) {
+  .warehouse-header-wrap { position: static; }
+  .warehouse-header-wrap:has(~ #issue-view:not([hidden])) {
+    min-width: 0;
+    background: transparent;
+  }
+  #issue-view { --issue-header-height: 0px; }
+  #issue-view .issue-tabs {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-inline: -12px;
+    padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 6px;
+    border-radius: 0;
+  }
+  #issue-view .issue-tabs button {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: clamp(.875rem, 4vw, 1rem);
+    white-space: normal;
+  }
+}
+@media (max-width: 680px) {
+  #warehouse-version { flex-basis: 100%; gap: 4px 7px; }
+  #warehouse-backend { padding-inline-start: 7px; }
+}
+
+#show-intake,#issue-cloud-settings {display:none} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>
+<body>
+  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。</p>
+  <div id="dafu-module" hidden>
+    <div class="warehouse-header-wrap">
+      <header class="card warehouse-header">
+        <div class="warehouse-brand">
+          <span class="warehouse-mark" aria-hidden="true">DS</span>
+          <h1>大福倉儲 <span class="beta-tag">BETA</span></h1>
+        </div>
+        <div class="warehouse-meta">
+          <span id="warehouse-version"><span>前端 0.8.0</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>
+          <span class="warehouse-pill" id="warehouse-user" hidden></span>
+          <span class="warehouse-notification" id="warehouse-notification" role="img"
+                aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
+        </div>
+        <p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>
+      </header>
+    </div>
+    <button class="secondary-btn warehouse-menu-trigger" id="warehouse-menu" type="button"
+            aria-haspopup="dialog" aria-controls="warehouse-sidebar" aria-expanded="false">
+      <span aria-hidden="true">☰</span> 選單
+      <span class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
+    </button>
+    <dialog class="warehouse-sidebar" id="warehouse-sidebar" aria-labelledby="warehouse-sidebar-title">
+      <div class="warehouse-sidebar-heading">
+        <h2 id="warehouse-sidebar-title">功能選單</h2>
+        <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
+      </div>
+      <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+        <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
+        <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
+        <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
+        <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理</button>
+      </nav>
+    </dialog>
+    <main class="workspace machine-workspace" id="machine-browser">
+      <section id="machine-list" aria-labelledby="machine-list-title">
+        <header class="machine-heading machine-list-heading">
+          <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
+          <div class="machine-actions machine-list-actions">
+            <div class="pickup-switch" id="pickup-switch" hidden>
+              <p class="machine-note" id="pickup-hint" role="status" hidden>勾選已提貨的 Ready 項目。</p>
+              <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false">提貨完成</button>
+            </div>
+            <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
+          </div>
+        </header>
+        <p id="pickup-status" class="machine-note pickup-status" role="status" hidden></p>
+        <div class="card machine-list-card">
+          <div class="machine-search">
+            <label for="machine-search">搜尋機番、P 單或 B 單</label>
+            <input id="machine-search" type="search" autocomplete="off" placeholder="輸入機番或提貨單號">
+            <p id="machine-list-status" class="machine-note" role="status"></p>
+          </div>
+          <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
+            <table class="machine-table">
+              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
+              <tbody id="machine-rows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="pickup-actions" id="pickup-actions" hidden>
+          <p id="pickup-selection" class="machine-note" role="status"></p>
+          <button type="button" class="primary-btn" id="review-pickup" aria-haspopup="dialog" aria-controls="pickup-review">檢視交付</button>
+        </div>
+        <dialog class="pickup-review" id="pickup-review" aria-labelledby="pickup-review-title" aria-describedby="pickup-review-note">
+          <h2 id="pickup-review-title">確認交付</h2>
+          <p id="pickup-review-note" class="machine-note">請核對機番及出貨類別。確認後會將下列項目標記為 Delivery。</p>
+          <ul class="pickup-review-list" id="pickup-review-list" tabindex="0" aria-label="本次交付項目"></ul>
+          <div class="pickup-review-actions">
+            <button type="button" class="secondary-btn" id="cancel-pickup-review" autofocus>返回調整</button>
+            <button type="button" class="primary-btn" id="confirm-pickup">確認交付</button>
+          </div>
+        </dialog>
+      </section>
+
+      <section id="machine-resume" aria-labelledby="resume-machine" hidden>
+        <div class="resume-actions">
+          <button type="button" class="text-btn" id="back-to-machines">← 返回機台清單</button>
+          <div class="machine-actions">
+            <button type="button" class="secondary-btn" id="ship-parts" aria-controls="ship-panel" aria-expanded="false">單品出貨</button>
+            <button type="button" class="secondary-btn" id="ship-equipment" aria-controls="ship-panel" aria-expanded="false">設備出貨</button>
+            <button type="button" class="secondary-btn" id="refresh-resume">更新履歷</button>
+          </div>
+        </div>
+        <section class="card shipment-panel" id="ship-panel" aria-labelledby="ship-title" hidden>
+          <div class="machine-heading">
+            <h2 id="ship-title"></h2>
+            <button type="button" class="text-btn" id="ship-close">關閉</button>
+          </div>
+          <form id="ship-form">
+            <div class="shipment-full" id="ship-existing-label" hidden>
+              <label for="ship-existing">要變更的 P 單</label>
+              <select id="ship-existing"></select>
+            </div>
+            <div class="shipment-full" id="ship-shared-label" hidden>
+              <label class="machine-check"><input id="ship-shared" type="checkbox" aria-describedby="ship-shared-note">跟隨設備出貨</label>
+              <p class="machine-note" id="ship-shared-note" hidden>共用設備的實體棧板，請填這批單品自己的 P 單。</p>
+            </div>
+            <div><label for="ship-pallet">P 單號（必填）</label><input id="ship-pallet" maxlength="80" autocomplete="off" required></div>
+            <div><label for="ship-boxes">B 單號（選填）</label><input id="ship-boxes" maxlength="2450" autocomplete="off" placeholder="多張 B 單以逗號分隔"></div>
+            <p id="ship-pending-stock" class="machine-note shipment-full" hidden></p>
+            <div class="shipment-full machine-actions shipment-actions">
+              <button class="primary-btn" type="submit" id="ship-save">送出</button>
+              <button class="secondary-btn" type="button" id="ship-cancel" aria-haspopup="dialog" hidden>取消出貨</button>
+            </div>
+          </form>
+          <p id="ship-stale" class="field-hint" role="status" hidden>出貨資料已更新，請關閉後重新開啟表單。</p>
+          <p id="ship-status" class="field-hint" role="status"></p>
+          <dialog class="pickup-review" id="ship-cancel-review" aria-labelledby="ship-cancel-title" aria-describedby="ship-cancel-note">
+            <h2 id="ship-cancel-title"></h2>
+            <p class="machine-note" id="ship-cancel-note"></p>
+            <div class="pickup-review-actions">
+              <button class="secondary-btn" type="button" id="ship-cancel-back" autofocus>返回</button>
+              <button class="primary-btn" type="button" id="ship-cancel-confirm">確認取消出貨</button>
+            </div>
+          </dialog>
+        </section>
+        <div class="card resume-summary">
+          <span class="machine-note">機台番號</span>
+          <h1 id="resume-machine" tabindex="-1"></h1>
+          <dl class="resume-facts">
+            <div><dt>機型</dt><dd id="resume-model"></dd></div>
+            <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
+            <div><dt>交機日期</dt><dd id="resume-delivery"></dd></div>
+          </dl>
+          <div class="resume-orders" id="resume-order-pairs">
+            <section class="resume-order-group" id="resume-equipment-order-group" aria-labelledby="resume-equipment-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-equipment-pallet-heading">設備 P 單號</span><span id="resume-equipment-box-heading" hidden>設備 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-equipment-orders"></div>
+            </section>
+            <section class="resume-order-group" id="resume-parts-order-group" aria-labelledby="resume-parts-pallet-heading">
+              <div class="resume-order-row resume-order-heading">
+                <span id="resume-parts-pallet-heading">單品 P 單號</span><span id="resume-parts-box-heading" hidden>單品 B 單號</span>
+              </div>
+              <div class="resume-order-entries" id="resume-parts-orders"></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="card resume-content">
+          <div class="resume-tabs" role="tablist" aria-label="機台履歷">
+            <button type="button" id="tab-parts" role="tab" aria-controls="panel-parts" aria-selected="true">設備 Parts 清單</button>
+            <button type="button" id="tab-issues" role="tab" aria-controls="panel-issues" aria-selected="false" tabindex="-1">異常單</button>
+            <button type="button" id="tab-log" role="tab" aria-controls="panel-log" aria-selected="false" tabindex="-1">設備日誌</button>
+          </div>
+          <section id="panel-parts" role="tabpanel" aria-labelledby="tab-parts">
+            <p id="parts-status" class="machine-note panel-status" role="status"></p>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="設備 Parts 清單">
+              <table class="parts-table">
+                <thead><tr><th scope="col">類別</th><th scope="col">品名／規格</th><th scope="col">料件編號</th><th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th><th scope="col">需求量</th><th scope="col">剩餘庫存</th><th scope="col">數量核對</th></tr></thead>
+                <tbody id="parts-rows"></tbody>
+              </table>
+            </div>
+          </section>
+          <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
+            <div class="issue-card">
+              <div class="machine-heading">
+                <h2>此機台的異常單</h2>
+                <button class="secondary-btn" type="button" id="report-from-resume">提報異常</button>
+              </div>
+              <div id="resume-issues"></div>
+            </div>
+          </section>
+          <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+            <p id="log-status" class="machine-note panel-status" role="status"></p>
+            <ol id="machine-events" class="machine-events"></ol>
+            <button type="button" class="secondary-btn log-more" id="log-more" hidden>載入更多</button>
+          </section>
+        </div>
+      </section>
+    </main>
+    <div id="intake-view" hidden>
+  <main class="workspace" id="warehouse" hidden>
+    <div class="page-heading">
+      <div>
+        <h1>入料 KEY IN</h1>
+        <p>掃描條碼、填寫資料，儲存後可繼續下一筆。</p>
+      </div>
+      <div class="date-chip">
+        <span>入料日期</span>
+        <time id="inbound-date"></time>
+      </div>
+    </div>
+
+    <div class="workspace-grid">
+      <section class="card entry-card" aria-labelledby="entry-title">
+        <h2 id="entry-title">入料資料</h2>
+        <form id="entry-form">
+          <div class="scan-panel">
+            <label for="barcode">掃描條碼</label>
+            <div class="scan-row">
+              <input id="barcode" name="barcode" inputmode="none" data-ds-hardware-scanner autocomplete="off"
+                     autocapitalize="off" spellcheck="false" maxlength="201"
+                     placeholder="等待掃描" aria-describedby="scan-hint" autofocus>
+              <button class="secondary-btn" type="button" id="rescan" disabled>重新掃描</button>
+            </div>
+            <p id="scan-hint">請將掃描器設為鍵盤模式，掃描後送出 Enter 或 Tab。</p>
+            <p id="barcode-match" class="field-hint" role="status"></p>
+          </div>
+
+          <div class="part-picker">
+            <div class="part-picker-head">
+              <strong>部品資料</strong>
+              <button class="secondary-btn" id="catalog-update" type="button">更新料件資料</button>
+            </div>
+            <div class="part-selects">
+              <div><label for="part-category">大類別</label><select id="part-category"></select></div>
+              <div><label for="part-type">部品名稱</label><select id="part-type"></select></div>
+              <div><label for="part-specification">部品規格</label><select id="part-specification"></select></div>
+            </div>
+            <p id="parts-picker-status" class="field-hint" role="status"></p>
+          </div>
+          <div class="catalog-selection" id="catalog-selection" hidden>
+            <p id="catalog-selected-label"></p>
+            <button class="text-btn" type="button" id="catalog-unlink">清除所選部品</button>
+          </div>
+          <input id="item" name="item" type="hidden">
+          <div class="fields">
+            <div>
+              <label for="machine">機番</label>
+              <input id="machine" name="machine" maxlength="100" required>
+            </div>
+            <div>
+              <label for="quantity">數量</label>
+              <input id="quantity" name="quantity" inputmode="numeric" pattern="[0-9]+"
+                     maxlength="9" aria-describedby="quantity-hint" required>
+              <span class="field-hint" id="quantity-hint">限正整數</span>
+            </div>
+            <div>
+              <label for="note">備註 <span class="optional">選填</span></label>
+              <textarea id="note" name="note" rows="2" maxlength="500"></textarea>
+            </div>
+          </div>
+          <div class="entry-footer">
+            <div>
+              <p id="entry-message" role="status"></p>
+              <p id="draft-message" role="status"></p>
+            </div>
+            <button class="primary-btn" type="submit" id="save" disabled>儲存入料</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="card sync-card" aria-labelledby="sync-title">
+        <h2 id="sync-title">同步狀態</h2>
+        <p class="sync-message" id="sync-message" role="status" data-state="idle">正在讀取此裝置的紀錄</p>
+        <dl class="counters">
+          <div><dt>待同步</dt><dd id="pending-count">—</dd></div>
+          <div><dt>已同步</dt><dd id="synced-count">—</dd></div>
+          <div id="error-counter" hidden><dt>需處理</dt><dd id="error-count">—</dd></div>
+        </dl>
+        <p class="sync-help">儲存後即可掃下一筆。斷線時資料留在此裝置，頁面開啟後會自動補送。</p>
+        <button class="secondary-btn sync-button" type="button" id="sync-now" disabled>立即同步</button>
+      </aside>
+    </div>
+
+    <section class="card recent-card" aria-labelledby="recent-title">
+      <div class="recent-heading">
+        <h2 id="recent-title">最近入料</h2>
+        <span>此裝置登入帳號最近 12 筆</span>
+      </div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="此裝置最近入料表格">
+        <table>
+          <thead>
+            <tr><th scope="col">條碼</th><th scope="col">機番</th><th scope="col">品名</th><th scope="col">數量</th><th scope="col">入料日期</th><th scope="col">備註</th><th scope="col">狀態</th></tr>
+          </thead>
+          <tbody id="recent-rows">
+            <tr><td class="empty" colspan="7">正在讀取</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+    </div>
+    <main class="workspace machine-workspace issue-workspace" id="issue-view" aria-labelledby="issue-view-title" hidden>
+      <header class="machine-heading">
+        <h1 id="issue-view-title">異常處理台</h1>
+      </header>
+      <div class="issue-tabs" role="tablist" aria-label="異常處理台功能">
+        <button class="secondary-btn" type="button" id="issue-tab-workbench" role="tab"
+                aria-selected="true" aria-controls="issue-workbench">提報異常</button>
+        <button class="secondary-btn" type="button" id="issue-tab-records" role="tab"
+                aria-selected="false" aria-controls="issue-records" tabindex="-1">異常單 <span class="issue-unread-count" id="issue-records-unread" hidden></span></button>
+        <button class="secondary-btn" type="button" id="issue-tab-review" role="tab"
+                aria-selected="false" aria-controls="issue-review" tabindex="-1" hidden>主管審核 <span class="issue-unread-count" id="issue-review-unread" hidden></span></button>
+      </div>
+      <section id="issue-workbench" role="tabpanel" aria-labelledby="issue-tab-workbench">
+        <section class="card issue-card" aria-labelledby="issue-report-title">
+          <h2 id="issue-report-title">提出異常單</h2>
+          <p class="machine-note">送出後可在「異常單」查看進度。</p>
+          <form id="issue-report" class="issue-fields">
+            <div>
+              <label for="issue-machine">機番</label>
+              <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
+                     required placeholder="輸入或選擇機番">
+              <datalist id="issue-machines"></datalist>
+            </div>
+            <div>
+              <label for="issue-type">異常類型</label>
+              <select id="issue-type" name="type" required>
+                <option value="">請選擇異常類型</option>
+                <option>部品NG</option>
+                <option>其他</option>
+              </select>
+            </div>
+            <div class="scan-panel">
+              <label for="issue-barcode">條碼掃描 <span class="optional">選填</span></label>
+              <div class="scan-row">
+                <input id="issue-barcode" name="barcode" type="text" data-ds-hardware-scanner autocomplete="off"
+                       autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="掃描或輸入 DSP 條碼">
+                <button class="secondary-btn" id="issue-scan" type="button">查詢條碼</button>
+              </div>
+              <p id="issue-barcode-status" class="field-hint" role="status"></p>
+              <div id="issue-reference-choice" hidden>
+                <label for="issue-reference-options">選擇製番與追番</label>
+                <select id="issue-reference-options"></select>
+              </div>
+            </div>
+            <div class="issue-field-pair">
+              <div>
+                <label for="issue-part">料件編號</label>
+                <input id="issue-part" name="part" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-fabrication">JOB NO.</label>
+                <input id="issue-fabrication" name="fabrication" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-tracking">追番</label>
+                <input id="issue-tracking" name="tracking" maxlength="120" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-item">品項</label>
+                <input id="issue-item" name="item" maxlength="200" autocomplete="off">
+              </div>
+              <div>
+                <label for="issue-spec">規格</label>
+                <input id="issue-spec" name="spec" maxlength="120" autocomplete="off">
+              </div>
+            </div>
+            <div>
+              <label for="issue-description">異常說明</label>
+              <textarea id="issue-description" name="description" rows="3" maxlength="500" required
+                        placeholder="請說明發生的情況與影響"></textarea>
+            </div>
+            <div id="issue-photo-field" hidden>
+              <label for="issue-photo-links">OneDrive 照片連結 <span class="optional">選填</span></label>
+              <textarea id="issue-photo-links" rows="3" aria-describedby="issue-photo-hint" disabled></textarea>
+              <p id="issue-photo-hint" class="field-hint">一張照片一個連結，每行貼一個。也可先提報，之後從異常單補上。</p>
+            </div>
+            <div id="issue-photo-folder-field" hidden>
+              <label for="issue-photo-folder">OneDrive 資料夾連結 <span class="optional">選填</span></label>
+              <input id="issue-photo-folder" type="url" autocomplete="off" aria-describedby="issue-photo-folder-hint" disabled>
+              <p id="issue-photo-folder-hint" class="field-hint">儲存後可開啟整個資料夾。照片張數以個別照片連結計算。</p>
+            </div>
+            <div class="issue-actions">
+              <button class="primary-btn" id="issue-submit" type="submit">建立異常單</button>
+            </div>
+          </form>
+          <p class="field-hint" id="issue-report-status" role="status"></p>
+        </section>
+      </section>
+      <section id="issue-records" role="tabpanel" aria-labelledby="issue-tab-records" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>異常單清單</h2>
+            <button class="secondary-btn issue-refresh" type="button" data-scope="records" aria-controls="issue-record-list">更新</button>
+          </div>
+          <p class="machine-note issue-refresh-status" id="issue-records-refresh-status" role="status"></p>
+          <div id="issue-cloud-test" hidden>
+            <details id="issue-cloud-settings">
+              <summary>OneDrive 雲端測試 · 裝置配對</summary>
+              <form id="issue-cloud-pair" class="issue-fields" autocomplete="off">
+                <p class="machine-note">請使用獨立測試專案的 DAFU071_PAIR，10 分鐘內有效，一次限一台裝置。登記裝置會共用測試異常單內容、提報與審核資料。配對裝置可查看單據和照片預覽，請只配對可信任的裝置。配對有效 30 天。</p>
+                <label for="issue-cloud-code">一次性配對碼</label>
+                <input type="password" id="issue-cloud-code" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="330" required>
+                <button class="secondary-btn" type="submit">配對這台裝置</button>
+              </form>
+              <button type="button" id="issue-cloud-forget" class="text-btn" hidden>解除本機配對</button>
+              <p id="issue-cloud-note" class="machine-note" role="status"></p>
+            </details>
+          </div>
+          <div id="issue-list-sync" hidden>
+            <div>
+              <strong id="issue-list-source">OneDrive 照片</strong>
+              <p id="issue-list-scan" class="machine-note" role="status"></p>
+            </div>
+            <div class="issue-actions">
+              <button type="button" class="primary-btn" id="issue-list-allow" hidden>允許讀取並偵測</button>
+              <button type="button" class="secondary-btn" id="issue-list-pick">選擇同步資料夾</button>
+              <button type="button" class="text-btn" id="issue-list-stop" hidden>停止偵測</button>
+            </div>
+          </div>
+          <p id="issue-cloud-manual" class="machine-note" hidden>「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。</p>
+          <div id="issue-cloud-other" hidden></div>
+          <div id="issue-record-list"></div>
+        </div>
+      </section>
+      <section id="issue-review" role="tabpanel" aria-labelledby="issue-tab-review" hidden>
+        <div class="card issue-card">
+          <div class="machine-heading">
+            <h2>待審核異常單</h2>
+            <button class="secondary-btn issue-refresh" type="button" data-scope="review" aria-controls="issue-review-list">更新</button>
+          </div>
+          <p class="machine-note issue-refresh-status" id="issue-review-refresh-status" role="status"></p>
+          <p class="field-hint" id="issue-review-status" role="status"></p>
+          <div id="issue-review-list"></div>
+        </div>
+      </section>
+    </main>
+    <dialog id="issue-cloud-photos" class="issue-photo-dialog" aria-labelledby="issue-cloud-title" aria-describedby="issue-cloud-caption">
+      <div class="issue-cloud-heading">
+        <h3 id="issue-cloud-title">雲端照片</h3>
+        <button type="button" class="secondary-btn" id="issue-cloud-close" autofocus>關閉</button>
+      </div>
+      <p id="issue-cloud-caption"></p>
+      <p class="machine-note" id="issue-cloud-status" role="status"></p>
+      <div id="issue-cloud-gallery" hidden></div>
+      <div id="issue-cloud-links"></div>
+    </dialog>
+    <dialog id="issue-photo-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-title">
+      <form id="issue-photo-form" class="issue-fields">
+        <h2 id="issue-photo-title">補照片</h2>
+        <fieldset id="issue-photo-detection" hidden>
+          <legend>OneDrive 自動偵測</legend>
+          <div id="issue-sync-controls" hidden>
+            <p class="field-hint" id="issue-sync-note"></p>
+            <div class="issue-actions">
+              <button type="button" class="text-btn" id="issue-sync-stop" hidden>停止偵測</button>
+              <button type="button" class="secondary-btn" id="issue-sync-pick">選擇同步資料夾</button>
+              <button type="button" class="secondary-btn" id="issue-sync-refresh" hidden>重新偵測</button>
+            </div>
+          </div>
+          <details id="issue-drive-settings" hidden>
+            <summary>進階設定 · Microsoft 雲端連線</summary>
+            <label for="issue-drive-client">應用程式（用戶端）ID</label>
+            <input id="issue-drive-client" autocomplete="off" spellcheck="false" placeholder="Microsoft 註冊的用戶端 ID">
+            <label for="issue-drive-folder">OneDrive 資料夾 ID</label>
+            <input id="issue-drive-folder" autocomplete="off" spellcheck="false" placeholder="包含 ! 的完整資料夾 ID">
+            <p class="field-hint">連線後在此瀏覽器記住這兩個 ID。請勿貼密碼或權杖。</p>
+          </details>
+          <p id="issue-photo-detection-status" class="machine-note" role="status"></p>
+          <div id="issue-photo-candidates"></div>
+          <div class="issue-actions">
+            <button type="button" class="text-btn" id="issue-drive-disconnect" hidden>中斷連線</button>
+            <button type="button" class="secondary-btn" id="issue-photo-detect">重新偵測</button>
+          </div>
+        </fieldset>
+        <div>
+          <label for="issue-photo-add-links">OneDrive 照片連結 <span class="optional">選填</span></label>
+          <textarea id="issue-photo-add-links" rows="3" aria-describedby="issue-photo-add-hint" autofocus></textarea>
+          <p id="issue-photo-add-hint" class="field-hint">請貼上各張照片的分享連結，每行一個。</p>
+        </div>
+        <div>
+          <label for="issue-photo-add-folder">OneDrive 資料夾連結 <span class="optional">選填</span></label>
+          <input id="issue-photo-add-folder" type="url" autocomplete="off" aria-describedby="issue-photo-add-folder-hint">
+          <p id="issue-photo-add-folder-hint" class="field-hint">儲存後可開啟整個資料夾。資料夾不計入照片張數。</p>
+        </div>
+        <p id="issue-photo-status" class="machine-note" role="status"></p>
+        <div class="issue-actions">
+          <button type="button" class="secondary-btn" id="issue-photo-cancel">取消</button>
+          <button type="submit" class="primary-btn" id="issue-photo-save">儲存連結</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="issue-sync-preview" class="issue-photo-dialog" aria-labelledby="issue-sync-name">
+      <form method="dialog" class="issue-fields">
+        <h2 id="issue-sync-name"></h2>
+        <p id="issue-sync-status" class="machine-note" role="status"></p>
+        <img id="issue-sync-image" alt="" hidden>
+        <div class="issue-actions"><button type="submit" class="secondary-btn" autofocus>關閉</button></div>
+      </form>
+    </dialog>
+    <dialog id="issue-photo-remove-dialog" class="issue-photo-dialog" aria-labelledby="issue-photo-remove-title"
+            aria-describedby="issue-photo-remove-note">
+      <form id="issue-photo-remove-form" class="issue-fields">
+        <h2 id="issue-photo-remove-title">移除照片連結</h2>
+        <p id="issue-photo-remove-target"></p>
+        <p id="issue-photo-remove-note" class="machine-note">此連結將從異常單移除，OneDrive 原檔會保留。</p>
+        <p id="issue-photo-remove-status" class="machine-note" role="status"></p>
+        <div class="issue-actions">
+          <button type="button" class="secondary-btn" id="issue-photo-remove-cancel" autofocus>取消</button>
+          <button type="submit" class="primary-btn" id="issue-photo-remove-confirm">確認移除</button>
+        </div>
+      </form>
+    </dialog>
+    <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
+      <header class="machine-heading">
+        <h1 id="inventory-title">庫存管理</h1>
+        <button class="secondary-btn" type="button" id="inventory-refresh">更新清冊</button>
+      </header>
+      <div class="card">
+        <div class="machine-search">
+          <label for="inventory-search">搜尋 Parts 清冊</label>
+          <input id="inventory-search" type="search" autocomplete="off" placeholder="輸入料件編號、品名、製番或追番">
+          <p class="machine-note" id="inventory-status" role="status"></p>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="庫存 Parts 清冊">
+          <table class="inventory-table">
+            <thead><tr>
+              <th scope="col">部品大類</th><th scope="col">部品類型</th><th scope="col">規格分組</th>
+              <th scope="col">料件編號</th><th scope="col">品名規格</th><th scope="col">專案名稱</th>
+              <th scope="col">製番代號（JOB NO.）</th><th scope="col">追番</th>
+            </tr></thead>
+            <tbody id="inventory-rows"></tbody>
+          </table>
+        </div>
+        <div class="inventory-pagination" id="inventory-pagination" hidden>
+          <button class="secondary-btn" type="button" id="inventory-prev">上一頁</button>
+          <span class="machine-note" id="inventory-page"></span>
+          <button class="secondary-btn" type="button" id="inventory-next">下一頁</button>
+        </div>
+      </div>
+    </main>
+  </div>
+<script>(() => {
+(function mount(sample) {
+  const denied = document.getElementById("authorization-message");
+  denied.hidden = false;
+  if (parent === window) return;
+  try {
+    if (parent.location.origin !== location.origin || !parent.getDafu080Bridge) return;
+  } catch { return; }
+  const api = parent.getDafu080Bridge(window);
+  if (!api) return;
+  const identity = api.getSessionContext();
+  if (!identity?.profile?.permissions?.dafu_warehouse_enabled) return;
+  denied.hidden = true;
+  window.DS_PORTAL_CONTEXT = {embedded:true};
+  const bridge = Object.freeze({
+    ...api,
+    async readDafuWarehouse(account, action, payload) {
+      if (api.getSessionContext()?.profile.user.account !== account) throw Error("請重新驗證身分");
+      if (action === "list") return {...sample.list,canCompletePickup:false,dispatchAvailable:false};
+      if (action === "inventory") return {items:sample.inventory};
+      if (action === "parts") {
+        const parts = (sample.parts[payload.machine] || []).map(part => {
+          const available = sample.initialStock[part.partNumber] || 0;
+          return {...part,available,status:available >= part.expected ? "sufficient":"short"};
+        });
+        return {parts,ledgerAvailable:true,planAvailable:!!parts.length,shippingEnabled:false};
+      }
+      if (action === "log") return sample.log[payload.machine] ||
+        {events:[],ledgerAvailable:true,hasPickup:false,nextBefore:null};
+      if (action === "barcode") {
+        const part = payload.barcode === "DSP900001" ? sample.catalog.items[0] : null;
+        return {part,references:part?(sample.parts[payload.machine] || []).filter(p=>p.partNumber===part.partNumber):[]};
+      }
+      throw Error("測試工作台僅開放範例查詢及測試異常單");
+    }
+  });
+  window.warehouse080 = bridge;
+  const back = document.getElementById("return-to-portal");
+  back.addEventListener("click", api.back);
+  document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
+  document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
+  const note = document.getElementById("warehouse-preview-note");
+  note.textContent = "測試機台與庫存 · 異常單由測試帳號共用，請勿填入正式資料";
+})({"inventory":[{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鈑金件","type":"支架","spec":"A","partNumber":"DEMO-C002","item":"鈑金支架 A","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0292"},{"category":"螺絲","type":"六角螺絲","spec":"M6","partNumber":"DEMO-C003","item":"六角螺絲 M6","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""},{"category":"鋁擠","type":"矩形鋁擠","spec":"40×80","partNumber":"DEMO-C004","item":"鋁擠 40×80","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""}],"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"流用","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}});
+if(!window.warehouse080) return;
+  const issueTabs = document.querySelector("#issue-view .issue-tabs");
+  const header = document.querySelector(".warehouse-header-wrap");
+  if (window.ResizeObserver) {
+    const sizes = new ResizeObserver(() => {
+      const style = issueTabs.parentElement.style;
+      style.setProperty("--warehouse-height", header.getBoundingClientRect().height + "px");
+      if (issueTabs.offsetHeight) style.setProperty("--issue-tabs-height", issueTabs.getBoundingClientRect().height + "px");
+    });
+    sizes.observe(header);
+    sizes.observe(issueTabs);
+  }
+  function alignIssuePanel(event) {
+    if (event.type === "keydown" && !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (!event.target.closest('[role="tab"]') ||
+        issueTabs.getBoundingClientRect().top > parseFloat(getComputedStyle(issueTabs).top) + 1) return;
+    const selected = issueTabs.querySelector('[aria-selected="true"]');
+    document.getElementById(selected.getAttribute("aria-controls")).scrollIntoView({block:"start"});
+  }
+  issueTabs.addEventListener("click", alignIssuePanel);
+  issueTabs.addEventListener("keydown", alignIssuePanel);
+
+
+"use strict";
+
+function dafuOneDriveLink(value) {
+  if (typeof value !== "string") return null;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const host = url.hostname;
+  const oneDrive = host === "1drv.ms" || host === "onedrive.live.com" || host.endsWith(".sharepoint.com");
+  return oneDrive && url.protocol === "https:" && !url.username && !url.password && !url.port ? url.href : null;
+}
+
+function parseDafuOneDriveLinks(value) {
+  const entries = Array.isArray(value) ? value : value.trim().split(/\s+/).filter(Boolean);
+  const links = entries.map(link => dafuOneDriveLink(link));
+  const invalid = links.indexOf(null);
+  if (invalid !== -1) throw new Error("第 " + (invalid + 1) + " 個連結無效，請貼上 OneDrive 的 HTTPS 分享連結。");
+  return [...new Set(links)];
+}
+
+function dafuPhotoName(name) {
+  return typeof name === "string" && /\.(?:jpe?g|png|webp|heic|heif|bmp|gif|tiff?|avif)$/i.test(name);
+}
+
+function dafuMatchesPhoto(name, machine, id) {
+  if (!dafuPhotoName(name)) return false;
+  const stem = name.slice(0, name.lastIndexOf(".")).toUpperCase();
+  const prefix = machine.trim().toUpperCase() + "_";
+  const ticket = id.trim().toUpperCase();
+  return [ticket, ticket.replace(/^WH-/, "WH_")].some(key =>
+    stem === prefix + key || stem.startsWith(prefix + key + "_"));
+}
+
+// Graph can return a new webUrl for an existing file. Older manually pasted
+// OneDrive links can also contain the item ID directly in their query string.
+function dafuPhotoKey(link, id) {
+  const url = new URL(link);
+  if (!id && url.hostname === "onedrive.live.com") {
+    const value = url.searchParams.get("id") || url.searchParams.get("resid");
+    if (/^[\da-f]{16}!(?:s[\da-f]{32}|\d+)$/i.test(value)) id = value;
+  }
+  return id ? "item:" + id.toUpperCase() : link;
+}
+
+function dafuLocalKey({ folderId, name }) {
+  return "sync:" + folderId + "/" + name.toUpperCase();
+}
+
+function dafuLocalPhotos(record) {
+  if (!Array.isArray(record.localPhotos)) return [];
+  return record.localPhotos.filter(photo => typeof photo?.folderId === "string" &&
+    dafuMatchesPhoto(photo.name, record.machine, record.id) && !/[\\/]/.test(photo.name));
+}
+
+function dafuIssueAttachments(record) {
+  const validated = links => Array.isArray(links) ? links.map(dafuOneDriveLink).filter(Boolean) : [];
+  const photos = new Set(validated(record.photoLinks));
+  const folders = new Set(validated(record.photoFolderLinks));
+  for (const link of photos) {
+    const { hostname, pathname } = new URL(link);
+    if ((hostname === "1drv.ms" && /^\/f\//i.test(pathname)) ||
+        (hostname.endsWith(".sharepoint.com") && /^\/:f:\//i.test(pathname))) folders.add(link);
+  }
+  return {
+    photoLinks: [...photos].filter(link => !folders.has(link)),
+    photoFolderLinks: [...folders],
+  };
+}
+
+window.createDafuIssueWorkbench = function ({ byId, element, access, machines, request, formatTime }) {
+  const { active: account, bridge } = access;
+  const labels = { pending: "待審核", approved: "已核准", returned: "已退回" };
+  const tabs = ["workbench", "records", "review"];
+  const available = typeof bridge.listDafuIssues === "function" && typeof bridge.saveDafuIssue === "function";
+  const photoEnabled = available && typeof bridge.addDafuIssuePhotos === "function";
+  const photoDetectionEnabled = photoEnabled && typeof bridge.findDafuIssuePhotos === "function";
+  const photoRemovalEnabled = available && typeof bridge.removeDafuIssuePhoto === "function";
+  const unavailable = "此環境尚未啟用異常單提報。";
+  const code = value => String(value ?? "").trim().toUpperCase();
+  const markKey = "ds-dafu-080-issue-notices:" + JSON.stringify([account, access.user.role || ""]);
+  const issueVersion = record => record.id + ":" + record.status;
+  const readKey = (version, scope) => "read:" + scope + ":" + version;
+  const deliveredKey = notice => "delivered:" + notice.key;
+  let snapshot = { items: [], canReview: false, notices: [] };
+  let latestRefresh;
+  let hasIssueSnapshot = false;
+  let marks = readMarks();
+  let activeTab = "workbench";
+  let resumeMachine = "";
+  let reviewBusy = false;
+  const partFields = ["part", "fabrication", "tracking", "item", "spec"];
+  const filledByBarcode = new Map();
+  const barcodeField = byId("issue-barcode");
+  const referencesField = byId("issue-reference-options");
+  let barcodeRequest;
+  let barcodeReferences = [];
+  const issueType = byId("issue-type");
+  const photoField = byId("issue-photo-links");
+  const photoFolderField = byId("issue-photo-folder");
+  const photoDialog = byId("issue-photo-dialog");
+  const addPhotoField = byId("issue-photo-add-links");
+  const addPhotoFolderField = byId("issue-photo-add-folder");
+  const savePhotosButton = byId("issue-photo-save");
+  const cancelPhotosButton = byId("issue-photo-cancel");
+  const detectPhotosButton = byId("issue-photo-detect");
+  const photoCandidates = byId("issue-photo-candidates");
+  const sync = bridge.syncFolder;
+  const pickFolder = byId("issue-sync-pick");
+  const scanFolder = byId("issue-sync-refresh");
+  const stopFolder = byId("issue-sync-stop");
+  const preview = byId("issue-sync-preview");
+  const previewImage = byId("issue-sync-image");
+  let syncFolder, previewRequest, imageUrl;
+  const drive = bridge.oneDrive;
+  const driveSettings = byId("issue-drive-settings");
+  const driveClient = byId("issue-drive-client");
+  const driveFolder = byId("issue-drive-folder");
+  const disconnectButton = byId("issue-drive-disconnect");
+  const detectionStatus = "issue-photo-detection-status";
+  const listSync = byId("issue-list-sync");
+  const listPick = byId("issue-list-pick");
+  const listAllow = byId("issue-list-allow");
+  const listStop = byId("issue-list-stop");
+  let listFolder, listLookup, sourceChanged = false;
+  const shared = bridge.photoIndex;
+  const originalPreviewNote = byId("warehouse-preview-note")?.textContent;
+  const pairForm = byId("issue-cloud-pair");
+  const forget = byId("issue-cloud-forget");
+  const cloudDialog = byId("issue-cloud-photos");
+  const cloudLinks = byId("issue-cloud-links");
+  const gallery = byId("issue-cloud-gallery");
+  let cloudRequest;
+  let sharedIndex, sharedActive = !!shared?.role();
+  let detectedPhotos = new Map();
+  let scannedCount = 0;
+  let photoRecord;
+  let photoSearch;
+  const removePhotoDialog = byId("issue-photo-remove-dialog");
+  const cancelRemoval = byId("issue-photo-remove-cancel");
+  const confirmRemoval = byId("issue-photo-remove-confirm");
+  let pendingRemoval;
+
+  function updatePhotoField() {
+    const show = photoEnabled && issueType.value === "部品NG";
+    byId("issue-photo-field").hidden = photoField.disabled = !show;
+    byId("issue-photo-folder-field").hidden = photoFolderField.disabled = !show;
+  }
+
+  function updateDriveControls() {
+    const connected = drive?.connected();
+    byId("issue-sync-controls").hidden = !sync || connected;
+    byId("issue-sync-note").textContent = syncFolder
+      ? "同步資料夾 · " + syncFolder.handle.name + "　照片僅限此電腦查看。"
+      : "選取 OneDrive 同步資料夾。只比對檔名，查看時才讀取原圖。";
+    pickFolder.textContent = syncFolder ? "更換資料夾" : "選擇同步資料夾";
+    pickFolder.className = syncFolder ? "secondary-btn" : "primary-btn";
+    pickFolder.disabled = scanFolder.disabled = stopFolder.disabled = !!photoSearch || savePhotosButton.disabled;
+    scanFolder.hidden = stopFolder.hidden = !syncFolder;
+    driveSettings.hidden = !drive || connected || !!syncFolder;
+    disconnectButton.hidden = !connected;
+    detectPhotosButton.hidden = !!syncFolder || !!(sync && drive && !connected && !driveSettings.open);
+    detectPhotosButton.textContent = drive && !connected ? "登入 Microsoft 並偵測" : "重新偵測";
+    detectPhotosButton.disabled = driveClient.disabled = driveFolder.disabled = !!photoSearch || savePhotosButton.disabled;
+    savePhotosButton.textContent = syncFolder ? "確認附加" : "儲存連結";
+  }
+
+  function stopPhotoSearch() {
+    photoSearch?.abort();
+    photoSearch = null;
+    photoCandidates.replaceChildren();
+  }
+
+  function openPhotoDialog(record) {
+    stopPhotoSearch();
+    syncFolder = null;
+    photoRecord = record;
+    byId("issue-photo-title").textContent = "補照片 · " + record.id;
+    addPhotoField.value = "";
+    addPhotoFolderField.value = "";
+    message("issue-photo-status", "");
+    if (photoDetectionEnabled) {
+      if (drive && !drive.connected()) {
+        const settings = drive.settings();
+        driveClient.value = settings.clientId;
+        driveFolder.value = settings.folderId;
+        driveSettings.open = false;
+        message(detectionStatus, sync ? "" : "同步資料夾需使用電腦版 Chrome 或 Edge。也可使用雲端連線或手動貼連結。");
+      }
+      updateDriveControls();
+    }
+    addPhotoField.autofocus = !sync || !!drive?.connected();
+    pickFolder.autofocus = !addPhotoField.autofocus;
+    photoDialog.showModal();
+    if (photoDetectionEnabled && (!drive || drive.connected())) void detectPhotos();
+    else if (photoDetectionEnabled && sync) void scanSyncFolder("auto");
+  }
+
+  function selectionKeys() {
+    return new Set(selectedPhotos().map(input => input.dataset.key));
+  }
+
+  async function scanSyncFolder(mode) {
+    if (!photoDialog.open || photoSearch || savePhotosButton.disabled) return;
+    const lookup = new AbortController();
+    photoSearch = lookup;
+    const current = () => photoSearch === lookup && photoDialog.open;
+    const prior = selectionKeys();
+    updateDriveControls();
+    try {
+      let folder = syncFolder;
+      if (mode === "auto") folder = await sync.active();
+      if (mode === "refresh") sourceChanged = true;
+      if (mode === "pick" || mode === "stop") {
+        folder = await sync.choose(lookup.signal, mode === "stop");
+        sourceChanged = true;
+      }
+      if (!current()) return;
+      photoCandidates.replaceChildren();
+      syncFolder = folder;
+      scanFolder.textContent = "重新偵測";
+      if (!folder) {
+        message(detectionStatus, mode === "stop" ? "已停止自動偵測，已附加的照片仍可查看。" : "");
+        return;
+      }
+      driveSettings.open = false;
+      updateDriveControls();
+      message(detectionStatus, "正在比對 " + photoRecord.machine + " · " + photoRecord.id + " 的檔名…");
+      const files = await sync.list(folder, photoRecord, lookup.signal, mode === "refresh");
+      if (!current()) return;
+      if (!files) {
+        scanFolder.textContent = "允許讀取並偵測";
+        message(detectionStatus, "請允許瀏覽器讀取「" + folder.handle.name + "」，或重新選擇同步資料夾。");
+        return;
+      }
+      showPhotoCandidates(files, prior);
+    } catch (error) {
+      if (!current() || error.name === "AbortError") return;
+      const reason = error.name === "NotFoundError" ? "找不到原資料夾，請重新選擇。"
+        : error.name === "NotAllowedError" ? "未取得讀取權限，請重新選擇並允許讀取。"
+        : "無法讀取同步資料夾，請確認瀏覽器允許存取資料夾和儲存網站資料。";
+      message(detectionStatus, reason, "error");
+    } finally {
+      if (photoSearch === lookup) {
+        photoSearch = null;
+        updateDriveControls();
+      }
+    }
+  }
+
+  async function detectPhotos() {
+    if (!photoDialog.open || photoSearch || savePhotosButton.disabled) return;
+    const { machine, id } = photoRecord;
+    const { photoFolderLinks } = dafuIssueAttachments(photoRecord);
+    const priorSelection = selectionKeys();
+    photoCandidates.replaceChildren();
+    const lookup = new AbortController();
+    photoSearch = lookup;
+    let timeout;
+    const isCurrent = () => photoSearch === lookup && photoDialog.open;
+    updateDriveControls();
+    try {
+      if (drive && !drive.connected()) {
+        const clientId = driveClient.value.trim();
+        const folderId = driveFolder.value.trim();
+        if (!clientId || !folderId) {
+          driveSettings.open = true;
+          message(detectionStatus, "請填入用戶端 ID 和資料夾 ID，再按登入。");
+          return;
+        }
+        driveSettings.open = true;
+        message(detectionStatus, "請在 Microsoft 視窗選擇有資料夾檢視權限的個人帳號。");
+        timeout = setTimeout(() => lookup.abort(), 180000);
+        await drive.connect({ clientId, folderId }, lookup.signal);
+        sourceChanged = true;
+        clearTimeout(timeout);
+        if (!isCurrent()) return;
+        driveSettings.open = false;
+        updateDriveControls();
+      }
+      timeout = setTimeout(() => lookup.abort(), 30000);
+      message(detectionStatus, "正在查找 " + machine + " · " + id + " 的照片…");
+      const files = await bridge.findDafuIssuePhotos(account, { machine, id, photoFolderLinks }, lookup.signal);
+      if (!isCurrent()) return;
+      lookup.signal.throwIfAborted();
+      showPhotoCandidates(files, priorSelection);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (drive && !drive.connected() && detectedPhotos.size) sourceChanged = true;
+      const reason = lookup.signal.aborted ? "連線逾時，請重試。"
+        : error instanceof TypeError || error instanceof SyntaxError ? "連線失敗，請檢查網路和 SPA 設定。" : error.message;
+      message(detectionStatus, reason + " 仍可手動貼連結。", "error");
+    } finally {
+      clearTimeout(timeout);
+      if (photoSearch === lookup) {
+        photoSearch = null;
+        updateDriveControls();
+      }
+    }
+  }
+
+  function showPhotoCandidates(files, priorSelection, source = "") {
+    const { machine, id } = photoRecord;
+    const { photoLinks, photoFolderLinks } = dafuIssueAttachments(photoRecord);
+    const known = new Set([...photoLinks, ...photoFolderLinks]);
+    const keys = new Set([...known].map(link => dafuPhotoKey(link, photoRecord.photoIds?.[link])));
+    for (const photo of dafuLocalPhotos(photoRecord)) keys.add(dafuLocalKey(photo));
+    const candidates = [];
+    for (const file of files) {
+      if (!dafuMatchesPhoto(file.name, machine, id)) continue;
+      const local = file.folderId && file.folderId === syncFolder?.id && !file.webUrl;
+      const link = local ? null : dafuOneDriveLink(file.webUrl);
+      if (!local && (!link || known.has(link))) continue;
+      const key = local ? dafuLocalKey(file) : dafuPhotoKey(link, file.id);
+      if (keys.has(key)) continue;
+      keys.add(key);
+      if (link) known.add(link);
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.key = key;
+      checkbox.value = local ? file.name : link;
+      if (local) checkbox.dataset.folder = file.folderId;
+      if (file.id) checkbox.dataset.id = file.id;
+      checkbox.checked = priorSelection.has(key);
+      const label = element("label");
+      label.append(checkbox, element("span", file.name));
+      candidates.push(label);
+    }
+    photoCandidates.replaceChildren(...candidates);
+    message(detectionStatus, source + (candidates.length
+      ? "找到 " + candidates.length + " 張新照片。勾選後按「" + savePhotosButton.textContent + "」。"
+      : machine + " · " + id + " 目前沒有符合的新照片。"));
+  }
+
+  // Let an operator without an Entra app paste the response from the same
+  // Graph folder query. Never persist the response or request an access token.
+  function pastePhotoList(event) {
+    const text = event.clipboardData?.getData("text/plain")?.trim();
+    if (!text?.startsWith("{")) return;
+    event.preventDefault();
+    if (savePhotosButton.disabled) return;
+    stopPhotoSearch();
+    updateDriveControls();
+    try {
+      const page = JSON.parse(text);
+      const context = page["@odata.context"];
+      if (!Array.isArray(page.value) || typeof context !== "string" ||
+          !context.startsWith("https://graph.microsoft.com/v1.0/$metadata#drives(") ||
+          !context.includes("/children(")) throw new Error();
+      const files = page.value.filter(item => {
+        if (!item?.id || typeof item.id !== "string" || item.folder || !dafuOneDriveLink(item.webUrl)) return false;
+        const url = new URL(item.webUrl);
+        return url.hostname === "onedrive.live.com" && url.searchParams.get("id") === item.id;
+      });
+      const source = page["@odata.nextLink"] ? "已讀取貼上的這一頁，還有下一頁。" : "貼上清單 · ";
+      driveSettings.open = false;
+      showPhotoCandidates(files, new Set(), source);
+    } catch {
+      message(detectionStatus, "請貼上 Graph Explorer 的資料夾查詢結果，包含 id、name 和 webUrl。", "error");
+    }
+  }
+
+  function selectedPhotos() {
+    return [...photoCandidates.querySelectorAll("input:checked")];
+  }
+
+  async function savePhotos(event) {
+    event.preventDefault();
+    if (savePhotosButton.disabled) return;
+    try {
+      const selected = selectedPhotos();
+      const localPhotos = selected.filter(input => input.dataset.folder)
+        .map(input => ({ folderId: input.dataset.folder, name: input.value }));
+      const links = dafuIssueAttachments({
+        photoLinks: [...selected.filter(input => !input.dataset.folder).map(input => input.value), ...parseDafuOneDriveLinks(addPhotoField.value)],
+        photoFolderLinks: parseDafuOneDriveLinks(addPhotoFolderField.value),
+      });
+      if (!localPhotos.length && !links.photoLinks.length && !links.photoFolderLinks.length) {
+        throw new Error(photoCandidates.childElementCount
+          ? "請勾選要附加的照片，或貼上 OneDrive 連結。"
+          : sync && !drive?.connected() ? "請先偵測並勾選照片，或貼上 OneDrive 連結。" : "請貼上 OneDrive 照片或資料夾連結。");
+      }
+      savePhotosButton.disabled = cancelPhotosButton.disabled = true;
+      if (photoDetectionEnabled) updateDriveControls();
+      message("issue-photo-status", "正在儲存…");
+      const photoIds = Object.fromEntries(selected.filter(input => input.dataset.id)
+        .map(input => [input.value, input.dataset.id]));
+      const result = await bridge.addDafuIssuePhotos(account, {
+        id: photoRecord.id, ...links, ...(Object.keys(photoIds).length ? { photoIds } : {}),
+        ...(localPhotos.length ? { localPhotos } : {}),
+      });
+      if (result?.addedPhotoCount === 0 && !result.addedFolderCount) {
+        message("issue-photo-status", "這些照片或連結已在異常單中。", "error");
+        return;
+      }
+      photoDialog.close();
+      void refresh();
+    } catch (error) {
+      message("issue-photo-status", error.message || "儲存連結失敗，請重試。", "error");
+    } finally {
+      savePhotosButton.disabled = cancelPhotosButton.disabled = false;
+      if (photoDetectionEnabled) updateDriveControls();
+    }
+  }
+
+  function openPhotoRemoval(id, photoLink, label, folder) {
+    pendingRemoval = typeof photoLink === "string" ? { id, photoLink } : { id, localPhoto: photoLink };
+    byId("issue-photo-remove-note").textContent = !folder && detectedPhotos.has(id)
+      ? "只會移除手動附加的紀錄，OneDrive 原檔會保留。符合檔名規則的照片仍會自動顯示。"
+      : "此連結將從異常單移除，OneDrive 原檔會保留。";
+    byId("issue-photo-remove-title").textContent = folder ? "移除資料夾連結" : "移除照片連結";
+    byId("issue-photo-remove-target").textContent = id + " · " + (pendingRemoval.localPhoto?.name || label);
+    message("issue-photo-remove-status", "");
+    removePhotoDialog.showModal();
+  }
+
+  async function removePhoto(event) {
+    event.preventDefault();
+    if (confirmRemoval.disabled || !pendingRemoval) return;
+    confirmRemoval.disabled = cancelRemoval.disabled = true;
+    message("issue-photo-remove-status", "正在移除連結…");
+    try {
+      await bridge.removeDafuIssuePhoto(account, pendingRemoval);
+      removePhotoDialog.close();
+      void refresh();
+    } catch (error) {
+      message("issue-photo-remove-status", error.message || "移除連結失敗，請重試。", "error");
+    } finally {
+      confirmRemoval.disabled = cancelRemoval.disabled = false;
+    }
+  }
+
+  function resetBarcodeLookup(fields = partFields) {
+    barcodeRequest?.abort();
+    barcodeRequest = null;
+    for (const key of fields) {
+      const input = byId("issue-" + key);
+      if (input.value === filledByBarcode.get(key)) input.value = "";
+      filledByBarcode.delete(key);
+    }
+    barcodeReferences = [];
+    byId("issue-reference-choice").hidden = true;
+    referencesField.replaceChildren();
+    message("issue-barcode-status", "");
+  }
+
+  function writeBarcodeFields(values, before) {
+    for (const [key, value] of Object.entries(values)) {
+      const input = byId("issue-" + key);
+      if (before && input.value !== before[key]) continue;
+      input.value = value || "";
+      filledByBarcode.set(key, input.value);
+    }
+  }
+
+  async function scanIssueBarcode() {
+    const barcode = code(barcodeField.value);
+    if (!/^DSP[0-9]{6}$/.test(barcode)) {
+      message("issue-barcode-status", "請輸入 DSP 加六碼數字。", "error");
+      return;
+    }
+    barcodeField.value = barcode;
+    barcodeRequest?.abort();
+    const current = new AbortController();
+    barcodeRequest = current;
+    const before = Object.fromEntries(partFields.map(key => [key, byId("issue-" + key).value]));
+    byId("issue-reference-choice").hidden = true;
+    message("issue-barcode-status", "正在查詢條碼…");
+    try {
+      const result = await request("barcode", {
+        barcode, machine: byId("issue-machine").value.trim(), issueDetails: true,
+      }, current);
+      if (barcodeRequest !== current) return;
+      if (!result.part) {
+        message("issue-barcode-status", "這個條碼尚未綁定料件，可手動填寫。", "error");
+        return;
+      }
+      const { partNumber, item, spec } = result.part;
+      barcodeReferences = Array.isArray(result.references) ? result.references : [];
+      const common = key => {
+        const values = new Set(barcodeReferences.map(ref => ref[key] || ""));
+        return values.size === 1 ? values.values().next().value : "";
+      };
+      const fields = { part: partNumber, item, spec, fabrication: common("fabrication"), tracking: common("tracking") };
+      const incoming = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value || filledByBarcode.has(key)));
+      writeBarcodeFields(incoming, before);
+      if (barcodeReferences.length > 1) {
+        const empty = element("option", "請選擇製番與追番");
+        empty.value = "";
+        referencesField.replaceChildren(empty, ...barcodeReferences.map((ref, index) => {
+          const option = element("option", (ref.fabrication || "—") + " ／ " + (ref.tracking || "—"));
+          option.value = String(index);
+          return option;
+        }));
+        byId("issue-reference-choice").hidden = false;
+        message("issue-barcode-status", "同一料件有多組製番或追番，請選擇或手動核對。");
+      } else {
+        message("issue-barcode-status", fields.fabrication && fields.tracking
+          ? "已帶入條碼資料，可手動修正。"
+          : "已帶入可用的資料，空白欄位可手動補填。");
+      }
+    } catch (error) {
+      if (barcodeRequest === current) message("issue-barcode-status",
+        (current.signal.aborted ? "條碼查詢逾時" : error.message) + "。可手動填寫。", "error");
+    } finally {
+      if (barcodeRequest === current) barcodeRequest = null;
+    }
+  }
+
+
+  function message(id, text, state = "") {
+    const output = byId(id);
+    output.textContent = text;
+    output.dataset.error = String(state === "error");
+    output.dataset.success = String(state === "success");
+  }
+
+  function readMarks() {
+    try {
+      const stored = JSON.parse(localStorage.getItem(markKey));
+      return new Set(Array.isArray(stored) ? stored : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function updateMarks(update) {
+    const write = async () => {
+      const current = readMarks();
+      const size = current.size;
+      await update(current);
+      const latest = readMarks();
+      if (current.size > size) {
+        for (const mark of current) latest.add(mark);
+        localStorage.setItem(markKey, JSON.stringify([...latest]));
+      }
+      marks = latest;
+    };
+    return navigator.locks ? navigator.locks.request(markKey, write) : write();
+  }
+
+  function isUnread(version, scope, current = marks) {
+    return !current.has(readKey(version, scope));
+  }
+
+  function showCount(id, count) {
+    const badge = byId(id);
+    badge.hidden = !count;
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.setAttribute("aria-label", count + " 則未讀");
+  }
+
+  function syncPermissionIcon() { return false; }
+  async function systemReminders() {}
+  function action(text, callback, style = "secondary-btn") {
+    const button = element("button", text, style);
+    button.type = "button";
+    button.addEventListener("click", callback);
+    return button;
+  }
+
+  function renderReadStatus(card) {
+    const { issueId, issueVersion: version, scope } = card.dataset;
+    const unread = isUnread(version, scope);
+    if (card.dataset.unread === String(unread)) return;
+    card.dataset.unread = String(unread);
+
+    const badge = card.querySelector(".issue-read-state");
+    badge.textContent = unread ? "未讀" : "已讀";
+    badge.title = unread ? "點選此卡標為已讀" : "已讀";
+    badge.setAttribute("aria-label", unread ? "將 " + issueId + " 標為已讀" : issueId + " 已讀");
+    badge.setAttribute("aria-disabled", String(!unread));
+    badge.tabIndex = unread ? 0 : -1;
+  }
+
+  function closePreview() {
+    previewRequest?.abort();
+    previewRequest = null;
+    previewImage.hidden = true;
+    previewImage.removeAttribute("src");
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = null;
+  }
+
+  async function previewLocalPhoto(photo) {
+    closePreview();
+    const lookup = new AbortController();
+    previewRequest = lookup;
+    byId("issue-sync-name").textContent = photo.name;
+    previewImage.alt = photo.name;
+    preview.showModal();
+    message("issue-sync-status", "正在讀取照片，僅限線上的檔案需要網路連線…");
+    try {
+      if (!sync) throw new Error("請使用選擇同步資料夾時的電腦和瀏覽器。");
+      const file = await sync.open(photo, lookup.signal);
+      if (previewRequest !== lookup || !preview.open) return;
+      imageUrl = URL.createObjectURL(file);
+      previewImage.src = imageUrl;
+      await previewImage.decode();
+      if (previewRequest !== lookup || !preview.open) return;
+      previewImage.hidden = false;
+      message("issue-sync-status", "");
+    } catch (error) {
+      if (previewRequest !== lookup || !preview.open) return;
+      const reason = error.name === "NotFoundError" ? "找不到原照片，請確認檔名或資料夾是否已變更。"
+        : error.name === "EncodingError" ? "瀏覽器無法顯示此照片，請從檔案總管開啟。"
+        : error.name === "Error" ? error.message : "讀取失敗，請確認 OneDrive 已同步、網路正常且允許讀取。";
+      message("issue-sync-status", reason, "error");
+    }
+  }
+
+  // Scanning never writes to the issue ledger. Each pass replaces the
+  // previous results so a renamed or removed file stops matching on refresh.
+  function indexListPhotos(files) {
+    const records = new Map(snapshot.items.filter(record => record.type === "部品NG")
+      .map(record => [code(record.id), record]));
+    const matches = new Map();
+    const seen = new Set();
+    let matched = 0;
+    for (const file of files) {
+      const key = file.folderId ? dafuLocalKey(file) : dafuPhotoKey(file.webUrl, file.id);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const ticket = /_WH[-_](\d+)(?=_|\.)/i.exec(file.name);
+      if (!ticket) continue;
+      const record = records.get("WH-" + ticket[1]);
+      if (!record || !dafuMatchesPhoto(file.name, record.machine, record.id)) continue;
+      if (!matches.has(record.id)) matches.set(record.id, []);
+      matches.get(record.id).push(file);
+      matched++;
+    }
+    detectedPhotos = matches;
+    scannedCount = seen.size;
+    return matched;
+  }
+
+  function displayPhotos(record) {
+    const { photoLinks } = dafuIssueAttachments(record);
+    const saved = dafuLocalPhotos(record);
+    const keys = new Set([
+      ...photoLinks.map(link => dafuPhotoKey(link, record.photoIds?.[link])),
+      ...saved.map(dafuLocalKey),
+    ]);
+    const automatic = [];
+    for (const file of sharedActive ? [] : detectedPhotos.get(record.id) || []) {
+      const key = file.folderId ? dafuLocalKey(file) : dafuPhotoKey(file.webUrl, file.id);
+      if (keys.has(key) || photoLinks.includes(file.webUrl)) continue;
+      automatic.push(file.folderId ? file : file.webUrl);
+    }
+    return { links: [...photoLinks, ...saved, ...automatic], savedCount: photoLinks.length + saved.length };
+  }
+
+  function updatePairControls() {
+    if (!shared) return;
+    const role = shared.role();
+    byId("issue-cloud-test").hidden = false;
+    byId("warehouse-preview-note").textContent = role === "report" ? "範例資料 · 共用異常單內容及照片預覽"
+      : role === "view" ? "範例資料 · 共用單據與照片唯讀，試填留在本機" : originalPreviewNote;
+    byId("issue-cloud-manual").hidden = !role;
+    pairForm.hidden = !!role;
+    forget.hidden = !role;
+    byId("issue-cloud-settings").querySelector("summary").textContent = "OneDrive 雲端測試 · " +
+      (role === "report" ? "登記裝置" : role === "view" ? "檢視裝置" : "裝置配對");
+  }
+
+  function renderSharedRows() {
+    if (!shared) return;
+    const other = byId("issue-cloud-other");
+    other.replaceChildren();
+    other.hidden = true;
+    if (!sharedActive || !sharedIndex) return;
+    const viewer = shared.role() === "view";
+    const shown = new Set(viewer ? [] : snapshot.items.map(shared.key));
+    for (const record of sharedIndex.reports) {
+      const key = shared.key(record);
+      if (shown.has(key)) continue;
+      shown.add(key);
+      if (other.hidden) {
+        other.hidden = false;
+        other.append(element("strong", "共用異常單 · 唯讀"));
+      }
+      other.append(issueCard(record, "cloud"));
+    }
+    for (const key of sharedIndex.counts.keys()) {
+      if (shown.has(key)) continue;
+      if (other.hidden) {
+        other.hidden = false;
+        other.append(element("strong", "共用異常單"));
+      }
+      const [machine, id] = key.split("/");
+      const row = element("div", undefined, "issue-cloud-row");
+      row.append(element("span", id + " · " + machine), sharedPhotoControl(key),
+        element("small", "待登記電腦同步單據內容", "machine-note"));
+      other.append(row);
+    }
+    if (viewer && !other.hidden && snapshot.items.length) other.append(element("strong", "本機試填單"));
+  }
+
+  function sharedCount(count) {
+    if (count === undefined) return sharedIndex ? "尚未登記這張單" : "雲端張數待確認";
+    if (count === null) return "尚無掃描結果";
+    return (sharedIndex.failed || sharedIndex.capped || sharedIndex.pending ? "上次" : "雲端") + "照片 " + count + " 張";
+  }
+
+  function sharedPhotoControl(key) {
+    const count = sharedIndex?.counts.get(key);
+    const label = element("span", sharedCount(count), "issue-photo-count");
+    if (!sharedIndex?.openable.has(key)) return label;
+    const button = action("", () => openCloudPhotos(key), "secondary-btn issue-cloud-open");
+    button.append(label, element("span", sharedIndex.previews.has(key) ? "查看 ›" : "原圖 ↗"));
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-label", "查看 " + key + " 的" + label.textContent);
+    return button;
+  }
+
+  function closeCloudPhotos() {
+    cloudRequest?.abort();
+    cloudRequest = null;
+    gallery.replaceChildren();
+    gallery.hidden = true;
+    cloudDialog.classList.remove("has-preview");
+    cloudDialog.onkeydown = null;
+    cloudLinks.replaceChildren();
+    if (cloudDialog.open) cloudDialog.close();
+  }
+
+  function showCloudGallery(images, count, key) {
+    let index = 0, start, zoomed = false;
+    const stage = element("div", undefined, "issue-cloud-stage");
+    const image = element("img");
+    const step = element("span", "", "issue-cloud-position");
+    step.setAttribute("aria-live", "polite");
+    const prev = action("上一張", () => go(index - 1));
+    const next = action("下一張", () => go(index + 1));
+    const zoom = action("放大", () => scale(!zoomed));
+    function scale(value) {
+      zoomed = value;
+      stage.classList.toggle("zoomed", value);
+      zoom.textContent = value ? "還原" : "放大";
+      zoom.setAttribute("aria-pressed", String(value));
+      stage.scrollTop = stage.scrollLeft = 0;
+    }
+    function go(i) {
+      if (i < 0 || i >= images.length) return;
+      index = i;
+      scale(false);
+      prev.disabled = index === 0;
+      next.disabled = index === images.length - 1;
+      step.textContent = (index + 1) + " / " + images.length;
+      image.alt = key + " 照片 " + (index + 1);
+      image.src = images[index];
+    }
+    image.onerror = () => message("issue-cloud-status", "預覽圖無法顯示，請關閉後按更新。", "error");
+    stage.append(image);
+    stage.addEventListener("touchstart", event => {
+      start = !zoomed && event.touches.length === 1 ? event.touches[0] : null;
+    }, { passive:true });
+    stage.addEventListener("touchend", event => {
+      if (!start || zoomed || event.touches.length) return;
+      const dx = event.changedTouches[0].clientX - start.clientX;
+      const dy = event.changedTouches[0].clientY - start.clientY;
+      start = null;
+      if (Math.abs(dx) > Math.max(40, Math.abs(dy))) go(index + (dx < 0 ? 1 : -1));
+    }, { passive:true });
+    cloudDialog.onkeydown = event => {
+      if (!zoomed && ["ArrowLeft","ArrowRight"].includes(event.key)) {
+        event.preventDefault();
+        go(index + (event.key === "ArrowRight" ? 1 : -1));
+      }
+    };
+    const controls = element("div", undefined, "issue-cloud-controls");
+    controls.append(prev, step, next, zoom);
+    gallery.replaceChildren(stage,controls);
+    gallery.hidden = false;
+    cloudDialog.classList.add("has-preview");
+    message("issue-cloud-status", images.length < count ? "本次只產生前 " + images.length + " 張預覽圖。" :
+      (count > 1 ? "左右滑動可切換照片，放大後可拖曳查看。" : "放大後可拖曳查看。"));
+    go(0);
+  }
+
+  async function openCloudPhotos(key, original = false) {
+    const snapshot = sharedIndex;
+    if (!snapshot?.openable.has(key) || (cloudDialog.open && !original)) return;
+    const [machine, id] = key.split("/");
+    const count = snapshot.counts.get(key);
+    const request = new AbortController();
+    cloudRequest = request;
+    byId("issue-cloud-title").textContent = "雲端照片 · " + count + " 張";
+    byId("issue-cloud-caption").textContent = id + " · " + machine;
+    message("issue-cloud-status", "正在讀取照片清單…");
+    if (!cloudDialog.open) cloudDialog.showModal();
+    const timer = setTimeout(() => request.abort(), 30000);
+    try {
+      if (!original && snapshot.previews.has(key)) {
+        const images = await shared.preview(key, snapshot.at, snapshot.previews.get(key), request.signal);
+        if (cloudRequest !== request || sharedIndex !== snapshot || !cloudDialog.open) return;
+        showCloudGallery(images, count, key);
+        const full = action("用 OneDrive 開原圖（可能需登入）", () => {
+          full.remove();
+          void openCloudPhotos(key, true);
+        }, "text-btn");
+        gallery.append(full);
+        return;
+      }
+      const urls = await shared.photos(key, snapshot.at, count, request.signal);
+      if (cloudRequest !== request || sharedIndex !== snapshot || !cloudDialog.open) return;
+      message("issue-cloud-status", (original ? "" : "本次掃描未提供預覽。") + "開啟 OneDrive 原圖可能需要登入。");
+      // Native links keep the second tap a user gesture, including on iOS.
+      let offset = 0;
+      function showMore() {
+        more.remove();
+        const end = Math.min(offset + 30, urls.length);
+        while (offset < end) {
+          const link = element("a", "照片 " + String(offset + 1).padStart(2, "0"));
+          link.href = urls[offset++];
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.append(element("span", "OneDrive ↗"));
+          cloudLinks.append(link);
+        }
+        if (offset < urls.length) cloudLinks.append(more);
+      }
+      const more = action("顯示更多照片", showMore);
+      showMore();
+    } catch (error) {
+      if (cloudRequest === request) {
+        message("issue-cloud-status", request.signal.aborted ? "讀取逾時，請關閉後再試。" : error.message, "error");
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function scanSharedPhotos(signal, mode) {
+    indexListPhotos([]);
+    sharedIndex = null;
+    renderLists();
+    message("issue-list-scan", "正在查詢 OneDrive test 的共用張數…");
+    const data = await shared.read(snapshot.items, signal, mode === "refresh");
+    signal.throwIfAborted();
+    sharedIndex = data;
+    const summary = data.at ? "上次成功掃描 " + formatTime(data.at) +
+      " · 讀到 " + data.total + " 張，符合已登記異常單 " + data.matched + " 張。" +
+      (data.total && !data.matched ? "請核對機番和單號。" : "") : "尚無成功掃描紀錄。";
+    const state = data.capped ? "今天已達測試上限，明天再試。" : data.pending ? "雲端掃描中，請稍後按更新。"
+      : data.failed ? "雲端掃描未完成。" : "";
+    const hint = data.legacy ? "等待測試後端更新為 0.7.3，暫時只同步張數。" :
+      data.reports.length ? "異常單 " + data.reports.length + " 筆，最後變更 " + formatTime(data.syncedAt) + "。" :
+      (shared.role() === "report" ? "這台電腦沒有測試單可登記。" : "請在原登記電腦的異常單清單按「更新」。");
+    const missing = !state && Array.from(data.counts).some(([key, count]) => count > 0 && !data.openable.has(key));
+    message("issue-list-scan", state + summary + hint + (missing ? "部分照片連結尚未同步，目前僅顯示張數。" : ""),
+      data.failed || data.capped || !data.at ? "error" : "");
+  }
+
+  async function scanListPhotos(mode = "auto") {
+    if (!photoDetectionEnabled || (!sync?.listPhotos && !drive?.listPhotos)) return;
+    if (shared) closeCloudPhotos();
+    listLookup?.abort();
+    const lookup = new AbortController();
+    listLookup = lookup;
+    const { signal } = lookup;
+    updatePairControls();
+    sharedActive = !!shared?.role();
+    sharedIndex = null;
+    const cloud = drive?.connected() && !!drive.listPhotos;
+    const status = "issue-list-scan";
+    const previous = byId(status).textContent;
+    const previousError = byId(status).dataset.error === "true";
+    listSync.hidden = false;
+    listAllow.disabled = listPick.disabled = listStop.disabled = true;
+    listSync.setAttribute("aria-busy", "true");
+    let needsPermission = false;
+    let timer;
+    try {
+      if (sharedActive) {
+        listFolder = null;
+        timer = setTimeout(() => lookup.abort(), 30000);
+        await scanSharedPhotos(signal, mode);
+        return;
+      }
+      let folder;
+      if (!cloud && sync) {
+        if (mode === "pick" || mode === "stop") folder = await sync.choose(signal, mode === "stop");
+        else folder = mode === "allow" ? listFolder : await sync.active();
+      }
+      if (signal.aborted) return;
+      listFolder = folder;
+      if (!cloud && !folder) {
+        indexListPhotos([]);
+        message(status, !sync ? "自動讀取同步資料夾請使用電腦版 Chrome 或 Edge。"
+          : mode === "stop" ? "已停止偵測。手動附加的照片仍會保留。"
+          : "選擇電腦上的照片資料夾，開啟清單或按「更新」時會自動比對檔名。");
+        return;
+      }
+      message(status, "正在比對照片檔名…");
+      timer = setTimeout(() => lookup.abort(), 30000);
+      const files = cloud ? await drive.listPhotos(signal) : await sync.listPhotos(folder, signal, mode === "allow");
+      signal.throwIfAborted();
+      if (!files) {
+        indexListPhotos([]);
+        needsPermission = true;
+        message(status, "尚未取得資料夾讀取權限，目前只列出手動附加的照片。", "error");
+        return;
+      }
+      const matched = indexListPhotos(files);
+      message(status, "讀到 " + scannedCount + " 張照片，符合異常單 " + matched + " 張。" +
+        (scannedCount && !matched ? "請核對機番和單號。" : ""));
+    } catch (error) {
+      if (listLookup !== lookup) return;
+      if (mode === "pick" && error.name === "AbortError" && !signal.aborted) {
+        needsPermission = !listAllow.hidden;
+        message(status, previous, previousError ? "error" : "");
+        return;
+      }
+      indexListPhotos([]);
+      if (sharedActive) {
+        sharedIndex = null;
+        message(status, signal.aborted ? "雲端回覆逾時，請按「更新」重試。" : error.message, "error");
+        return;
+      }
+      needsPermission = !!listFolder && error.name === "NotAllowedError";
+      const reason = signal.aborted ? "照片偵測逾時，請按「更新」重試。"
+        : cloud && error.name === "Error" ? error.message
+        : error.name === "NotFoundError" ? "找不到原資料夾，請重新選擇。"
+        : "照片偵測失敗，請檢查讀取權限和同步狀態。";
+      message(status, reason + " 目前只列出手動附加的照片。", "error");
+    } finally {
+      clearTimeout(timer);
+      if (listLookup === lookup) {
+        listLookup = null;
+        listSync.removeAttribute("aria-busy");
+        const online = drive?.connected();
+        byId("issue-list-source").textContent = sharedActive ? "OneDrive · test 共用張數（手動掃描）" : online ? "OneDrive 雲端照片"
+          : listFolder ? "OneDrive · " + listFolder.handle.name : "OneDrive 照片";
+        listAllow.hidden = !needsPermission;
+        listPick.hidden = sharedActive || !sync || !!online;
+        listPick.textContent = listFolder ? "更換資料夾" : "選擇同步資料夾";
+        listStop.hidden = !listFolder;
+        listAllow.disabled = listPick.disabled = listStop.disabled = false;
+        for (const id of ["issue-records-refresh-status", "issue-review-refresh-status"]) message(id, "");
+        renderLists();
+      }
+    }
+  }
+
+  function photoActions(record) {
+    const { photoFolderLinks: folders } = dafuIssueAttachments(record);
+    const { links, savedCount } = displayPhotos(record);
+    const actions = element("div", undefined, "issue-actions issue-photo-actions");
+    const draft = sharedActive && shared.role() === "view";
+    if (draft) {
+      actions.append(element("span", "本機附件 " + savedCount + " 筆", "machine-note"));
+    } else if (sharedActive) {
+      actions.append(sharedPhotoControl(shared.key(record)));
+      if (savedCount) actions.append(element("span", "另有本機附件紀錄 " + savedCount + " 筆（可能重疊）", "machine-note"));
+    } else {
+      actions.append(element("span", "照片 " + links.length + " 張", "machine-note issue-photo-count"));
+    }
+    if (links.length > savedCount) {
+      const note = savedCount ? "含自動偵測 " + (links.length - savedCount) + " 張" : "自動偵測";
+      actions.append(element("span", note, "issue-photo-auto"));
+    }
+    const photoLink = (url, label) => {
+      if (typeof url !== "string") {
+        const view = action(label + "（本機）", () => previewLocalPhoto(url), "text-btn");
+        view.title = url.name;
+        return view;
+      }
+      const link = element("a", label, "text-btn");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    };
+    const appendRemoval = (container, url, label, folder = false) => {
+      if (!photoRemovalEnabled) return;
+      const button = action("移除連結", () => openPhotoRemoval(record.id, url, label, folder));
+      button.setAttribute("aria-label", "移除連結 · " + label);
+      container.append(button);
+    };
+    if (links.length === 1) {
+      actions.append(photoLink(links[0], "查看照片"));
+      if (savedCount) appendRemoval(actions, links[0], "照片 1");
+    } else if (links.length > 1) {
+      const details = element("details");
+      const list = element("ul");
+      links.forEach((url, index) => {
+        const item = element("li");
+        const label = "照片 " + (index + 1);
+        item.append(photoLink(url, label));
+        if (index < savedCount) appendRemoval(item, url, label);
+        list.append(item);
+      });
+      details.append(element("summary", "查看照片"), list);
+      actions.append(details);
+    }
+    folders.forEach((url, index) => {
+      const label = folders.length === 1 ? "資料夾" : "資料夾 " + (index + 1);
+      actions.append(photoLink(url, "開啟" + label));
+      appendRemoval(actions, url, label, true);
+    });
+    if (photoEnabled) actions.append(action("補照片", () => openPhotoDialog(record)));
+    if (sharedActive && !draft && sharedIndex?.total && !sharedIndex.failed && !sharedIndex.pending && !sharedIndex.capped &&
+        sharedIndex.counts.get(shared.key(record)) === 0) {
+      const example = record.machine + "_" + record.id.replace(/^WH-/, "WH_") + "_01.jpg";
+      actions.append(element("span", "請核對 test 內的檔名，例如 " + example, "machine-note issue-photo-hint"));
+    }
+    if (!sharedActive && scannedCount && !detectedPhotos.has(record.id)) {
+      const example = record.machine + "_" + record.id.replace(/^WH-/, "WH_") + "_01.jpg";
+      actions.append(element("span", "未找到符合這張單的檔名。範例 " + example, "machine-note issue-photo-hint"));
+    }
+    return actions;
+  }
+
+  function issueCard(record, scope) {
+    const article = element("article", undefined, "issue-result");
+    const cloudOnly = scope === "cloud";
+    const version = issueVersion(record);
+    Object.assign(article.dataset, { issueId: record.id, issueVersion: version, scope });
+
+    const header = element("div", undefined, "issue-result-head");
+    const identity = element("div", undefined, "issue-identity");
+    const meta = [record.type, record.reportedBy, formatTime(record.at)].filter(Boolean).join(" · ");
+    identity.append(element("h3", record.id, "issue-id"), element("p", meta, "machine-note"));
+
+    const status = element("span", labels[record.status], "issue-state");
+    status.dataset.state = record.status;
+    const read = element("button", undefined, "issue-read-state");
+    read.type = "button";
+    const badges = element("div", undefined, "issue-badges");
+    badges.append(status);
+    if (!cloudOnly) badges.append(read);
+    header.append(identity, badges);
+
+    const description = element("div", undefined, "issue-description");
+    description.append(element("span", "異常說明", "machine-note"), element("p", record.description));
+    const facts = element("dl", undefined, "issue-facts");
+    const details = [
+      ["機番", record.machine], ["條碼", record.barcode], ["料件編號", record.part],
+      ["JOB NO.", record.fabrication], ["追番", record.tracking], ["品項", record.item], ["規格", record.spec],
+    ];
+    if (record.reference) details.push(["P 單或 B 單", record.reference]);
+    for (const [label, value] of details) {
+      if (!value) continue;
+      const field = element("div");
+      field.append(element("dt", label), element("dd", value));
+      facts.append(field);
+    }
+    article.append(header, description, facts);
+    if (photoEnabled && record.type === "部品NG") article.append(cloudOnly ? sharedPhotoControl(shared.key(record)) : photoActions(record));
+    if (record.reviewedAt) {
+      article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
+    }
+    if (cloudOnly) return article;
+    if (scope === "review") {
+      const actions = element("div", undefined, "issue-actions");
+      const approve = action("核准", () => review(record.id, "approved"), "primary-btn");
+      const sendBack = action("退回", () => review(record.id, "returned"));
+      approve.disabled = sendBack.disabled = reviewBusy;
+      actions.append(approve, sendBack);
+      article.append(actions);
+    }
+    renderReadStatus(article);
+    article.addEventListener("click", async event => {
+      if (event.target.closest(".issue-actions") || !isUnread(version, scope)) return;
+      try {
+        await updateMarks(current => current.add(readKey(version, scope)));
+        updateReadStates();
+      } catch {
+        read.title = "無法儲存已讀狀態，請重試";
+      }
+    });
+    return article;
+  }
+
+  function renderList(id, items, empty, scope = "records") {
+    const content = items.length
+      ? items.map(item => issueCard(item, scope))
+      : [element("p", available ? empty : unavailable, "machine-note")];
+    byId(id).replaceChildren(...content);
+  }
+
+  function reviews() {
+    return snapshot.canReview ? snapshot.items.filter(item => item.status === "pending") : [];
+  }
+
+  function renderUnreadCounts() {
+    const records = snapshot.items.map(issueVersion).filter(key => isUnread(key, "records"));
+    const review = reviews().map(issueVersion).filter(key => isUnread(key, "review"));
+    const count = new Set([...records, ...review]).size;
+    showCount("issue-nav-unread", count);
+    showCount("warehouse-menu-unread", count);
+    showCount("issue-records-unread", records.length);
+    showCount("issue-review-unread", review.length);
+  }
+
+  function updateReadStates() {
+    renderUnreadCounts();
+    byId("dafu-module").querySelectorAll(".issue-result:not([data-scope=cloud])").forEach(renderReadStatus);
+  }
+
+  function renderLists() {
+    byId("issue-tab-review").hidden = !snapshot.canReview;
+    if (!snapshot.canReview && activeTab === "review") selectTab("records");
+    renderUnreadCounts();
+    renderSharedRows();
+    if (sharedActive && !snapshot.items.length && !byId("issue-cloud-other").hidden) {
+      byId("issue-record-list").replaceChildren();
+    } else {
+      renderList("issue-record-list", snapshot.items, sharedActive ? "這台裝置沒有本機異常單。" : "目前沒有異常單。");
+    }
+    renderList("issue-review-list", reviews(), "目前沒有待審核的異常單。", "review");
+    if (resumeMachine) {
+      renderList("resume-issues", snapshot.items.filter(item => code(item.machine) === code(resumeMachine)), "此機台目前沒有異常單。");
+    }
+  }
+
+  function refresh() {
+    if (!available) {
+      renderLists();
+      return Promise.resolve(false);
+    }
+    const request = Promise.resolve().then(async () => {
+      try {
+        const { items, canReview, notices = [] } = await bridge.listDafuIssues(account);
+        if (request !== latestRefresh) return latestRefresh;
+        snapshot = { items, canReview, notices };
+        renderLists();
+        hasIssueSnapshot = true;
+        void systemReminders();
+        return true;
+      } catch {
+        if (request !== latestRefresh) return latestRefresh;
+        if (!hasIssueSnapshot) {
+          const problem = "讀取異常單失敗。請更新後重試。";
+          for (const id of ["issue-record-list", "issue-review-list", "resume-issues"]) {
+            byId(id).replaceChildren(element("p", problem, "machine-note"));
+          }
+        }
+        return false;
+      }
+    });
+    latestRefresh = request;
+    return request;
+  }
+
+  async function refreshIssueList(mode = "auto") {
+    const ok = await refresh();
+    if (ok && activeTab !== "workbench" && !byId("issue-view").hidden) await scanListPhotos(mode);
+    return ok;
+  }
+
+  async function refreshFromButton(button) {
+    const scope = button.dataset.scope;
+    const statusId = "issue-" + scope + "-refresh-status";
+    button.disabled = true;
+    button.textContent = "更新中…";
+    button.setAttribute("aria-busy", "true");
+    message(statusId, "正在更新異常單…");
+    try {
+      if (!(await refreshIssueList("refresh"))) {
+        message(statusId, "更新失敗，請再試一次。", "error");
+        return;
+      }
+      if (sharedActive) {
+        const error = byId("issue-list-scan").dataset.error === "true";
+        message(statusId, scope === "review" || error ? byId("issue-list-scan").textContent : "", error ? "error" : "");
+        return;
+      }
+      const records = scope === "review" ? reviews() : snapshot.items;
+      const photos = records.reduce((count, record) =>
+        count + (record.type === "部品NG" ? displayPhotos(record).links.length : 0), 0);
+      const time = formatTime(new Date()).slice(-8);
+      const incomplete = byId("issue-list-scan").dataset.error === "true";
+      const summary = incomplete ? "偵測未完成，手動附加 " : "共 ";
+      message(statusId, "已更新 " + time + " · " + records.length + " 筆異常單 · " + summary + photos + " 張照片",
+        incomplete ? "error" : "success");
+    } finally {
+      button.disabled = false;
+      button.textContent = "更新";
+      button.removeAttribute("aria-busy");
+    }
+  }
+
+  function selectTab(tab) {
+    if (tab === "review" && !snapshot.canReview) return;
+    activeTab = tab;
+    for (const key of tabs) {
+      const active = key === tab;
+      const button = byId("issue-tab-" + key);
+      button.tabIndex = active ? 0 : -1;
+      button.setAttribute("aria-selected", String(active));
+      byId("issue-" + key).hidden = !active;
+    }
+  }
+
+  async function report(event) {
+    event.preventDefault();
+    const submit = byId("issue-submit");
+    if (submit.disabled) return;
+    const form = event.currentTarget;
+    const fields = Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, value.trim()]));
+    const machine = machines().find(row => code(row.machine) === code(fields.machine));
+    if (!machine || !["部品NG", "其他"].includes(fields.type) || !fields.description) {
+      message("issue-report-status", "請選擇異常類型、確認機番並填寫異常說明。", "error");
+      return;
+    }
+    if (fields.barcode && !/^DSP[0-9]{6}$/i.test(fields.barcode)) {
+      message("issue-report-status", "條碼請輸入 DSP 加六碼數字，或留空。", "error");
+      return;
+    }
+    barcodeRequest?.abort();
+    barcodeRequest = null;
+    submit.disabled = true;
+    message("issue-report-status", "正在建立異常單…");
+    try {
+      if (photoEnabled && fields.type === "部品NG") {
+        Object.assign(fields, dafuIssueAttachments({
+          photoLinks: parseDafuOneDriveLinks(photoField.value),
+          photoFolderLinks: parseDafuOneDriveLinks(photoFolderField.value),
+        }));
+      }
+      const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
+      form.reset();
+      updatePhotoField();
+      resetBarcodeLookup();
+      byId("issue-machine").value = machine.machine;
+      message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
+      if (shared?.role() === "report") void refreshIssueListAfterEdit("issue-report-status");
+      else void refresh();
+    } catch (error) {
+      message("issue-report-status", error.message || "建立異常單失敗，請重試。", "error");
+    } finally {
+      submit.disabled = false;
+    }
+  }
+
+  async function refreshIssueListAfterEdit(statusId) {
+    const ok = await refresh();
+    if (shared?.role() !== "report") return;
+    if (ok) await scanListPhotos();
+    if (!ok || !sharedIndex) {
+      message(statusId, byId(statusId).textContent + " 請到異常單按「更新」確認同步。");
+    }
+  }
+
+  async function review(id, status) {
+    if (!snapshot.canReview || reviewBusy) return;
+    reviewBusy = true;
+    renderLists();
+    try {
+      await bridge.reviewDafuIssue(account, { id, status });
+      message("issue-review-status", id + " " + labels[status] + "。", "success");
+    } catch (error) {
+      message("issue-review-status", error.message || "審核失敗，請重試。", "error");
+    } finally {
+      reviewBusy = false;
+      await refreshIssueListAfterEdit("issue-review-status");
+    }
+  }
+
+  byId("issue-submit").disabled = !available;
+  if (!available) message("issue-report-status", unavailable);
+  byId("issue-report").addEventListener("submit", report);
+  byId("issue-photo-form").addEventListener("submit", savePhotos);
+  cancelPhotosButton.addEventListener("click", () => photoDialog.close());
+  photoDialog.addEventListener("cancel", event => {
+    if (savePhotosButton.disabled) event.preventDefault();
+  });
+  photoDialog.addEventListener("close", () => {
+    if (photoDialog.open) return;
+    stopPhotoSearch();
+    if (sourceChanged) {
+      sourceChanged = false;
+      void refreshIssueList();
+    }
+  });
+  if (shared) {
+    updatePairControls();
+    byId("issue-cloud-close").addEventListener("click", closeCloudPhotos);
+    window.addEventListener("pagehide", closeCloudPhotos);
+    cloudDialog.addEventListener("close", () => { if (!cloudDialog.open) closeCloudPhotos(); });
+    pairForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const input = byId("issue-cloud-code");
+      const submit = pairForm.querySelector("button");
+      if (submit.disabled) return;
+      submit.disabled = true;
+      const code = input.value.trim();
+      input.value = "";
+      message("issue-cloud-note", "正在配對…");
+      try {
+        await shared.pair(code, AbortSignal.timeout(30000));
+        byId("issue-cloud-settings").open = false;
+        message("issue-cloud-note", "");
+        await refreshIssueList();
+      } catch (error) {
+        message("issue-cloud-note", error.name === "TimeoutError" ? "配對逾時，請確認連線。" : error.message, "error");
+      } finally { submit.disabled = false; }
+    });
+    forget.addEventListener("click", () => {
+      closeCloudPhotos();
+      shared.forget();
+      byId("issue-cloud-settings").open = false;
+      void refreshIssueList();
+    });
+    window.addEventListener("storage", event => {
+      if (!shared.changed(event)) return;
+      closeCloudPhotos();
+      listLookup?.abort();
+      sharedIndex = null;
+      sharedActive = !!shared.role();
+      updatePairControls();
+      renderLists();
+      void refreshIssueList();
+    });
+  }
+  byId("issue-photo-detection").hidden = !photoDetectionEnabled;
+  if (photoDetectionEnabled) {
+    addPhotoField.rows = 2;
+    addPhotoField.addEventListener("paste", pastePhotoList);
+    byId("issue-photo-add-hint").textContent = "手動補充時每行一個連結，也可貼上 Graph Explorer 的資料夾查詢結果。";
+    if (sync) {
+      listPick.addEventListener("click", () => scanListPhotos("pick"));
+      listAllow.addEventListener("click", () => scanListPhotos("allow"));
+      listStop.addEventListener("click", () => scanListPhotos("stop"));
+      pickFolder.addEventListener("click", () => scanSyncFolder("pick"));
+      scanFolder.addEventListener("click", () => scanSyncFolder("refresh"));
+      stopFolder.addEventListener("click", () => scanSyncFolder("stop"));
+      driveSettings.addEventListener("toggle", updateDriveControls);
+    }
+  }
+  preview.addEventListener("close", () => { if (!preview.open) closePreview(); });
+  detectPhotosButton.addEventListener("click", detectPhotos);
+  disconnectButton.addEventListener("click", () => {
+    stopPhotoSearch();
+    drive.disconnect();
+    sourceChanged = true;
+    updateDriveControls();
+    message(detectionStatus, "此分頁已中斷連線。可展開設定更換資料夾，或重新登入。");
+  });
+  driveSettings.addEventListener("keydown", event => {
+    if (event.key === "Enter" && event.target.tagName === "INPUT" && !event.isComposing) {
+      event.preventDefault();
+      void detectPhotos();
+    }
+  });
+  byId("issue-photo-remove-form").addEventListener("submit", removePhoto);
+  cancelRemoval.addEventListener("click", () => removePhotoDialog.close());
+  removePhotoDialog.addEventListener("cancel", event => {
+    if (confirmRemoval.disabled) event.preventDefault();
+  });
+  issueType.addEventListener("change", updatePhotoField);
+  updatePhotoField();
+  byId("issue-scan").addEventListener("click", scanIssueBarcode);
+  barcodeField.addEventListener("input", () => resetBarcodeLookup());
+  barcodeField.addEventListener("keydown", event => {
+    if (event.isComposing || !["Enter", "Tab"].includes(event.key) || (event.key === "Tab" && !barcodeField.value.trim())) return;
+    event.preventDefault();
+    byId("issue-part").focus();
+    void scanIssueBarcode();
+  });
+  byId("issue-machine").addEventListener("input", () => resetBarcodeLookup(["fabrication", "tracking"]));
+  referencesField.addEventListener("change", () => {
+    if (referencesField.value !== "") writeBarcodeFields(barcodeReferences[Number(referencesField.value)]);
+  });
+  for (const tab of tabs) {
+    const button = byId("issue-tab-" + tab);
+    button.addEventListener("click", () => {
+      selectTab(tab);
+      if (tab !== "workbench") void refreshIssueList();
+    });
+    button.addEventListener("keydown", event => {
+      const visible = tabs.filter(key => !byId("issue-tab-" + key).hidden);
+      const index = visible.indexOf(tab);
+      const target = {
+        ArrowLeft: (index + visible.length - 1) % visible.length, ArrowRight: (index + 1) % visible.length,
+        Home: 0, End: visible.length - 1,
+      }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      selectTab(visible[target]);
+      byId("issue-tab-" + visible[target]).focus();
+      if (visible[target] !== "workbench") void refreshIssueList();
+    });
+  }
+  for (const button of byId("issue-view").querySelectorAll(".issue-refresh")) {
+    button.disabled = !available;
+    button.addEventListener("click", () => refreshFromButton(button));
+  }
+
+  syncPermissionIcon();
+  if (available) {
+    bridge.onDafuIssuesChanged?.(refresh);
+    window.addEventListener("storage", event => {
+      if (event.key !== markKey) return;
+      marks = readMarks();
+      updateReadStates();
+    });
+    window.addEventListener("focus", refresh);
+    void refresh();
+  }
+
+  return {
+    open(machine) {
+      if (machine) {
+        selectTab("workbench");
+        const field = byId("issue-machine");
+        if (code(field.value) !== code(machine)) resetBarcodeLookup(["fabrication", "tracking"]);
+        field.value = machine;
+        byId("issue-type").focus();
+      }
+      void refreshIssueList();
+    },
+    updateMachines() {
+      byId("issue-machines").replaceChildren(...machines().map(machine => {
+        const option = element("option");
+        option.value = machine.machine;
+        return option;
+      }));
+    },
+    showResume(machine) {
+      resumeMachine = machine;
+      renderLists();
+      void refresh();
+    },
+  };
+};
+
+"use strict";
+
+window.createDafuInventory = function ({ byId, element, emptyRow, request }) {
+  const columns = ["category", "type", "spec", "partNumber", "item", "project", "fabrication", "tracking"];
+  const pageSize = 50;
+  const status = byId("inventory-status");
+  const body = byId("inventory-rows");
+  let items;
+  let controller;
+  let page = 0;
+
+  function render() {
+    if (!items) return;
+    const terms = byId("inventory-search").value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    const filtered = items.filter(({ search }) => terms.every(term => search.includes(term)));
+    const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    page = Math.min(page, pages - 1);
+    status.textContent = "共 " + items.length + " 筆，符合 " + filtered.length + " 筆。";
+    if (!filtered.length) {
+      emptyRow(body, columns.length, terms.length ? "找不到符合條件的料件。" : "清冊目前沒有料件資料。");
+    } else {
+      const rows = filtered.slice(page * pageSize, (page + 1) * pageSize).map(({ item }) => {
+        const row = element("tr");
+        for (const key of columns) row.append(element("td", item[key] || "—"));
+        return row;
+      });
+      body.replaceChildren(...rows);
+    }
+    byId("inventory-pagination").hidden = pages === 1;
+    byId("inventory-page").textContent = "第 " + (page + 1) + "／" + pages + " 頁";
+    byId("inventory-prev").disabled = page === 0;
+    byId("inventory-next").disabled = page + 1 === pages;
+  }
+
+  async function load() {
+    if (controller) return;
+    controller = new AbortController();
+    byId("inventory-refresh").disabled = true;
+    status.textContent = "正在讀取庫存清冊…";
+    try {
+      const result = await request("inventory", {}, controller);
+      if (!Array.isArray(result?.items)) throw new Error(result?.message || "庫存清冊回應格式不符");
+      items = result.items.map(item => ({
+        item, search: columns.map(key => String(item[key] || "")).join("\n").toUpperCase(),
+      }));
+      page = 0;
+      render();
+    } catch (error) {
+      if (!items) emptyRow(body, columns.length, "庫存清冊尚未載入。");
+      const problem = controller.signal.aborted ? "讀取逾時" : error.message;
+      status.textContent = problem + "。請按「更新清冊」重試。";
+    } finally {
+      controller = null;
+      byId("inventory-refresh").disabled = false;
+    }
+  }
+
+  byId("inventory-search").addEventListener("input", () => {
+    page = 0;
+    render();
+  });
+  byId("inventory-refresh").addEventListener("click", load);
+  byId("inventory-prev").addEventListener("click", () => {
+    page = Math.max(0, page - 1);
+    render();
+  });
+  byId("inventory-next").addEventListener("click", () => {
+    page++;
+    render();
+  });
+
+  return { open: () => { if (!items) void load(); } };
+};
+
+"use strict";
+
+(function () {
+  const byId = (id) => document.getElementById(id);
+  const tabs = ["parts", "issues", "log"];
+  const views = { machines: "machine-browser", intake: "intake-view", issues: "issue-view", inventory: "inventory-view" };
+  const partsLabels = { sufficient: "充足", short: "短缺" };
+  const dispatchLabels = { equipment: "設備出貨", parts: "單品出貨" };
+  const pickupSelection = new Map();
+  const eventTime = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
+  let account = "";
+  let plan;
+  let selected;
+  let listRequest;
+  let listScroll = 0;
+  let activeView = "machines";
+  let issueWorkbench;
+  let inventoryView;
+  let pickupMode = false;
+  let pickupPending;
+  let pickupSending = false;
+  let pickupReview;
+
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  function emptyRow(body, columns, message) {
+    const row = element("tr");
+    const cell = element("td", message, "empty");
+    cell.colSpan = columns;
+    row.append(cell);
+    body.replaceChildren(row);
+  }
+
+  function code(value) {
+    return String(value ?? "").trim().toUpperCase();
+  }
+
+  function session() {
+    if (!window.DS_PORTAL_CONTEXT?.embedded) return null;
+    const bridge = window.warehouse080;
+    const context = bridge?.getSessionContext();
+    const active = context?.profile?.user?.account;
+    if (typeof active !== "string" || !active || !context.token ||
+        context.profile.permissions?.dafu_warehouse_enabled !== true) return null;
+    return { active, bridge, user: context.profile.user };
+  }
+
+  async function request(action, payload, controller) {
+    const access = session();
+    if (access?.active !== account) throw new Error("請回 DS 工作台確認大福倉儲權限");
+    if (typeof access.bridge.readDafuWarehouse !== "function") throw new Error("請重開 DS 工作台以載入機台查詢");
+    const timer = setTimeout(() => controller.abort(), 18000);
+    try {
+      return await access.bridge.readDafuWarehouse(account, action, payload, controller.signal);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function setView(view, machine) {
+    if (activeView === "machines" && view !== "machines" && !selected) listScroll = window.scrollY;
+    activeView = view;
+    for (const [key, id] of Object.entries(views)) {
+      byId(id).hidden = key !== view;
+      byId("show-" + key).setAttribute("aria-pressed", String(key === view));
+    }
+    window.scrollTo(0, view === "machines" && !selected ? listScroll : 0);
+    if (view === "intake" && !byId("warehouse").hidden && !byId("barcode").readOnly) {
+      byId("barcode").focus({ preventScroll: true });
+    }
+    if (view === "issues") {
+      issueWorkbench.open(machine);
+      void loadMachines();
+    }
+    if (view === "inventory") inventoryView.open();
+    if (view === "machines") {
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
+      if (!selected) void loadMachines();
+    }
+  }
+
+  function isReuseModel(model) {
+    return code(model) === "流用";
+  }
+
+  function renderMachineModel(target, model) {
+    target.textContent = model || "未填";
+    target.classList.toggle("machine-model-reused", isReuseModel(model));
+  }
+
+  function shipmentStatus(row, kind) {
+    if (kind === "equipment" && isReuseModel(row.model)) return "None";
+    return row.shipping?.[kind]?.status || "Processing";
+  }
+
+  function renderMachines() {
+    if (!plan) return;
+    const needle = code(byId("machine-search").value);
+    const candidates = plan.machines.filter((row) => {
+      return code(row.machine).includes(needle) || row.orders.some(({ pallet, box }) => {
+        return code(pallet).includes(needle) || code(box).includes(needle);
+      });
+    });
+    const status = byId("machine-list-status");
+    const mapping = plan.machines.some(row => row.orders.length);
+    status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。P／B 單對照尚未提供"}`;
+    const body = byId("machine-rows");
+    const manager = plan.canCompletePickup === true;
+    byId("pickup-switch").hidden = !manager;
+    byId("pickup-hint").hidden = !pickupMode || !!pickupPending || pickupSending;
+    byId("complete-pickup").disabled = pickupSending || !!pickupPending;
+    byId("complete-pickup").setAttribute("aria-pressed", String(manager && pickupMode));
+    byId("pickup-status").hidden = !manager;
+    if (!manager && byId("pickup-review").open) byId("pickup-review").close();
+    const visible = new Map(candidates.map(row => [row.machine, row]));
+    for (const [key, entry] of pickupSelection) {
+      const row = visible.get(entry.machine);
+      if (!row || shipmentStatus(row, entry.kind) !== "Ready" || row.shipping?.[entry.kind]?.revision !== entry.revision) {
+        pickupSelection.delete(key);
+      }
+    }
+    renderPickupCount();
+    if (!candidates.length) {
+      emptyRow(body, 6, needle ? "沒有符合的機台" : "生產計畫目前沒有機台");
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const machine of candidates) {
+      const row = element("tr");
+      const trigger = element("button", machine.machine, "machine-link");
+      trigger.type = "button";
+      trigger.dataset.machine = machine.machine;
+      trigger.addEventListener("click", () => openResume(machine));
+      row.insertCell().append(trigger);
+      renderMachineModel(row.insertCell(), machine.model);
+      for (const value of [machine.startDate, machine.deliveryDate]) {
+        row.insertCell().textContent = value || "未填";
+      }
+      for (const kind of Object.keys(dispatchLabels)) {
+        const cell = row.insertCell();
+        cell.className = "machine-status-cell";
+        const state = shipmentStatus(machine, kind);
+        if (manager && pickupMode && state !== "None") {
+          const box = element("input");
+          box.type = "checkbox";
+          box.setAttribute("aria-label", machine.machine + " " + dispatchLabels[kind] + " 提貨完成");
+          const key = JSON.stringify([machine.machine, kind]);
+          box.disabled = state !== "Ready" || pickupSending || !!pickupPending;
+          box.checked = pickupPending?.selections?.some(row => code(row.machine) === code(machine.machine) && row.kind === kind)
+            || pickupSelection.has(key);
+          box.addEventListener("change", () => {
+            if (box.checked) pickupSelection.set(key, { machine: machine.machine, kind, revision: machine.shipping[kind].revision });
+            else pickupSelection.delete(key);
+            renderPickupCount();
+          });
+          const label = element("label", undefined, "machine-check");
+          label.append(box, element("span", state, "machine-status " + state.toLowerCase()));
+          cell.append(label);
+        } else {
+          cell.append(element("span", state, "machine-status " + state.toLowerCase()));
+        }
+      }
+      fragment.append(row);
+    }
+    body.replaceChildren(fragment);
+  }
+
+  async function loadMachines(force = false) {
+    if (listRequest && force !== true) return;
+    listRequest?.abort();
+    const controller = new AbortController();
+    listRequest = controller;
+    byId("refresh-machines").disabled = true;
+    byId("machine-list-status").textContent = "正在讀取生產計畫…";
+    try {
+      const data = await request("list", {}, controller);
+      if (listRequest !== controller) return;
+      if (!Array.isArray(data.machines)) throw new Error("機台清單回應不完整");
+      plan = data;
+      issueWorkbench.updateMachines();
+      byId("machine-project").textContent = data.project || "";
+      byId("machine-project").hidden = !data.project;
+      renderMachines();
+      const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
+      if (refreshed) {
+        selected.machine = refreshed;
+        renderMachineModel(byId("resume-model"), refreshed.model);
+        renderOrders(refreshed.orders);
+        if (selected.shipmentRefreshNeeded && !selected.shipmentPending) {
+          selected.shipmentRefreshNeeded = false;
+          if (!byId("ship-panel").hidden) fillShipment(selected);
+        }
+        renderShipmentForm(selected);
+      }
+    } catch (error) {
+      if (listRequest !== controller) return;
+      if (!plan) emptyRow(byId("machine-rows"), 6, "尚未載入機台清單");
+      byId("machine-list-status").textContent =
+        (controller.signal.aborted ? "讀取逾時" : error.message) + "。請按「更新清單」重試。";
+    } finally {
+      if (listRequest === controller) {
+        byId("refresh-machines").disabled = false;
+        listRequest = null;
+      }
+    }
+  }
+
+  function renderOrders(orders) {
+    const groups = { equipment: new Map(), parts: new Map() };
+    for (const order of orders) {
+      const kind = order.kind === "parts" ? "parts" : "equipment";
+      const pallets = groups[kind];
+      const key = order.pallet || "未填";
+      if (!pallets.has(key)) pallets.set(key, { shared: false, boxes: new Set() });
+      const group = pallets.get(key);
+      group.shared ||= kind === "parts" && order.shared === true;
+      if (order.box) {
+        group.boxes.add(order.item ? `${order.box}（${order.item}）` : order.box);
+      }
+    }
+    for (const [kind, pallets] of Object.entries(groups)) {
+      const hasBoxes = [...pallets.values()].some(row => row.boxes.size > 0);
+      byId(`resume-${kind}-order-group`).dataset.hasBoxes = String(hasBoxes);
+      byId(`resume-${kind}-box-heading`).hidden = !hasBoxes;
+      const rows = [...pallets].map(([pallet, { shared, boxes }]) => {
+        const row = element("div", undefined, "resume-order-row");
+        row.append(element("span", shared ? `${pallet}（跟隨設備出貨）` : pallet));
+        if (hasBoxes) row.append(element("span", [...boxes].join("、") || "—"));
+        return row;
+      });
+      if (!rows.length) rows.push(element("p", "尚未建檔", "machine-note"));
+      byId(`resume-${kind}-orders`).replaceChildren(...rows);
+    }
+  }
+
+  function openResume(machine) {
+    listScroll = window.scrollY;
+    selected = { machine, activeTab: "parts", partsLoaded: false, before: null };
+    byId("resume-machine").textContent = machine.machine;
+    renderMachineModel(byId("resume-model"), machine.model);
+    byId("resume-start").textContent = machine.startDate || "未填";
+    byId("resume-delivery").textContent = machine.deliveryDate || "未填";
+    renderOrders(machine.orders);
+    byId("parts-rows").replaceChildren();
+    byId("machine-events").replaceChildren();
+    byId("parts-status").textContent = "";
+    byId("log-status").textContent = "";
+    byId("log-more").hidden = true;
+    byId("machine-list").hidden = true;
+    byId("machine-resume").hidden = false;
+    byId("ship-panel").hidden = true;
+    byId("ship-form").reset();
+    shipMessage("");
+    selected.shipmentPending = readPendingShipment(selected);
+    if (selected.shipmentPending) {
+      openShipment(selected.shipmentPending.kind || "parts");
+      shipMessage("有一筆出貨尚未確認，請重送同一筆");
+    }
+    renderShipmentForm(selected);
+    window.scrollTo(0, 0);
+    byId("resume-machine").focus({ preventScroll: true });
+    setTab("parts");
+  }
+
+  function backToPlan() {
+    const previous = selected;
+    selected = null;
+    previous?.partsRequest?.abort();
+    previous?.logRequest?.abort();
+    byId("machine-resume").hidden = true;
+    byId("machine-list").hidden = false;
+    if (plan) renderMachines();
+    window.scrollTo(0, listScroll);
+    if (previous) {
+      const trigger = Array.from(byId("machine-rows").querySelectorAll(".machine-link"))
+        .find(button => button.dataset.machine === previous.machine.machine);
+      (trigger || byId("machine-search")).focus({ preventScroll: true });
+    }
+  }
+
+  function setTab(tab) {
+    if (!selected) return;
+    selected.activeTab = tab;
+    for (const key of tabs) {
+      byId("tab-" + key).setAttribute("aria-selected", String(key === tab));
+      byId("tab-" + key).tabIndex = key === tab ? 0 : -1;
+      byId("panel-" + key).hidden = key !== tab;
+    }
+    byId("refresh-resume").disabled = tab === "issues";
+    if (tab === "parts") void loadParts(selected);
+    if (tab === "issues") issueWorkbench.showResume(selected.machine.machine);
+    if (tab === "log") void loadLog(selected, false);
+  }
+
+  function renderParts(data) {
+    const hints = [];
+    if (!data.planAvailable) hints.push("尚未建立此機台的 Parts 清單");
+    if (!data.ledgerAvailable) hints.push("入料或出貨紀錄尚未接上");
+    else if (!data.parts.every(part => Object.hasOwn(part, "available"))) hints.push("後台尚未支援庫存餘量");
+    else if (data.planAvailable) {
+      hints.push("剩餘庫存依已確認的入料與出貨計算，同料號各機台共用");
+      if (data.parts.some(part => !part.status)) hints.push("有明細缺少需求量或庫存紀錄待核對");
+    }
+    byId("parts-status").textContent = hints.join("。") + "。";
+    if (!data.parts.length) {
+      emptyRow(byId("parts-rows"), 8, "目前沒有可顯示的 Parts");
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const part of data.parts) {
+      const row = element("tr");
+      for (const value of [
+        part.category || "—", part.item, part.partNumber || "—", part.fabrication || "—",
+        part.tracking || "—", part.expected ?? "—", part.available ?? "—",
+      ]) {
+        row.insertCell().textContent = value;
+      }
+      const label = partsLabels[part.status];
+      const state = row.insertCell();
+      if (label) state.append(element("span", label, "parts-state " + part.status));
+      else state.textContent = "—";
+      fragment.append(row);
+    }
+    byId("parts-rows").replaceChildren(fragment);
+  }
+
+  async function loadParts(detail, refreshAfterShipment = false) {
+    if (detail.partsRequest && !refreshAfterShipment) return;
+    detail.partsRequest?.abort();
+    const controller = new AbortController();
+    detail.partsRequest = controller;
+    if (!detail.partsLoaded) byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
+    try {
+      const data = await request("parts", { machine: detail.machine.machine }, controller);
+      if (selected !== detail || detail.partsRequest !== controller) return;
+      if (!Array.isArray(data.parts)) throw new Error("設備 Parts 清單回應不完整");
+      renderParts(data);
+      detail.partsLoaded = true;
+    } catch (error) {
+      if (selected !== detail || detail.partsRequest !== controller) return;
+      const problem = controller.signal.aborted ? "讀取逾時" : error.message;
+      byId("parts-status").textContent = problem + "。請按「更新履歷」重試。";
+    } finally {
+      if (detail.partsRequest === controller) detail.partsRequest = null;
+    }
+  }
+
+  function logItem(event) {
+    const paragraph = element("li");
+    const header = element("div", undefined, "event-header");
+    const inbound = event.direction === "inbound";
+    const stamp = element("time", eventTime.format(new Date(event.at)));
+    stamp.dateTime = event.at;
+    if (event.direction === "issue") {
+      header.append(element("strong", event.issueAction + " · " + event.issueId), stamp);
+      paragraph.append(header, element("p", event.issueType, "event-detail"), element("p", event.actor, "event-person"));
+      return paragraph;
+    }
+    const dispatchLabel = dispatchLabels[event.kind];
+    const dispatchTitles = {
+      prepare: dispatchLabel + "備妥（Ready）", complete: dispatchLabel + "提貨完成（Delivery）",
+      update: "變更" + dispatchLabel, cancel: "取消" + dispatchLabel,
+    };
+    const title = dispatchTitles[event.direction] || (inbound ? "入料" : "領料");
+    header.append(element("strong", title), stamp);
+    paragraph.append(header);
+    if (event.item || event.quantity != null) {
+      paragraph.append(element("p", [event.item, event.quantity == null ? "" : `數量 ${event.quantity} ${event.unit || ""}`.trim()].filter(Boolean).join(" · ")));
+    }
+    const actor = event.direction === "complete" ? "確認人 " + event.releasedBy :
+      dispatchLabel ? "登錄人 " + event.releasedBy + (event.takenBy ? " · 領料人 " + event.takenBy : "") : inbound
+      ? "入料 KEY IN 人員 " + (event.enteredBy || "未填")
+      : "領料人 " + (event.takenBy || "未填") + " · 放行人 " + (event.releasedBy || "未填");
+    paragraph.append(element("p", actor, "event-person"));
+    const drawing = [event.fabrication, event.tracking].filter(Boolean).join("~");
+    const references = [event.partNumber, drawing, event.barcode && `條碼 ${event.barcode}`,
+      event.purchaseOrder && `採購單 ${event.purchaseOrder}${event.purchaseLine ? `／${event.purchaseLine}` : ""}`, event.note].filter(Boolean);
+    if (references.length) paragraph.append(element("p", references.join(" · "), "event-detail"));
+    if (inbound && event.confirmedAt && event.confirmedAt !== event.at) {
+      paragraph.append(element("p", "後台確認時間 " + eventTime.format(new Date(event.confirmedAt)), "event-detail"));
+    }
+    if (event.direction === "update" && event.previousPallet !== event.pallet) {
+      paragraph.append(element("p", "原 P 單 " + event.previousPallet, "event-detail"));
+    }
+    const orders = event.orders || (event.pallet || event.box || event.shared ? [event] : []);
+    const groups = new Map();
+    for (const { pallet, box, shared } of orders) {
+      const key = JSON.stringify([pallet, !!shared]);
+      if (!groups.has(key)) groups.set(key, { pallet, shared, boxes: new Set() });
+      if (box) box.split("\n").forEach(value => groups.get(key).boxes.add(value));
+    }
+    for (const { pallet, shared, boxes } of groups.values()) {
+      const words = [pallet && `P 單 ${pallet}`, boxes.size && `B 單 ${[...boxes].join("、")}`, shared && "跟隨設備出貨"].filter(Boolean);
+      if (words.length) paragraph.append(element("p", words.join(" · "), "event-detail"));
+    }
+    return paragraph;
+  }
+
+  async function loadLog(detail, append, force = false) {
+    if ((detail.logRequest && !force) || (append && !detail.before)) return;
+    detail.logRequest?.abort();
+    const controller = new AbortController();
+    detail.logRequest = controller;
+    byId("log-more").disabled = true;
+    byId("log-status").textContent = "正在讀取設備日誌…";
+    try {
+      const data = await request("log", { machine: detail.machine.machine, before: append ? detail.before : null }, controller);
+      if (selected !== detail || detail.logRequest !== controller) return;
+      if (!Array.isArray(data.events)) throw new Error("設備日誌回應不完整");
+      const items = data.events.map(logItem);
+      if (append) byId("machine-events").append(...items);
+      else byId("machine-events").replaceChildren(...items);
+      const messages = [];
+      if (!byId("machine-events").children.length) messages.push("目前沒有設備日誌");
+      if (!data.ledgerAvailable) messages.push("入料紀錄尚未接上");
+      byId("log-status").textContent = messages.length ? messages.join("。") + "。" : "時間依台灣時區顯示。";
+      detail.before = data.nextBefore;
+      byId("log-more").hidden = !detail.before;
+    } catch (error) {
+      if (selected !== detail || detail.logRequest !== controller) return;
+      const problem = controller.signal.aborted ? "讀取逾時" : error.message;
+      byId("log-status").textContent = problem + (append ? "。請再按「載入更多」。" : "。請按「更新履歷」重試。");
+    } finally {
+      if (detail.logRequest === controller) {
+        detail.logRequest = null;
+        if (selected === detail) byId("log-more").disabled = false;
+      }
+    }
+  }
+
+  function shipmentKey(detail) {
+    return "ds-dafu-080-shipment:" + JSON.stringify([account, detail.machine.machine]);
+  }
+
+  function readSaved(key) {
+    try {
+      return JSON.parse(localStorage.getItem(key));
+    } catch {
+      return null;
+    }
+  }
+
+  function readPendingShipment(detail) {
+    return readSaved(shipmentKey(detail));
+  }
+
+  function shipMessage(message, error = false) {
+    const status = byId("ship-status");
+    status.textContent = message;
+    status.dataset.error = error;
+  }
+
+  function pickupMessage(message, error = false) {
+    const status = byId("pickup-status");
+    status.textContent = message;
+    status.dataset.error = error;
+  }
+
+  function openShipment(kind) {
+    const detail = selected;
+    if (!detail) return;
+    detail.shipKind = detail.shipmentPending?.kind || (detail.shipmentPending ? "parts" : kind);
+    fillShipment(detail);
+    byId("ship-panel").hidden = false;
+    shipMessage("");
+    renderShipmentForm(detail);
+    const target = detail.shipmentPending ? byId("ship-save") : byId("ship-pallet");
+    target.focus();
+  }
+
+  function closeShipment() {
+    if (!selected) return;
+    byId("ship-panel").hidden = true;
+    renderShipmentForm(selected);
+    byId("ship-" + selected.shipKind).focus();
+  }
+
+  function fillShipment(detail) {
+    byId("ship-form").reset();
+    detail.shipEdit = null;
+    const kind = detail.shipKind;
+    const lane = detail.machine.shipping?.[kind];
+    if (detail.shipmentPending || lane?.status !== "Ready" || !lane.orders?.length) return;
+    const pallets = [...new Set(lane.orders.map(order => order.pallet))];
+    const picker = byId("ship-existing");
+    picker.replaceChildren(...pallets.map(pallet => {
+      const option = element("option", pallet);
+      option.value = pallet;
+      return option;
+    }));
+    picker.value = pallets.at(-1);
+    detail.shipEdit = { revision: lane.revision, pallets, previousPallet: picker.value };
+    selectShipment(detail);
+  }
+
+  function selectShipment(detail) {
+    const edit = detail?.shipEdit;
+    if (!edit || detail.machine.shipping?.[detail.shipKind]?.revision !== edit.revision) return;
+    edit.previousPallet = byId("ship-existing").value;
+    const orders = detail.machine.shipping[detail.shipKind].orders.filter(order => order.pallet === edit.previousPallet);
+    byId("ship-pallet").value = edit.previousPallet;
+    byId("ship-boxes").value = [...new Set(orders.map(order => order.box).filter(Boolean))].join("、");
+    byId("ship-shared").checked = orders.some(order => order.shared);
+  }
+
+  function shipmentFormStale(detail) {
+    return detail.shipEdit
+      ? detail.machine.shipping?.[detail.shipKind]?.revision !== detail.shipEdit.revision
+      : shipmentStatus(detail.machine, detail.shipKind) !== "Processing";
+  }
+
+  function renderShipmentForm(detail) {
+    const pending = detail.shipmentPending;
+    const kind = detail.shipKind;
+    const reuse = shipmentStatus(detail.machine, "equipment") === "None";
+    const panel = byId("ship-panel");
+    if (reuse && kind === "equipment" && !pending) panel.hidden = true;
+    const open = !panel.hidden;
+    for (const lane of Object.keys(dispatchLabels)) {
+      const button = byId("ship-" + lane);
+      const state = shipmentStatus(detail.machine, lane);
+      const editing = state === "Ready";
+      button.hidden = reuse && lane === "equipment";
+      button.textContent = (editing ? "變更" : "") + dispatchLabels[lane];
+      button.disabled = button.hidden || (pending ? lane !== (pending.kind || "parts") :
+        !plan?.dispatchAvailable || detail.shipmentRefreshNeeded || state === "Delivery" ||
+        (editing && (!plan.dispatchChangesAvailable || !detail.machine.shipping[lane].orders?.length)));
+      button.setAttribute("aria-expanded", String(!button.hidden && open && kind === lane));
+    }
+    if (!open) return;
+    const edit = detail.shipEdit;
+    const pendingCancel = pending?.action === "cancel";
+    const editing = !!edit || pending?.action === "update" || pendingCancel;
+    byId("ship-title").textContent = (editing ? "變更" : "") + dispatchLabels[kind];
+    const oldPending = pending && !pending.action;
+    const stale = !pending && !detail.shipmentRefreshNeeded && shipmentFormStale(detail);
+    const locked = !!pending || detail.shipmentSending || detail.shipmentRefreshNeeded || stale;
+    const shared = byId("ship-shared");
+    const pallet = byId("ship-pallet");
+    const boxes = byId("ship-boxes");
+    if (pending?.action) {
+      shared.checked = !!pending.shared;
+      pallet.value = pending.pallet || pending.previousPallet || "";
+      boxes.value = (pending.boxes || []).join("、");
+    }
+    byId("ship-existing-label").hidden = !(edit?.pallets.length > 1) || !!pending;
+    byId("ship-existing").disabled = locked;
+    byId("ship-shared-label").hidden = kind !== "parts" || !!oldPending || pendingCancel;
+    byId("ship-shared-note").hidden = !shared.checked;
+    shared.disabled = locked || kind !== "parts";
+    pallet.parentElement.hidden = !!oldPending;
+    boxes.parentElement.hidden = !!oldPending || pendingCancel;
+    pallet.disabled = locked;
+    boxes.disabled = locked;
+    byId("ship-stale").hidden = !stale;
+
+    const stock = oldPending ? pending : pending?.stock;
+    const pendingStock = byId("ship-pending-stock");
+    pendingStock.hidden = !stock;
+    pendingStock.textContent = stock ? `先前待確認的出貨 · ${stock.item} · 數量 ${stock.quantity} · 領料人 ${stock.takenBy}` : "";
+    byId("ship-save").disabled = detail.shipmentSending || (!pending && (locked || !plan?.dispatchAvailable));
+    byId("ship-save").textContent = pendingCancel ? "重送取消出貨" : pending ? "重送此筆出貨" :
+      edit ? "儲存變更" : "送出" + dispatchLabels[kind];
+    byId("ship-cancel").hidden = !edit || !!pending;
+    byId("ship-cancel").disabled = locked || !plan?.dispatchChangesAvailable;
+  }
+
+  function reviewShipmentCancellation() {
+    const detail = selected;
+    if (!detail?.shipEdit || byId("ship-cancel").disabled) return;
+    const { previousPallet, revision } = detail.shipEdit;
+    detail.shipCancelDraft = {
+      id: crypto.randomUUID(), action: "cancel", machine: detail.machine.machine,
+      kind: detail.shipKind, previousPallet, revision,
+    };
+    byId("ship-cancel-title").textContent = "取消" + dispatchLabels[detail.shipKind];
+    byId("ship-cancel-note").textContent = `${detail.machine.machine} · P 單 ${previousPallet}。確認後會移除此 P 單的出貨登記。`;
+    byId("ship-cancel-review").showModal();
+  }
+
+  async function sendStored(key, payload, onPending) {
+    const execute = async () => {
+      const existing = readSaved(key);
+      const work = existing || payload;
+      localStorage.setItem(key, JSON.stringify(work));
+      onPending(work);
+      if (existing && payload.id !== existing.id) throw new Error("此裝置另有一筆作業尚未確認");
+      const access = session();
+      if (access?.active !== account) throw new Error("請重新登入 DS 工作台");
+      const method = work.action ? "saveDafuDispatch" : "saveDafuShipment";
+      if (typeof access.bridge[method] !== "function") throw new Error("請重開新版 DS 工作台");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      let result;
+      try {
+        result = await access.bridge[method](account, work, controller.signal);
+      } finally {
+        clearTimeout(timer);
+      }
+      if (result.state !== "error" && (result.state !== "synced" || result.id !== work.id || !result.shippedAt)) {
+        throw new Error("出貨回執不完整");
+      }
+      localStorage.removeItem(key);
+      onPending(null);
+      if (result.state === "synced") {
+        try { localStorage.setItem("ds-dafu-080-stock-update", work.id); } catch {}
+      }
+      return result;
+    };
+    return navigator.locks ? navigator.locks.request(key, execute) : execute();
+  }
+
+  async function ship(event) {
+    event.preventDefault();
+    const detail = selected;
+    if (!detail || byId("ship-save").disabled) return;
+    let draft = detail.shipmentPending;
+    if (!draft) {
+      const kind = detail.shipKind;
+      const shared = kind === "parts" && byId("ship-shared").checked;
+      const pallet = byId("ship-pallet").value.trim();
+      const boxes = byId("ship-boxes").value.trim().split(/[\s,，、;；]+/).filter(Boolean);
+      const validOrder = value => /^[A-Za-z0-9][A-Za-z0-9_.\/-]{0,79}$/.test(value);
+      if (!validOrder(pallet)) {
+        shipMessage("請輸入有效的 P 單", true);
+        return;
+      }
+      if (boxes.length > 30 || boxes.some(box => !validOrder(box))) {
+        shipMessage("B 單可選填，最多 30 張，請核對單號格式", true);
+        return;
+      }
+      const edit = detail.shipEdit;
+      draft = {
+        id: crypto.randomUUID(), action: edit ? "update" : "prepare",
+        machine: detail.machine.machine, kind, shared, pallet, boxes,
+      };
+      if (edit) Object.assign(draft, { previousPallet: edit.previousPallet, revision: edit.revision });
+    }
+    await saveShipment(detail, draft);
+  }
+
+  async function saveShipment(detail, draft) {
+    detail.shipmentSending = true;
+    renderShipmentForm(detail);
+    shipMessage("正在等候出貨確認…");
+    try {
+      const result = await sendStored(shipmentKey(detail), draft, pending => {
+        detail.shipmentPending = pending;
+        if (selected === detail && pending) renderShipmentForm(detail);
+      });
+      const synced = result.state === "synced";
+      if (selected === detail) {
+        if (synced) detail.shipmentRefreshNeeded = true;
+        const label = dispatchLabels[draft.kind];
+        const messages = {
+          prepare: label + "已備妥（Ready）",
+          update: label + "已更新",
+          cancel: "已取消" + label + "，已移除 P 單 " + draft.previousPallet,
+        };
+        shipMessage(synced ? messages[draft.action] || "出貨已確認，已扣除庫存" : result.message, !synced);
+        if (detail.activeTab === "log" && synced) void loadLog(detail, false, true);
+        if (detail.activeTab === "parts" && (draft.stock || !draft.action)) void loadParts(detail, true);
+      }
+      await loadMachines(true);
+      if (selected === detail && detail.shipmentRefreshNeeded) {
+        shipMessage("作業已確認。請按「更新履歷」重新載入出貨狀態。", true);
+      }
+    } catch (error) {
+      if (selected === detail) shipMessage(detail.shipmentPending
+        ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。請重送此筆出貨。"
+        : "本機無法保留出貨資料，請確認瀏覽器允許儲存", true);
+    } finally {
+      detail.shipmentSending = false;
+      if (selected === detail) renderShipmentForm(detail);
+    }
+  }
+
+  function pickupKey() {
+    return "ds-dafu-080-pickup:" + account;
+  }
+
+  function pickupItems() {
+    return pickupPending?.selections ?? [...pickupSelection.values()];
+  }
+
+  function renderPickupCount() {
+    const count = pickupItems().length;
+    byId("pickup-actions").hidden = !plan?.canCompletePickup || !pickupMode || !count;
+    byId("pickup-selection").textContent = `已選 ${count} 項`;
+    byId("review-pickup").disabled = pickupSending;
+    byId("review-pickup").textContent = pickupPending ? "檢視待確認項目" : "檢視交付";
+  }
+
+  function togglePickup() {
+    if (!plan?.canCompletePickup || pickupPending || pickupSending) return;
+    pickupMode = !pickupMode;
+    if (!pickupMode) pickupSelection.clear();
+    pickupMessage("");
+    renderMachines();
+  }
+
+  function reviewPickup() {
+    const dialog = byId("pickup-review");
+    const items = pickupItems();
+    if (!plan?.canCompletePickup || !pickupMode || pickupSending || !items.length || dialog.open) return;
+
+    pickupReview = pickupPending || { id: crypto.randomUUID(), action: "complete", selections: items };
+    byId("pickup-review-title").textContent = `確認交付（${items.length} 項）`;
+    byId("pickup-review-note").textContent = pickupPending
+      ? "請核對上次待確認的項目，再重送同一筆交付。"
+      : "請核對機番及出貨類別。確認後會將下列項目標記為 Delivery。";
+    byId("pickup-review-list").replaceChildren(...items.map(({ machine, kind }) => {
+      const row = element("li");
+      row.append(element("strong", machine), element("span", dispatchLabels[kind], "pickup-review-kind"));
+      return row;
+    }));
+    byId("cancel-pickup-review").textContent = pickupPending ? "返回" : "返回調整";
+    byId("confirm-pickup").textContent = pickupPending ? "重送提貨確認" : "確認交付";
+    dialog.showModal();
+  }
+
+  async function completePickup() {
+    const dialog = byId("pickup-review");
+    if (!plan?.canCompletePickup || pickupSending || !dialog.open || !pickupReview) return;
+    const draft = pickupReview;
+    dialog.close();
+    if ((pickupPending && pickupPending.id !== draft.id) || JSON.stringify(pickupItems()) !== JSON.stringify(draft.selections)) {
+      pickupMessage("勾選的項目已更新，請重新檢視交付清單。", true);
+      return;
+    }
+    pickupSending = true;
+    renderMachines();
+    pickupMessage("正在確認已勾選的交付項目…");
+    try {
+      const result = await sendStored(pickupKey(), draft, pending => {
+        pickupPending = pending;
+        renderMachines();
+      });
+      pickupSelection.clear();
+      if (result.state === "synced") pickupMode = false;
+      const counts = Object.entries(dispatchLabels).map(([kind, label]) => {
+        const count = draft.selections.filter(row => row.kind === kind).length;
+        return count ? `${label} ${count} 項` : "";
+      }).filter(Boolean);
+      pickupMessage(result.state === "synced"
+        ? `已確認 ${draft.selections.length} 項交付（${counts.join("、")}）`
+        : result.message, result.state === "error");
+      await loadMachines(true);
+    } catch (error) {
+      pickupMessage(pickupPending ? (error.name === "AbortError" ? "確認逾時" : error.message) + "。可檢視原項目再重送。"
+        : "本機無法保留提貨資料，請確認瀏覽器允許儲存", true);
+    } finally {
+      pickupSending = false;
+      renderMachines();
+      if (!byId("machine-list").hidden && !byId("machine-browser").hidden) {
+        const target = pickupPending ? byId("review-pickup") : byId("complete-pickup");
+        target.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function start() {
+    const access = session();
+    if (!access || account) return;
+    account = access.active;
+    issueWorkbench = window.createDafuIssueWorkbench({
+      byId, element, access, request, machines: () => plan?.machines || [],
+      formatTime: at => eventTime.format(new Date(at)),
+    });
+    inventoryView = window.createDafuInventory({ byId, element, emptyRow, request });
+    const label = byId("warehouse-user");
+    const { user } = access;
+    label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
+    label.hidden = false;
+    pickupPending = readSaved(pickupKey());
+    pickupMode = !!pickupPending;
+    if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
+    byId("dafu-module").hidden = false;
+    const menu = byId("warehouse-menu");
+    const sidebar = byId("warehouse-sidebar");
+    menu.addEventListener("click", () => {
+      if (sidebar.open) return;
+      sidebar.showModal();
+      menu.setAttribute("aria-expanded", "true");
+      byId("show-" + activeView).focus();
+    });
+    byId("warehouse-sidebar-close").addEventListener("click", () => sidebar.close());
+    sidebar.addEventListener("close", () => menu.setAttribute("aria-expanded", String(sidebar.open)));
+    sidebar.addEventListener("click", event => {
+      if (event.target !== sidebar) return;
+      const { left, right, top, bottom } = sidebar.getBoundingClientRect();
+      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) sidebar.close();
+    });
+    for (const view of Object.keys(views)) {
+      byId("show-" + view).addEventListener("click", () => {
+        sidebar.close();
+        setView(view);
+      });
+    }
+    byId("report-from-resume").addEventListener("click", () => {
+      if (selected) setView("issues", selected.machine.machine);
+    });
+    byId("machine-search").addEventListener("input", renderMachines);
+    byId("refresh-machines").addEventListener("click", loadMachines);
+    byId("back-to-machines").addEventListener("click", backToPlan);
+    byId("ship-form").addEventListener("submit", ship);
+    byId("ship-existing").addEventListener("change", () => {
+      selectShipment(selected);
+      shipMessage("");
+      renderShipmentForm(selected);
+    });
+    byId("ship-cancel").addEventListener("click", reviewShipmentCancellation);
+    byId("ship-cancel-back").addEventListener("click", () => byId("ship-cancel-review").close());
+    byId("ship-cancel-confirm").addEventListener("click", () => {
+      const detail = selected;
+      const draft = detail?.shipCancelDraft;
+      const dialog = byId("ship-cancel-review");
+      if (!dialog.open || !draft) return;
+      dialog.close();
+      if (byId("ship-cancel").disabled) return;
+      void saveShipment(detail, draft);
+    });
+    for (const kind of Object.keys(dispatchLabels)) byId("ship-" + kind).addEventListener("click", () => openShipment(kind));
+    byId("ship-close").addEventListener("click", closeShipment);
+    byId("ship-shared").addEventListener("change", () => {
+      if (!selected) return;
+      shipMessage("");
+      renderShipmentForm(selected);
+    });
+    byId("complete-pickup").addEventListener("click", togglePickup);
+    byId("review-pickup").addEventListener("click", reviewPickup);
+    byId("cancel-pickup-review").addEventListener("click", () => byId("pickup-review").close());
+    byId("pickup-review").addEventListener("close", () => {
+      if (!byId("pickup-review").open) pickupReview = null;
+    });
+    byId("confirm-pickup").addEventListener("click", completePickup);
+    const refreshVisibleMachine = () => {
+      if (document.hidden || byId("machine-browser").hidden) return;
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
+      if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);
+      void loadMachines();
+    };
+    document.addEventListener("visibilitychange", refreshVisibleMachine);
+    window.addEventListener("storage", event => { if (event.key === "ds-dafu-080-stock-update") refreshVisibleMachine(); });
+    byId("refresh-resume").addEventListener("click", () => {
+      void loadMachines(true);
+      if (selected?.activeTab === "parts") void loadParts(selected);
+      if (selected?.activeTab === "log") void loadLog(selected, false);
+    });
+    byId("log-more").addEventListener("click", () => { if (selected) void loadLog(selected, true); });
+    for (const tab of tabs) {
+      const button = byId("tab-" + tab);
+      button.addEventListener("click", () => setTab(tab));
+      button.addEventListener("keydown", (event) => {
+        const i = tabs.indexOf(tab);
+        const step = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (step === undefined) return;
+        event.preventDefault();
+        const next = tabs[(step + tabs.length) % tabs.length];
+        setTab(next);
+        byId("tab-" + next).focus();
+      });
+    }
+    void loadMachines();
+  }
+
+  window.addEventListener("ds-portal-authorized", start, { once: true });
+  start();
+})();
+
+})();</script></body>
+</html>
