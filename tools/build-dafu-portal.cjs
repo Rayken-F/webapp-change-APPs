@@ -41,9 +41,9 @@ function mount(sample) {
   const back = document.getElementById("return-to-portal");
   back.addEventListener("click", api.back);
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
-  document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
+  document.getElementById("warehouse-compatibility").textContent = "✓ 相容";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試 · "+(api.viewTimer ? "UI 3" : "請重新整理工作台");
+  note.textContent = "計劃與料件唯讀 · 異常單測試";
 }
 
 function section(source, start, end, value) {
@@ -87,17 +87,18 @@ function render() {
   assert(issues.includes("snapshot = { items, canReview, notices, scan };") && !issues.includes("scanListPhotos("));
   const {parts,catalog}=sampleData();
   const js = ["(() => {", "("+mount.toString()+")("+JSON.stringify({parts,catalog:{items:[catalog.items[0]]}})+");",
-    "if(!window.warehouse080) return;",tabs,issues,read("tools/dafu-portal-catalog.js"),"})();"]
+    "if(!window.warehouse080) return;",tabs,issues,read("tools/dafu-portal-machine-parts.js"),
+    read("tools/dafu-portal-catalog.js"),"})();"]
     .join("\n").replaceAll("window.parent.DS_PORTAL_BRIDGE","window.warehouse080")
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.2</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.3</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
       '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.8.2</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
+      '<span id="warehouse-version"><span>前端 0.8.3</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
@@ -111,21 +112,53 @@ function render() {
   html = section(html, '        <button type="button" class="secondary-btn" id="show-intake"', '        <button type="button" class="secondary-btn" id="show-issues"', '');
   html = section(html, '          <div class="machine-actions machine-list-actions">', '        </header>',
     '          <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>\n');
-  html = section(html,'        <p id="pickup-status"','        <div class="card machine-list-card">','');
+  html = section(html,'        <p id="pickup-status"','        <div class="card machine-list-card">',
+    `        <details class="card link-import" id="link-import">
+          <summary>貼上機番與製番對照</summary>
+          <label for="link-input">從 Excel 複製「機番、製番、追番」三欄。追番可留空，代表整個製番。</label>
+          <textarea id="link-input" rows="3" maxlength="60000" autocomplete="off" spellcheck="false" placeholder="每行一組，欄位用 Tab 分隔"></textarea>
+          <p class="machine-note">同一機番可分多行。只取代有填製番的機台，重新整理或登出後清除。資料不會上傳。</p>
+          <button type="button" class="secondary-btn" id="link-apply" disabled>套用試配</button>
+          <span role="status" id="link-feedback" class="machine-note"></span>
+        </details>
+`);
   html = section(html, '        <div class="pickup-actions"', '        <div class="card resume-summary">',
     `      </section>
       <section id="machine-resume" aria-labelledby="resume-machine" hidden>
         <button type="button" class="text-btn" id="back-to-machines">← 返回機台清單</button>
 `);
   html = section(html,'          <div class="resume-orders"', '    <main class="workspace machine-workspace issue-workspace"',
-    `          <p class="machine-note">此副本尚無機番與料件對照。可從「選單」另查料件資料庫。</p>
-          <div id="resume-issues" hidden></div>
+    `          <div id="resume-issues" hidden></div>
+        </div>
+        <div class="card machine-parts" id="machine-parts">
+          <div class="parts-heading">
+            <h2>料件清單</h2>
+            <button type="button" class="secondary-btn" id="parts-refresh">更新料件</button>
+          </div>
+          <p id="parts-state" class="machine-note" role="status"></p>
+          <div id="parts-picker" hidden>
+            <label for="parts-fab">製番</label>
+            <select id="parts-fab"></select>
+            <button type="button" class="text-btn" id="parts-clear">清除試配</button>
+          </div>
+          <div id="parts-results" hidden>
+            <p class="machine-note">採購量僅供核對，單機需求量待確認。共用製番請勿重複計算。</p>
+            <label for="parts-search">搜尋料號、品名、追番或採購單</label>
+            <input type="search" id="parts-search" autocomplete="off" placeholder="可用空格組合關鍵字">
+            <p id="parts-count" class="machine-note" role="status"></p>
+            <div id="parts-rows"></div>
+            <div id="parts-pages" class="inventory-pagination">
+              <button type="button" class="secondary-btn" id="parts-prev">上一頁</button>
+              <span id="parts-page"></span>
+              <button type="button" class="secondary-btn" id="parts-next">下一頁</button>
+            </div>
+          </div>
         </div>
       </section>
     </main>
 `);
-  html = html.replace('id="machine-project" hidden></p>','id="machine-project">生產計劃表 · 唯讀</p>')
-    .replace('搜尋機番、P 單或 B 單','搜尋機番、機型或日期').replace('輸入機番或提貨單號','輸入機番、機型或日期')
+  html = html.replace('id="machine-project" hidden></p>','id="machine-project">生產計劃表 · 點選機番查看共用料件</p>')
+    .replace('搜尋機番、P 單或 B 單','搜尋機番、機型、日期或試配製番').replace('輸入機番或提貨單號','點選機番查看料件清單')
     .replace('<th scope="col">設備狀態</th><th scope="col">單品狀態</th>','')
     .replace('送出後可在「異常單」查看進度。','僅使用 BETA-M01、BETA-M02 或 BETA-M03 提報測試單。條碼查詢沿用測試資料。')
     .replaceAll('庫存管理','料件資料庫').replace('更新清冊','更新料件資料');

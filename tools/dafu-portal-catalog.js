@@ -21,10 +21,10 @@
   $("warehouse-user").hidden=false;
   $("dafu-module").hidden=false;
 
-  const matches=(input,rows)=>{
+  const matches=(input,rows,extra=()=>"")=>{
     const words=input.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
     return rows.filter(row=>{
-      const line=Object.values(row).join("\n").toUpperCase();
+      const line=(Object.values(row).join("\n")+"\n"+extra(row)).toUpperCase();
       return words.every(word=>line.includes(word));
     });
   };
@@ -37,6 +37,10 @@
   let plan, catalog, page=0, lastTrigger, scrollYBefore;
   const size=25;
   const module=$("dafu-module");
+  const machineParts=createMachineParts({
+    $,element,matches,size,plan:()=>plan,renderPlan,
+    read:force=>bridge.readCopy(account,"catalog",force)
+  });
   function scrollCopy(y){
     const inner=getComputedStyle(module).overflowY==="auto";
     module.scrollTop=inner?y:0;
@@ -44,6 +48,8 @@
   }
   $("copy-top").onclick=()=>scrollCopy(0);
   function showPlan(){
+    machineParts.leave();
+    if (!$("machine-resume").hidden) renderPlan();
     $("machine-resume").hidden=true;
     $("machine-list").hidden=false;
   }
@@ -56,17 +62,19 @@
     $("resume-delivery").textContent=item.deliveryDate;
     $("machine-list").hidden=true;
     $("machine-resume").hidden=false;
+    machineParts.open(item.machine);
     scrollCopy(0);
     $("resume-machine").focus({preventScroll:true});
+    if (matchMedia("(max-width:680px)").matches) $("machine-resume").scrollIntoView({block:"start"});
   }
   $("back-to-machines").onclick=()=>{
     showPlan();
-    lastTrigger?.focus({preventScroll:true});
+    (lastTrigger?.isConnected?lastTrigger:$("machine-search")).focus({preventScroll:true});
     scrollCopy(scrollYBefore);
   };
   function renderPlan(){
     if (!plan) return;
-    const list=matches($("machine-search"),plan);
+    const list=matches($("machine-search"),plan,item=>machineParts.label(item.machine));
     const body=$("machine-rows");
     $("machine-list-status").textContent="顯示 "+list.length+"／"+plan.length+" 台";
     if (!list.length) return empty(body,4,"沒有符合的機台。");
@@ -75,7 +83,10 @@
       const button=element("button",item.machine,"machine-link");
       button.type="button";
       button.onclick=()=>openMachine(item,button);
-      row.insertCell().append(button);
+      if (lastTrigger?.textContent===item.machine) lastTrigger=button;
+      const cell=row.insertCell(),label=machineParts.label(item.machine);
+      cell.append(button);
+      if (label) cell.append(element("small","試配 "+label,"link-badge"));
       row.append(element("td",item.model,item.model==="流用"?"machine-model-reused":""),
         element("td",item.startDate),element("td",item.deliveryDate));
       return row;
@@ -118,7 +129,7 @@
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
-    if (isPlan) showPlan();
+    if (isPlan) { showPlan(); $("link-apply").disabled=true; }
     if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
       const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
@@ -145,7 +156,10 @@
       else { catalog=null; $("inventory-pagination").hidden=true; }
       status.textContent=error.message+" 請按「"+refresh.textContent+"」重試。";
       empty(body,isPlan?4:5,"未載入測試副本。");
-    } finally { refresh.disabled=false; }
+    } finally {
+      refresh.disabled=false;
+      if (isPlan) $("link-apply").disabled=!plan || $("link-input").disabled;
+    }
   }
   $("machine-search").oninput=renderPlan;
   $("refresh-machines").onclick=()=>load(true,true);
@@ -171,6 +185,7 @@
   for(const name of Object.keys(views)){
     $("show-"+name).onclick=()=>{
       sidebar.close();
+      machineParts.leave();
       for(const [k,id] of Object.entries(views)){
         $(id).hidden=name!==k;
         $("show-"+k).setAttribute("aria-pressed",String(name===k));

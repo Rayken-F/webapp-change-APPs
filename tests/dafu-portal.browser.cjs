@@ -95,6 +95,123 @@ async function main(){
     await page.reload();
     await page.click("#reuse");
   }
+  async function checkParts(page,f,tag){
+    const [one,two]=svc.records.生產計劃表.slice(1,3).map(r=>r[0]);
+    const data=svc.records.料件資料庫.slice(1);
+    const [number,,,,,order,,code,track,unit]=data[0];
+    const forCode=data.filter(r=>r[7]===code);
+    const forTrack=forCode.filter(r=>r[8]===track);
+    const forPart=forTrack.filter(r=>r[0]===number && r[9]===unit);
+    // Private test projection has an agreed shared preview. The default
+    // synthetic plan must not inherit it, even with only one fabrication.
+    const another=data.find(r=>r[7]!==code);
+    const override=another?.[7]||code;
+    const forOverride=data.filter(r=>r[7]===override);
+    const go=name=>f.getByRole("button",{name,exact:true}).click();
+    const back=()=>f.locator("#back-to-machines").click();
+    const count=async rows=>{
+      const msg=new Set(rows.map(r=>r[0])).size+" 個料號 · "+rows.length+" 筆採購明細";
+      await f.locator("#parts-count").filter({hasText:msg}).waitFor();
+    };
+    assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.3/);
+    assert.equal(await f.locator("#warehouse-compatibility").innerText(),"✓ 相容");
+    async function checkDefault(){
+      if (another) {
+        await f.locator("#parts-state").filter({hasText:"共用料件"}).waitFor();
+        await count(forCode);
+        assert.equal(await f.locator("#parts-fab").inputValue(),code);
+        assert.equal(forCode.length,598);
+        assert.equal(new Set(forCode.map(r=>r[0])).size,339);
+      } else {
+        await f.locator("#parts-state").filter({hasText:"待確認"}).waitFor();
+        assert.ok(await f.locator("#parts-results").isHidden());
+        assert.equal(await f.locator("#parts-rows details").count(),0);
+      }
+      assert.ok(await f.locator("#parts-clear").isHidden());
+    }
+    await checkDefault();
+    await take(page,tag+"-default");
+    if (!another) await f.locator("#parts-fab").selectOption(code);
+    await count(forCode);
+    assert.equal(await f.locator("#parts-rows details").count(),25);
+    await f.locator("#parts-next").click();
+    assert.match(await f.locator("#parts-page").innerText(),/第 2／/);
+    await f.locator("#parts-search").fill(number+" "+track);
+    const detail=f.locator("#parts-rows details").first();
+    assert.equal(await detail.locator("strong").first().innerText(),number);
+    assert.match(await detail.locator(".parts-qty").innerText(),new RegExp("^"+forPart.reduce((n,r)=>n+r[10],0)+" "+(unit||"單位未填")));
+    await detail.locator("summary").click();
+    assert.equal(await detail.locator(".parts-line").count(),forPart.length);
+    assert.ok((await detail.innerText()).includes(order));
+    assert.equal(await f.locator("#parts-rows img").count(),0);
+    assert.ok(await f.locator("#machine-parts").evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth));
+    await take(page,tag+"-detail");
+    await f.locator("#parts-search").fill("not-in-catalog-84932");
+    assert.equal(await f.locator("#parts-rows details").count(),0);
+    for (const key of new Set(data.map(r=>r[7]))) {
+      if (key===code) continue;
+      await f.locator("#parts-fab").selectOption(key);
+      await count(data.filter(r=>r[7]===key));
+    }
+    if (another) await f.locator("#parts-fab").selectOption(override);
+    await back();
+    assert.equal(await f.locator("#machine-search").inputValue(),one.toLowerCase());
+    await f.locator("#machine-search").fill(override);
+    await f.locator("#machine-list-status").filter({hasText:"1／47"}).waitFor();
+    await go(one);
+    await count(forOverride);
+    assert.equal(await f.locator("#parts-search").inputValue(),"");
+    await take(page,tag+"-parts");
+    await back();
+    await f.locator("#machine-search").fill("");
+    await go(two);
+    await checkDefault();
+    await back();
+    await f.locator("#link-import summary").click();
+    const apply=async(text,expected)=>{
+      await f.locator("#link-input").fill(text);
+      await f.locator("#link-apply").click();
+      await f.locator("#link-feedback").filter({hasText:expected}).waitFor();
+    };
+    const pair=[two,code,track].join("\t");
+    await apply(pair+"\n"+one+"\tinvalid","查無此製番");
+    await apply(pair+"9","追番與製番不符");
+    await apply(pair+"\n"+two+"\t"+code,"不能同時指定");
+    assert.equal(await f.locator(".link-badge").count(),1);
+    if (another) {
+      const pairs=svc.records.生產計劃表.slice(1).map(([name])=>name+"\t"+(name===two?code:"")+"\t");
+      await apply([...pairs,two+"\t"+another[7]+"\t"].join("\n"),"已試配 1 台");
+      await go(two);
+      await count(data.filter(r=>[code,another[7]].includes(r[7])));
+      await back();
+    }
+    await apply(["機番\t製番\t追番",one+"\t\t",pair,pair].join("\r\n"),"已試配 1 台");
+    await f.locator("#link-import summary").click();
+    await go(two);
+    await count(forTrack);
+    assert.ok(await f.locator("#parts-fab").isDisabled());
+    await f.locator("#parts-clear").click();
+    await checkDefault();
+    await back();
+    await go(one);
+    await count(forOverride);
+    env.movedTab=true;
+    await f.locator("#parts-refresh").click();
+    await f.locator("#parts-state").filter({hasText:"分頁或欄位"}).waitFor();
+    assert.equal(await f.locator("#parts-rows details").count(),0);
+    env.movedTab=false;
+    await f.locator("#parts-refresh").click();
+    await count(forOverride);
+    await f.locator("#warehouse-menu").click();
+    await f.locator("#show-machines").click();
+    await f.locator(".link-badge").filter({hasText:override}).first().waitFor();
+    await go(one);
+    await count(forOverride);
+    await f.locator("#parts-clear").click();
+    await checkDefault();
+    assert.ok(await page.evaluate(code=>[localStorage,sessionStorage].every(s=>!JSON.stringify(s).includes(code)),code));
+    console.log("PASS",tag,"machine link isolation, tracking, order sums, batch validation and retry");
+  }
   async function open(page){
     await page.click("#enter");
     const f=page.frameLocator("#module iframe");
@@ -111,6 +228,7 @@ async function main(){
     assert.equal(await f.locator("#resume-start").innerText(),"2026-10-03");
     assert.equal(await f.locator("#resume-delivery").innerText(),"2026-11-06");
     assert.equal(await f.locator("#ship-form,#show-intake,#report-from-resume").count(),0);
+    await checkParts(page,f,tag);
     await f.locator("#back-to-machines").click();
     await f.locator("#warehouse-menu").click();
     await f.locator("#show-inventory").click();
@@ -311,6 +429,9 @@ async function main(){
     f=ui.frameLocator("#module iframe");
     await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
     await ui.waitForFunction(()=>document.getElementById("timing").textContent.includes("進入倉儲到機台顯示"));
+    await f.locator(".machine-link").first().click();
+    await f.locator("#parts-state").filter({hasText:"正在讀取"}).waitFor();
+    await f.locator("#back-to-machines").click();
     await f.locator("#machine-search").fill("abc");
     await switchTo("inventory");
     await f.locator("#inventory-status").filter({hasText:"正在讀取"}).waitFor();
@@ -324,6 +445,7 @@ async function main(){
     await f.locator("#inventory-next").click();
     await resume(0);
     await switchTo("machines");
+    assert.equal(await f.locator("#parts-fab option,#parts-rows details").count(),0);
     assert.equal(await f.locator("#machine-search").inputValue(),"abc");
     await switchTo("inventory");
     await f.locator("#return-to-portal").click();
