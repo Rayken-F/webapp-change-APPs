@@ -7,7 +7,7 @@ const path = require("node:path");
 const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
-const version = "0.7.4";
+const version = "0.7.5";
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {

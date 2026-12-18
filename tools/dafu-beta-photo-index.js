@@ -50,7 +50,8 @@ function createDafuPhotoIndex(frontVersion, showVersion) {
     if (result?.ok !== true) {
       // Only retry an unsupported protocol, never a denied grant or preview.
       if (result?.error === "invalid" && ["list","pair","photos"].includes(input.action)) {
-        if (version === frontVersion) return post(id, input, signal, "0.7.3");
+        if (version === frontVersion) return post(id, input, signal, "0.7.4");
+        if (version === "0.7.4") return post(id, input, signal, "0.7.3");
         if (version === "0.7.3") {
           const { records, ...legacy } = input;
           const data = await post(id, legacy, signal, "0.7.1");

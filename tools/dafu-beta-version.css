@@ -27,6 +27,10 @@
   color: var(--success);
   background: rgba(99, 216, 166, .14);
 }
+/* Let the full header scroll away on phones, including landscape. */
+@media (max-width: 680px), (max-width: 1024px) and (any-pointer: coarse) {
+  .warehouse-header-wrap { position: static; }
+}
 @media (max-width: 680px) {
   #warehouse-version { flex-basis: 100%; gap: 4px 7px; }
   #warehouse-backend { padding-inline-start: 7px; }

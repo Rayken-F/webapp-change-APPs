@@ -19,11 +19,29 @@ const allRequests = [], errors = [];
 let offline = false, corrupt = false, serverVersion;
 async function header(page, backendText, result = "") {
   const header = page.locator("#warehouse-version");
-  assert.ok((await header.innerText()).includes("前端 0.7.4"));
+  assert.ok((await header.innerText()).includes("前端 0.7.5"));
   assert.equal(await header.locator("#warehouse-backend").innerText(), "後端 " + backendText);
   const badge = header.locator("#warehouse-compatibility");
   assert.equal(await badge.isVisible(), !!result);
   assert.equal(await badge.textContent(), result);
+}
+async function checkMobileHeader(page) {
+  const original = page.viewportSize();
+  for (const [width,height] of [[320,568],[375,812],[430,737],[932,430]]) {
+    await page.setViewportSize({width,height});
+    const refresh = page.locator("#issue-records .issue-refresh");
+    await refresh.evaluate(button => button.scrollIntoView({block:"start"}));
+    const visible = await refresh.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const header = document.querySelector(".warehouse-header-wrap").getBoundingClientRect();
+      return scrollY > 0 && header.bottom <= rect.top &&
+        button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+    });
+    assert.ok(visible, "Refresh stays tappable after scrolling at " + width);
+  }
+  await page.setViewportSize(original);
+  await page.evaluate(() => window.scrollTo(0,0));
+  assert.equal(await page.locator(".warehouse-header-wrap").evaluate(el => el.getBoundingClientRect().top), 0);
 }
 const destinations = [];
 async function open(browser, role) {
@@ -115,9 +133,11 @@ async function open(browser, role) {
     assert.deepEqual(await phone.counts(),["雲端照片 2 張"]);
     assert.ok((await phone.page.locator("#issue-cloud-manual").innerText()).includes("不會啟動 GitHub Actions"));
     assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
-    for(const client of [pc,phone]) await header(client.page,"0.7.4","✓ 一致");
-    for (const [reported, label, badge] of [["0.7.5","0.7.5","不一致"], [null,"未回報版本",""],
-      ["<img onerror=x>","未回報版本",""], [undefined,"0.7.4","✓ 一致"]]) {
+    await checkMobileHeader(phone.page);
+    assert.equal(await pc.page.locator(".warehouse-header-wrap").evaluate(el=>getComputedStyle(el).position),"sticky");
+    for(const client of [pc,phone]) await header(client.page,"0.7.5","✓ 一致");
+    for (const [reported, label, badge] of [["0.7.4","0.7.4","不一致"], [null,"未回報版本",""],
+      ["<img onerror=x>","未回報版本",""], [undefined,"0.7.5","✓ 一致"]]) {
       serverVersion = reported;
       const start = allRequests.length;
       await phone.update("異常單 3 筆");
@@ -138,7 +158,6 @@ async function open(browser, role) {
     if(process.env.DAFU_CAPTURES) {
       for(const [kind,client] of [["desktop",pc],["mobile",phone]]) {
         await client.page.screenshot({path:process.env.DAFU_CAPTURES+"/header-"+kind+".png"});
-        await client.page.addStyleTag({content:".warehouse-header-wrap { position: static!important; }"});
         await client.page.locator("#issue-records").screenshot({path:process.env.DAFU_CAPTURES+"/cloud-"+kind+".png"});
       }
     }
@@ -256,7 +275,7 @@ async function open(browser, role) {
     await phone.page.locator("#issue-cloud-pair:not([hidden])").waitFor({state:"attached"});
     await header(phone.page,"未配對");
     for (const req of allRequests) {
-      assert.equal(req.version,"0.7.4");
+      assert.equal(req.version,"0.7.5");
       assert.ok(["pair","list","photos","preview"].includes(req.action));
       if(req.role==="view") {
         assert.equal(req.keys,undefined);
@@ -266,6 +285,7 @@ async function open(browser, role) {
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);
     }
     assert.deepEqual(errors,[]);
+    console.log("PASS: header scrolls away in portrait and landscape, refresh hit test, desktop sticky header");
     console.log("PASS: header matches only validated versions, mismatch, missing, malformed, offline, reload, revoke, forget, single request");
     console.log("PASS: full read-only cards, no attachments, mobile draft collision, lazy preview, swipe, zoom, cleanup, no sign-in requests");
     console.log("PASS: on-demand PC + touch links, exact per-issue order, two safe new tabs, no referrer, stale and revoked blocked");
