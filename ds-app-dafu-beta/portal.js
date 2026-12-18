@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.8.1";
+  const VERSION = "0.8.2";
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbwkLXcw4u99A-F-yZlyR4bYQALvlwqyBr3ysI3UWBm0syetRnqBggfYg33bI_ekNEsU";
   const cfg = window.DS_PORTAL_CONFIG;
@@ -15,6 +15,9 @@
     CHANGED:"登入帳號或倉管等級已變動，請重新登入。",
     STALE:"此單已處理或不存在，請更新異常單清單。",
     PHOTO_STALE:"照片狀態已變更，請關閉預覽後按「更新」。",
+    COPY_UNAVAILABLE:"無法讀取倉儲測試副本，請確認後端的讀取權限。",
+    COPY_HEADER:"測試副本的分頁或欄位已變更，請聯絡管理員。",
+    COPY_DATA:"測試副本的筆數或資料格式不符，請聯絡管理員。",
     BUSY:"其他人正在處理資料，請稍後重試。",
     INPUT:"請確認機番、異常類型、條碼與說明。",
     LIMIT:"已達 60 筆測試單上限，請聯絡測試管理員。",
@@ -166,7 +169,7 @@
         if (!active()) throw failure("SESSION");
         return result;
       } catch(error) {
-        if (active() && !["INPUT","STALE","BUSY","LIMIT","PHOTO_STALE"].includes(error.code)) logout(error.message);
+        if (active() && !["INPUT","STALE","BUSY","LIMIT","PHOTO_STALE","COPY_UNAVAILABLE","COPY_HEADER","COPY_DATA"].includes(error.code)) logout(error.message);
         throw error;
       }
     }
@@ -175,6 +178,13 @@
       getSessionContext:()=>active() ? {token:true,version:VERSION,profile:{
         user:{account:s.account,displayName:s.displayName,role:s.role},permissions:{dafu_warehouse_enabled:true}
       }} : null,
+      async readCopy(account,kind) {
+        if (!["plan","catalog"].includes(kind)) throw failure("INVALID");
+        const result=await action(account,kind);
+        if (kind==="plan" ? !Array.isArray(result.machines) :
+            !Array.isArray(result.items) || !Number.isInteger(result.distinct)) throw failure("INVALID");
+        return result;
+      },
       listDafuIssues(account) {
         if (account!==s.account || !active()) return Promise.reject(failure("SESSION"));
         if (listing) return listing;
