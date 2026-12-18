@@ -19,28 +19,22 @@ function mount(sample) {
   if (!api) return;
   const identity = api.getSessionContext();
   if (!identity?.profile?.permissions?.dafu_warehouse_enabled) return;
+  if (identity.version !== "0.8.2" || !api.readCopy) {
+    denied.textContent = "倉儲版本已更新，請重新整理測試工作台。";
+    return;
+  }
   denied.hidden = true;
   window.DS_PORTAL_CONTEXT = {embedded:true};
   const bridge = Object.freeze({
     ...api,
     async readDafuWarehouse(account, action, payload) {
       if (api.getSessionContext()?.profile.user.account !== account) throw Error("請重新驗證身分");
-      if (action === "list") return {...sample.list,canCompletePickup:false,dispatchAvailable:false};
-      if (action === "inventory") return {items:sample.inventory};
-      if (action === "parts") {
-        const parts = (sample.parts[payload.machine] || []).map(part => {
-          const available = sample.initialStock[part.partNumber] || 0;
-          return {...part,available,status:available >= part.expected ? "sufficient":"short"};
-        });
-        return {parts,ledgerAvailable:true,planAvailable:!!parts.length,shippingEnabled:false};
-      }
-      if (action === "log") return sample.log[payload.machine] ||
-        {events:[],ledgerAvailable:true,hasPickup:false,nextBefore:null};
+      // Keep the original fixture barcode confined to the test incident form.
       if (action === "barcode") {
         const part = payload.barcode === "DSP900001" ? sample.catalog.items[0] : null;
         return {part,references:part?(sample.parts[payload.machine] || []).filter(p=>p.partNumber===part.partNumber):[]};
       }
-      throw Error("測試工作台僅開放範例查詢及測試異常單");
+      throw Error("查詢未開放");
     }
   });
   window.warehouse080 = bridge;
@@ -49,7 +43,7 @@ function mount(sample) {
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
   document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "測試機台與庫存 · 異常單由測試帳號共用，請勿填入正式資料";
+  note.textContent = "計劃與料件唯讀 · 異常單測試";
 }
 
 function section(source, start, end, value) {
@@ -59,7 +53,7 @@ function section(source, start, end, value) {
 }
 function render() {
   const css = ["ds-app/app.css",...["style","machines","issues","glass"].map(s=>base+s+".css"),
-    "tools/dafu-beta-version.css"].map(read).join("\n");
+    "tools/dafu-beta-version.css","tools/dafu-portal-catalog.css"].map(read).join("\n");
   // Reuse the same sticky tab positioning as 0.7.5 UI 2.
   const builder = read("tools/build-dafu-beta.cjs");
   const tabs = builder.slice(builder.indexOf("  const issueTabs ="),builder.indexOf("  function applyDispatch("));
@@ -87,25 +81,67 @@ function render() {
   issues = section(issues, '  if (shared) {\n    updatePairControls();', '  preview.addEventListener("close"',
     '  byId("issue-photo-detection").hidden = true;\n');
   assert(issues.includes("snapshot = { items, canReview, notices, scan };") && !issues.includes("scanListPhotos("));
-  const js = ["(() => {", "("+mount.toString()+")("+JSON.stringify(sampleData())+");",
-    "if(!window.warehouse080) return;",tabs,issues,read(base+"inventory.js"),read(base+"machines.js"),"})();"]
+  const {parts,catalog}=sampleData();
+  const js = ["(() => {", "("+mount.toString()+")("+JSON.stringify({parts,catalog:{items:[catalog.items[0]]}})+");",
+    "if(!window.warehouse080) return;",tabs,issues,read("tools/dafu-portal-catalog.js"),"})();"]
     .join("\n").replaceAll("window.parent.DS_PORTAL_BRIDGE","window.warehouse080")
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.1</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.2</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
       '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.8.1</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
+      '<span id="warehouse-version"><span>前端 0.8.2</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
+  html = html.replace('    <dialog class="warehouse-sidebar"','    <button class="secondary-btn" id="copy-top" type="button">回頂端 ↑</button><dialog class="warehouse-sidebar"');
   html = section(html, '          <div id="issue-cloud-test"', '          <div id="issue-list-sync"', "");
   html = section(html, '            <div class="issue-actions">\n              <button type="button" class="primary-btn" id="issue-list-allow"',
     '          <p id="issue-cloud-manual"', '          </div>\n');
   html = html.replace("「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。","「更新」只讀取最新單據與掃描結果。新增或改名的照片會在下次手動掃描後顯示。");
+  // The copied plans have no dispatch ledger or verified machine-to-parts mapping.
+  // Exclude operational forms instead of deriving stock or dispatch states from procurement.
+  html = section(html, '        <button type="button" class="secondary-btn" id="show-intake"', '        <button type="button" class="secondary-btn" id="show-issues"', '');
+  html = section(html, '          <div class="machine-actions machine-list-actions">', '        </header>',
+    '          <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>\n');
+  html = section(html,'        <p id="pickup-status"','        <div class="card machine-list-card">','');
+  html = section(html, '        <div class="pickup-actions"', '        <div class="card resume-summary">',
+    `      </section>
+      <section id="machine-resume" aria-labelledby="resume-machine" hidden>
+        <button type="button" class="text-btn" id="back-to-machines">← 返回機台清單</button>
+`);
+  html = section(html,'          <div class="resume-orders"', '    <main class="workspace machine-workspace issue-workspace"',
+    `          <p class="machine-note">此副本尚無機番與料件對照。可從「選單」另查料件資料庫。</p>
+          <div id="resume-issues" hidden></div>
+        </div>
+      </section>
+    </main>
+`);
+  html = html.replace('id="machine-project" hidden></p>','id="machine-project">生產計劃表 · 唯讀</p>')
+    .replace('搜尋機番、P 單或 B 單','搜尋機番、機型或日期').replace('輸入機番或提貨單號','輸入機番、機型或日期')
+    .replace('<th scope="col">設備狀態</th><th scope="col">單品狀態</th>','')
+    .replace('送出後可在「異常單」查看進度。','僅使用 BETA-M01、BETA-M02 或 BETA-M03 提報測試單。條碼查詢沿用測試資料。')
+    .replaceAll('庫存管理','料件資料庫').replace('更新清冊','更新料件資料');
+  html = section(html,'        <div class="machine-search">\n          <label for="inventory-search">','            <tbody id="inventory-rows">',
+    `        <div class="machine-search copy-search">
+          <div><label for="inventory-search">搜尋料件或採購明細（可用空格組合）</label>
+            <input id="inventory-search" type="search" autocomplete="off" placeholder="料號、品名、製番、追番或單號"></div>
+          <div><label for="inventory-category">部品大類</label>
+            <select id="inventory-category"><option value="">全部大類</option></select></div>
+          <p class="machine-note">採購量僅供核對，庫存尚未接入。</p>
+          <p class="machine-note" id="inventory-status" role="status"></p>
+        </div>
+        <div class="table-scroll" role="region" aria-label="料件採購明細">
+          <table class="copy-rows">
+            <thead><tr>
+              <th scope="col">料件編號／品名規格</th><th scope="col">大類／類型與規格分組</th>
+              <th scope="col">製番／追番</th><th scope="col">採購單號／項次</th><th scope="col">採購量</th>
+            </tr></thead>
+`);
+  assert(html.includes("inventory-category") && !html.includes('id="ship-form"'));
   return html.replace("</body>",()=>"<script>"+js+"</script></body>");
 }
 if(require.main===module) {
