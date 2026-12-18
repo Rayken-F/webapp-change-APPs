@@ -15,9 +15,10 @@ async function main(){
   const browser=await chromium.launch({executablePath:process.env.EDGE_EXECUTABLE || "/usr/bin/chromium",args:["--no-sandbox"]});
   const errors=[], actions=[], svc=service();
   const {env,post,token}=svc;
-  let late, check, badVersion=false, loginCount=0;
+  let late, check, badVersion=false, loginCount=0, failNext, expiresAt, useRpc=false;
+  const tabKey="ds-dafu-beta-tab-v1";
   const staticFiles=["ds-app-dafu-beta/index.html","ds-app-dafu-beta/warehouse.html","ds-app/config.js",
-    "ds-app/auth-transport.js","ds-app-dafu-beta/portal.js","ds-app-dafu-beta/portal.css"];
+    "ds-app/auth-transport.js","ds-app-dafu-beta/portal.js","ds-app-dafu-beta/portal.css","ds-app/auth-bridge.js"];
   const script=fs.readFileSync(path.join(root,staticFiles[4]),"utf8");
   const src=script;
   assert.match(src,/const DEPLOYMENT = "AKfy[\w-]{30,200}"/);
@@ -38,6 +39,27 @@ async function main(){
           if(file===staticFiles[4])return route.fulfill({contentType:"application/javascript",body:src});
           return route.fulfill({path:path.join(root,file)});
         }
+        if(dest.startsWith(auth+"?")){
+          assert.equal(r.method(),"GET");
+          const query=new URL(dest).searchParams;
+          assert.equal(query.get("api"),"workstation_bridge");
+          assert.ok(query.get("bridge_nonce"));
+          if (!useRpc) return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
+          return route.fulfill({contentType:"text/html",body:'<iframe src="https://script.googleusercontent.com/mock?'+query+'"></iframe>'});
+        }
+        if (useRpc && dest.startsWith("https://script.googleusercontent.com/mock?")) {
+          return route.fulfill({contentType:"text/html",body:`<script>
+            const nonce=new URL(location.href).searchParams.get("bridge_nonce");
+            const send=(type,id,data)=>top.postMessage({channel:"DS_AUTH_BRIDGE_K4",nonce,type,id,data},"https://warehouse.test");
+            onmessage=({data:m})=>{
+              if (m.nonce!==nonce) return;
+              if (m.type==="PING") send("PONG",m.id,true);
+              if (m.type==="AUTH" && m.payload.api==="workstation_login" && m.payload.user_id==="demo")
+                send("RESULT",m.id,{ok:true,sessionToken:${JSON.stringify(token)},user:{account:"DEMO"},permissions:{}});
+            };
+            send("READY");
+          </script>`});
+        }
         const body=r.postDataJSON();
         assert.equal(r.method(),"POST");
         if(dest===auth){
@@ -45,13 +67,17 @@ async function main(){
           assert.equal(body.user_id,"demo");
           assert.equal(body.password,fakePassword);
           loginCount++;
-          return route.fulfill({json:{ok:true,sessionToken:token,user:{account:"DEMO"},permissions:{}}});
+          return route.fulfill({json:{ok:true,sessionToken:token,user:{account:"DEMO"},permissions:{},expiresAt}});
         }
         assert.equal(dest,testEndpoint);
         assert.ok(!r.postData().includes(fakePassword));
         assert.equal(body.session_token,token);assert.equal(body.version,"0.8.2");
         assert.ok(!("role" in body) && !("account" in body));
         actions.push(body.action);
+        if (failNext===body.action) {
+          failNext=null;
+          return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.2"}});
+        }
         const data=post(body);
         if(badVersion)data.version="0.7.5";
         if(late) {check();await late;}
@@ -154,7 +180,10 @@ async function main(){
     await pc.click("#submit");
     await pc.waitForSelector("#enter");
     assert.equal(await pc.inputValue("#password"),"");
-    assert.ok(await pc.evaluate(()=>[localStorage,sessionStorage].every(storage=>!storage.length)));
+    assert.ok(await pc.evaluate(([k,t,p])=>!localStorage.length && sessionStorage.length===1 &&
+      JSON.parse(sessionStorage.getItem(k)).token===t && !JSON.stringify(sessionStorage).includes(p),[tabKey,token,fakePassword]));
+    assert.deepEqual(actions,["plan"]);
+    assert.match(await pc.innerText("#timing"),/DS 登入 [\d.]+ 秒 · 權限與機台清單 [\d.]+ 秒/);
     assert.match(await pc.innerText("#role"),/OPERATOR/);
     let f=await open(pc);
     assert.ok(await f.locator("#issue-tab-review").isHidden());
@@ -181,13 +210,14 @@ async function main(){
     await take(pc,"operator");
     await f.locator("#return-to-portal").click();
     await pc.click("#exit");
-    assert.ok(!await pc.locator("iframe").count());
+    assert.ok(!await pc.locator("#module iframe").count());
     assert.ok(!await pc.evaluate(t=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(t)),token));
     console.log("PASS direct gate, DS-only credentials, operator report and logout");
     const phone=await pageAt(390,844);
     env.role="MANAGER";
     await reuse(phone);
     await phone.waitForSelector("#enter");
+    assert.ok(await phone.evaluate(([k,t])=>!sessionStorage.getItem(k).includes(t),[tabKey,token]));
     await take(phone,"manager");
     f=await open(phone);
     await f.locator("#issue-tab-review").click();
@@ -207,7 +237,8 @@ async function main(){
     await f.locator("#issue-record-list .issue-cloud-open").click();
     await phone.waitForSelector("#status.error");
     assert.match(await phone.innerText("#status"),/Y 欄/);
-    assert.equal(await phone.locator("iframe").count(),0);
+    assert.equal(await phone.locator("#module iframe").count(),0);
+    assert.equal(await phone.evaluate(k=>sessionStorage.getItem(k),tabKey),null);
     assert.equal(await phone.evaluate(k=>localStorage.getItem(k),sessionKey),token);
     console.log("PASS phone reuse, shared review, immediate access check on refresh and revocation");
     env.enabled=true;env.role="";
@@ -242,11 +273,114 @@ async function main(){
     assert.equal(post({action:"list"}).items[0].status,"returned");
     await phone.evaluate(k=>{localStorage.removeItem(k);window.dispatchEvent(new StorageEvent("storage",{key:k}));},sessionKey);
     await phone.waitForSelector("#status.error");
-    assert.equal(await phone.locator("iframe").count(),0);
+    assert.equal(await phone.locator("#module iframe").count(),0);
     assert.ok(actions.every(a=>["access","preview","list","review","report","plan","catalog"].includes(a)));
     assert.ok(actions.filter(a=>a==="preview").length>=4);
     assert.deepEqual(errors,[]);
     console.log("PASS missing role, incorrect version, cancelled session, downgrade and retention of DS login");
+    env.role="OPERATOR";
+    const ui=await pageAt(390,844);
+    async function signin() {
+      await ui.fill("#account","demo");await ui.fill("#password",fakePassword);
+      await ui.click("#submit");await ui.waitForSelector("#enter");
+    }
+    async function switchTo(name) {
+      await f.locator("#warehouse-menu").click();
+      await f.locator("#show-"+name).click();
+    }
+    const resume=ms=>ui.evaluate(ms=>{
+      const now=Date.now;
+      Date.now=()=>now()+ms;
+      dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+      dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+      document.dispatchEvent(new Event("visibilitychange"));
+      dispatchEvent(new Event("online"));
+    },ms);
+    const before=actions.length;
+    await ui.goto(url);
+    await signin();
+    const logins=loginCount;
+    await ui.click("#enter");
+    f=ui.frameLocator("#module iframe");
+    await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
+    await f.locator("#machine-search").fill("abc");
+    await switchTo("inventory");
+    await f.locator("#inventory-status").filter({hasText:"947 筆"}).waitFor();
+    await f.locator("#inventory-next").click();
+    await resume(0);
+    await switchTo("machines");
+    assert.equal(await f.locator("#machine-search").inputValue(),"abc");
+    await switchTo("inventory");
+    await f.locator("#return-to-portal").click();
+    await ui.click("#enter");
+    await f.locator("#inventory-page").filter({hasText:"第 2／38 頁"}).waitFor();
+    assert.deepEqual(actions.slice(before).sort(),["catalog","list","plan"]);
+    console.log("PASS one plan/list/catalog, no duplicate enter, background, view or portal requests");
+    await switchTo("issues");
+    await f.locator("#issue-description").fill("未提交測試");
+    failNext="access";
+    await resume(61000);
+    await ui.locator("#status.error").filter({hasText:"已保留"}).waitFor();
+    assert.equal(actions.slice(before).filter(a=>a==="access").length,1);
+    await ui.click("#enter");
+    await f.locator("#issue-description").waitFor();
+    assert.equal(await f.locator("#issue-description").inputValue(),"未提交測試");
+    assert.equal(loginCount,logins);
+    await switchTo("inventory");
+    failNext="catalog";
+    await f.locator("#inventory-refresh").click();
+    await f.locator("#inventory-status").filter({hasText:"重試"}).waitFor();
+    await f.locator("#inventory-refresh").click();
+    await f.locator("#inventory-status").filter({hasText:"947 筆"}).waitFor();
+    assert.equal(actions.slice(before).filter(a=>a==="catalog").length,3);
+    await resume(301000);
+    await switchTo("machines");
+    await f.locator("#refresh-machines:enabled").waitFor();
+    assert.equal(actions.slice(before).filter(a=>a==="plan").length,2);
+    console.log("PASS single foreground check, transient retry keeps draft, manual bypass and five-minute expiry");
+    failNext="plan";
+    await ui.reload();
+    await ui.locator("#restore:enabled").waitFor();
+    assert.equal(await ui.locator("#module iframe").count(),0);
+    await ui.click("#restore");
+    await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
+    await ui.reload();
+    await f.locator("#machine-list-status").filter({hasText:"47／47"}).waitFor();
+    assert.equal(loginCount,logins);
+    env.enabled=false;
+    await resume(61000);
+    await ui.locator("#status.error").filter({hasText:"Y 欄"}).waitFor();
+    assert.equal(await ui.evaluate(k=>sessionStorage.getItem(k),tabKey),null);
+    assert.equal(await ui.locator("#module iframe").count(),0);
+    env.enabled=true;
+    await ui.reload();
+    await ui.waitForSelector("#submit:enabled");
+    assert.ok(await ui.locator("#enter").isHidden());
+    console.log("PASS reload re-verifies without a password, retry after outage, revocation clears state");
+    expiresAt=new Date(Date.now()+8*3600000+90000).toISOString().slice(0,19).replace("T"," ");
+    await signin();
+    await resume(100000);
+    await ui.locator("#status.error").filter({hasText:"失效"}).waitFor();
+    expiresAt=null;
+    useRpc=true;
+    await ui.addInitScript(()=>addEventListener("message",event=>{
+      if (event.data?.type==="READY" && event.origin==="https://script.googleusercontent.com") window.rpcReady=true;
+    }));
+    const count=loginCount;
+    await ui.reload();
+    await ui.waitForFunction(()=>window.rpcReady);
+    await signin();
+    assert.equal(loginCount,count);
+    await ui.click("#exit");
+    await ui.reload();
+    assert.equal(await ui.evaluate(k=>sessionStorage.getItem(k),tabKey),null);
+    await signin();
+    await ui.evaluate(k=>sessionStorage.removeItem(k),tabKey);
+    await resume(0);
+    await ui.locator("#status.error").filter({hasText:"變動"}).waitFor();
+    assert.ok(await ui.locator("#enter").isHidden());
+    console.log("PASS expiry on resume, workstation RPC without credential replay, explicit exit");
+    assert.deepEqual(errors,[]);
     console.log("PASS all HTTP requests intercepted, no online services used");
   }finally{await browser.close();}
 }

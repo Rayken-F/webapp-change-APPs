@@ -43,7 +43,7 @@ function mount(sample) {
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
   document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試";
+  note.textContent = "計劃與料件唯讀 · 異常單測試 · UI 2";
 }
 
 function section(source, start, end, value) {
@@ -73,11 +73,15 @@ function render() {
   issues = issues.replace("const { items, canReview, notices = [] }", "const { items, canReview, notices = [], scan }")
     .replace("snapshot = { items, canReview, notices };", "snapshot = { items, canReview, notices, scan };");
   issues = section(issues, '  async function refreshIssueList(', '  async function refreshFromButton',
-    "  const refreshIssueList = refresh;\n");
+    '  const refreshIssueList = mode => refresh(mode === "refresh");\n');
+  issues = issues.replace("function refresh() {", "function refresh(force=false) {")
+    .replace("await bridge.listDafuIssues(account)", "await bridge.listDafuIssues(account,force)")
+    .replace('    window.addEventListener("focus", refresh);\n', "");
+  assert(issues.includes("bridge.listDafuIssues(account,force)") && issues.includes("function refresh(force=false)"));
   issues = section(issues, '      if (sharedActive) {\n        const error', '    } finally {\n      button.disabled = false;',
     '      message(statusId, "已更新 " + formatTime(new Date()).slice(-8), "success");\n');
   issues = section(issues, '  async function refreshIssueListAfterEdit(', '  async function review(',
-    "  const refreshIssueListAfterEdit = refresh;\n");
+    "  const refreshIssueListAfterEdit = () => refresh(true);\n");
   issues = section(issues, '  if (shared) {\n    updatePairControls();', '  preview.addEventListener("close"',
     '  byId("issue-photo-detection").hidden = true;\n');
   assert(issues.includes("snapshot = { items, canReview, notices, scan };") && !issues.includes("scanListPhotos("));

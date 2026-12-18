@@ -110,38 +110,40 @@
       return row;
     }));
   }
-  async function load(isPlan){
+  async function load(isPlan,force=false){
     const refresh=$(isPlan?"refresh-machines":"inventory-refresh");
     if (refresh.disabled) return;
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
-    status.textContent="正在讀取測試副本…";
-    body.replaceChildren();
-    if (isPlan) { plan=null; lastTrigger=null; showPlan(); }
-    else { catalog=null; $("inventory-pagination").hidden=true; }
+    if (isPlan) showPlan();
+    if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
-      const data=await bridge.readCopy(account,isPlan?"plan":"catalog");
+      const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
       if (isPlan) {
+        if (plan===data.machines && !force) return;
+        lastTrigger=null;
         plan=data.machines;
         renderPlan();
       } else {
+        if (catalog===data && !force) return;
         const select=$("inventory-category"),before=select.value;
         const categories=new Set(data.items.map(r=>r.category));
         select.replaceChildren(new Option("全部大類",""),...Array.from(categories,name=>new Option(name,name)));
         if(categories.has(before)) select.value=before;
         catalog=data;
-        page=0;
         renderCatalog();
       }
     } catch(error) {
+      if (isPlan) { plan=null; lastTrigger=null; }
+      else { catalog=null; $("inventory-pagination").hidden=true; }
       status.textContent=error.message+" 請按「"+refresh.textContent+"」重試。";
       empty(body,isPlan?4:5,"未載入測試副本。");
     } finally { refresh.disabled=false; }
   }
   $("machine-search").oninput=renderPlan;
-  $("refresh-machines").onclick=()=>load(true);
-  $("inventory-refresh").onclick=()=>load(false);
+  $("refresh-machines").onclick=()=>load(true,true);
+  $("inventory-refresh").onclick=()=>load(false,true);
   $("inventory-search").oninput=$("inventory-category").onchange=()=>{page=0;renderCatalog();};
   for(const [id,step] of [["inventory-prev",-1],["inventory-next",1]]){
     $(id).onclick=()=>{page+=step;renderCatalog();scrollCopy(0);};
@@ -173,4 +175,10 @@
     };
   }
   void load(true);
+  // Preload only after authenticated entry. Opening the view shares this request.
+  if (!navigator.connection?.saveData) {
+    const warm=()=>{ if (!document.hidden && !catalog) void bridge.readCopy(account,"catalog").catch(()=>{}); };
+    if (window.requestIdleCallback) window.requestIdleCallback(warm,{timeout:1500});
+    else setTimeout(warm,200);
+  }
 })();

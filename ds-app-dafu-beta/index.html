@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>DS 工作台 · 倉儲 BETA 0.8.2</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' https://script.google.com https://script.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>DS 工作台 · 倉儲 BETA 0.8.2 · UI 2</title>
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="stylesheet" href="./portal.css">
 <script defer src="../ds-app/config.js"></script>
+<script defer src="../ds-app/auth-bridge.js?v=20260919-k5"></script>
 <script defer src="../ds-app/auth-transport.js"></script>
-<script defer src="./portal.js"></script>
+<script defer src="./portal.js?v=082-ui2"></script>
 </head>
 <body>
 <div id="shell">
-  <header><div class="brand"><b>DS</b> 鼎世工作台</div><span class="badge">倉儲 BETA 0.8.2</span></header>
+  <header><div class="brand"><b>DS</b> 鼎世工作台</div><span class="badge">倉儲 BETA 0.8.2 · UI 2</span></header>
   <main>
     <section class="intro">
       <div class="eyebrow">DS 工作台　/　測試環境</div>
@@ -46,6 +49,8 @@
     <section class="panel">
       <div id="login">
         <h2>DS 帳號登入</h2>
+        <button type="button" class="primary" id="restore" hidden>重試本分頁的登入</button>
+        <button type="button" id="forget" hidden>退出測試工作台</button>
         <button type="button" class="primary" id="reuse" hidden>沿用這台裝置的 DS 登入</button>
         <form id="signin">
           <label for="account">帳號</label>
@@ -54,7 +59,7 @@
           <div class="password"><input id="password" autocomplete="current-password" type="password" required placeholder="輸入密碼"><button type="button" id="reveal" aria-pressed="false">顯示</button></div>
           <button type="submit" class="primary" id="submit" disabled>登入測試工作台</button>
         </form>
-        <p class="note">密碼只送往 DS 登入服務。測試區會驗證登入狀態及倉儲權限，不會變更正式工作台的登入設定。</p>
+        <p class="note">密碼只送往 DS 登入服務。測試版在本分頁保留登入狀態，重新整理時會確認倉管權限。共用裝置請記得退出測試工作台。</p>
       </div>
       <div id="more" hidden>
         <div class="identity"><strong id="display-name"></strong><span id="role"></span></div>
@@ -62,6 +67,7 @@
         <button id="enter" class="tile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 21V7l10-5 10 5v14H2Zm5 0V10h10v11M7 14h10M7 17h10"/></svg><span>大福倉儲管理<small>生產計劃、料件查詢與異常處理</small></span><i>›</i></button>
         <button id="recheck">重新確認權限</button>
         <button id="exit">退出測試工作台</button>
+        <p class="note" id="timing"></p>
       </div>
       <p id="status" role="status" aria-live="polite">準備登入服務中…</p>
       <button id="cancel" hidden>取消等待</button>

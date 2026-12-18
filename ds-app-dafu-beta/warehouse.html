@@ -1447,7 +1447,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
   document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試";
+  note.textContent = "計劃與料件唯讀 · 異常單測試 · UI 2";
 })({"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"catalog":{"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"}]}});
 if(!window.warehouse080) return;
   const issueTabs = document.querySelector("#issue-view .issue-tabs");
@@ -2354,14 +2354,14 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
-  function refresh() {
+  function refresh(force=false) {
     if (!available) {
       renderLists();
       return Promise.resolve(false);
     }
     const request = Promise.resolve().then(async () => {
       try {
-        const { items, canReview, notices = [], scan } = await bridge.listDafuIssues(account);
+        const { items, canReview, notices = [], scan } = await bridge.listDafuIssues(account,force);
         if (request !== latestRefresh) return latestRefresh;
         snapshot = { items, canReview, notices, scan };
         renderLists();
@@ -2383,7 +2383,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     return request;
   }
 
-  const refreshIssueList = refresh;
+  const refreshIssueList = mode => refresh(mode === "refresh");
   async function refreshFromButton(button) {
     const scope = button.dataset.scope;
     const statusId = "issue-" + scope + "-refresh-status";
@@ -2457,7 +2457,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
-  const refreshIssueListAfterEdit = refresh;
+  const refreshIssueListAfterEdit = () => refresh(true);
   async function review(id, status) {
     if (!snapshot.canReview || reviewBusy) return;
     reviewBusy = true;
@@ -2557,7 +2557,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       marks = readMarks();
       updateReadStates();
     });
-    window.addEventListener("focus", refresh);
     void refresh();
   }
 
@@ -2699,38 +2698,40 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       return row;
     }));
   }
-  async function load(isPlan){
+  async function load(isPlan,force=false){
     const refresh=$(isPlan?"refresh-machines":"inventory-refresh");
     if (refresh.disabled) return;
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
-    status.textContent="正在讀取測試副本…";
-    body.replaceChildren();
-    if (isPlan) { plan=null; lastTrigger=null; showPlan(); }
-    else { catalog=null; $("inventory-pagination").hidden=true; }
+    if (isPlan) showPlan();
+    if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
-      const data=await bridge.readCopy(account,isPlan?"plan":"catalog");
+      const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
       if (isPlan) {
+        if (plan===data.machines && !force) return;
+        lastTrigger=null;
         plan=data.machines;
         renderPlan();
       } else {
+        if (catalog===data && !force) return;
         const select=$("inventory-category"),before=select.value;
         const categories=new Set(data.items.map(r=>r.category));
         select.replaceChildren(new Option("全部大類",""),...Array.from(categories,name=>new Option(name,name)));
         if(categories.has(before)) select.value=before;
         catalog=data;
-        page=0;
         renderCatalog();
       }
     } catch(error) {
+      if (isPlan) { plan=null; lastTrigger=null; }
+      else { catalog=null; $("inventory-pagination").hidden=true; }
       status.textContent=error.message+" 請按「"+refresh.textContent+"」重試。";
       empty(body,isPlan?4:5,"未載入測試副本。");
     } finally { refresh.disabled=false; }
   }
   $("machine-search").oninput=renderPlan;
-  $("refresh-machines").onclick=()=>load(true);
-  $("inventory-refresh").onclick=()=>load(false);
+  $("refresh-machines").onclick=()=>load(true,true);
+  $("inventory-refresh").onclick=()=>load(false,true);
   $("inventory-search").oninput=$("inventory-category").onchange=()=>{page=0;renderCatalog();};
   for(const [id,step] of [["inventory-prev",-1],["inventory-next",1]]){
     $(id).onclick=()=>{page+=step;renderCatalog();scrollCopy(0);};
@@ -2762,6 +2763,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     };
   }
   void load(true);
+  // Preload only after authenticated entry. Opening the view shares this request.
+  if (!navigator.connection?.saveData) {
+    const warm=()=>{ if (!document.hidden && !catalog) void bridge.readCopy(account,"catalog").catch(()=>{}); };
+    if (window.requestIdleCallback) window.requestIdleCallback(warm,{timeout:1500});
+    else setTimeout(warm,200);
+  }
 })();
 
 })();</script></body>
