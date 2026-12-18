@@ -34,10 +34,28 @@ async function checkMobileHeader(page) {
     const visible = await refresh.evaluate(button => {
       const rect = button.getBoundingClientRect();
       const header = document.querySelector(".warehouse-header-wrap").getBoundingClientRect();
-      return scrollY > 0 && header.bottom <= rect.top &&
+      const tabs = document.querySelector(".issue-tabs").getBoundingClientRect();
+      return scrollY > 0 && header.bottom <= 0 && Math.abs(tabs.top) < 1 && tabs.bottom <= rect.top &&
         button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
     });
     assert.ok(visible, "Refresh stays tappable after scrolling at " + width);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    for (const tab of ["review", "workbench", "records"]) {
+      const button = page.locator("#issue-tab-" + tab);
+      assert.ok(await button.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      }), "Pinned tab stays tappable at " + width);
+      await button.tap();
+      const panel = page.locator("#issue-" + tab);
+      await panel.waitFor();
+      assert.ok(await panel.evaluate(el => {
+        const bar = document.querySelector(".issue-tabs").getBoundingClientRect();
+        const gap = el.getBoundingClientRect().top - bar.bottom;
+        return Math.abs(bar.top) < 1 && gap >= 0 && gap <= 12;
+      }), "Switching to " + tab + " reveals the start of the panel at " + width);
+    }
+    await page.locator("#warehouse-compatibility").filter({hasText:"✓ 一致"}).waitFor();
   }
   await page.setViewportSize(original);
   await page.evaluate(() => window.scrollTo(0,0));
@@ -135,6 +153,7 @@ async function open(browser, role) {
     assert.equal(await phone.page.locator("#issue-list-scan").innerText(),await pc.page.locator("#issue-list-scan").innerText());
     await checkMobileHeader(phone.page);
     assert.equal(await pc.page.locator(".warehouse-header-wrap").evaluate(el=>getComputedStyle(el).position),"sticky");
+    assert.notEqual(await pc.page.locator(".issue-tabs").evaluate(el=>getComputedStyle(el).position),"sticky");
     for(const client of [pc,phone]) await header(client.page,"0.7.5","✓ 一致");
     for (const [reported, label, badge] of [["0.7.4","0.7.4","不一致"], [null,"未回報版本",""],
       ["<img onerror=x>","未回報版本",""], [undefined,"0.7.5","✓ 一致"]]) {
@@ -285,7 +304,7 @@ async function open(browser, role) {
       assert.doesNotMatch(JSON.stringify(req),/private|local-only|1drv|\.jpg|JOB|\.live\.com/i);
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS: header scrolls away in portrait and landscape, refresh hit test, desktop sticky header");
+    console.log("PASS: mobile tabs stay pinned, switching reveals panel starts, refresh stays tappable, desktop unchanged");
     console.log("PASS: header matches only validated versions, mismatch, missing, malformed, offline, reload, revoke, forget, single request");
     console.log("PASS: full read-only cards, no attachments, mobile draft collision, lazy preview, swipe, zoom, cleanup, no sign-in requests");
     console.log("PASS: on-demand PC + touch links, exact per-issue order, two safe new tabs, no referrer, stale and revoked blocked");

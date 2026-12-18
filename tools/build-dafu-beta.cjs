@@ -8,6 +8,7 @@ const root = path.join(__dirname, "..");
 const moduleDir = "DS-DAFU-WAREHOUSE/";
 const output = path.join(root, "DS-DAFU-WAREHOUSE-BETA", "index.html");
 const version = "0.7.5";
+const uiRevision = 1;
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 
 function sampleData() {
@@ -90,6 +91,25 @@ function installDemo(sample, frontVersion) {
   const orderCode = value => String(value ?? "").trim().toUpperCase();
   const manager = new URLSearchParams(location.search).get("role") !== "operator";
   const displayName = manager ? "範例主管" : "範例倉管";
+
+  // Only the mobile BETA pins the tabs. A short or newly selected panel
+  // should start just below them, even after scrolling through a long list.
+  const issueTabs = document.querySelector("#issue-view .issue-tabs");
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (issueTabs.offsetHeight) issueTabs.parentElement.style.setProperty("--issue-tabs-height", issueTabs.offsetHeight + "px");
+    }).observe(issueTabs);
+  }
+  function alignIssuePanel(event) {
+    if (event.type === "keydown" && !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (!event.target.closest('[role="tab"]') || getComputedStyle(issueTabs).position !== "sticky" ||
+        issueTabs.getBoundingClientRect().top > 1) return;
+    const selected = issueTabs.querySelector('[aria-selected="true"]');
+    document.getElementById(selected.getAttribute("aria-controls")).scrollIntoView({block:"start"});
+  }
+  issueTabs.addEventListener("click", alignIssuePanel);
+  issueTabs.addEventListener("keydown", alignIssuePanel);
+
   function applyDispatch(lane, entry) {
     const { action, previousPallet, pallet, shared, kind } = entry;
     if (action === "update" || action === "cancel") {
@@ -508,7 +528,7 @@ function render(dataForPreview = sampleData(), previewNote = "範例資料 · �
   const css = [read("ds-app/app.css"), read(moduleDir + "style.css"), read(moduleDir + "machines.css"),
     read(moduleDir + "issues.css"), read(moduleDir + "glass.css"), read("tools/dafu-beta-version.css")].join("\n");
   return read(moduleDir + "index.html").replace(stripLinks, "")
-    .replace(/<title>.*?<\/title>/, '<title>倉儲管理系統 BETA ' + version + '</title>')
+    .replace(/<title>.*?<\/title>/, '<title>倉儲管理系統 BETA ' + version + ' · UI ' + uiRevision + '</title>')
     .replace("</head>", () => '<meta name="robots" content="noindex">\n<style>\n' + css + "\n</style>\n</head>")
     .replace('</h1>', ' <small class="beta-tag">BETA</small></h1>')
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
