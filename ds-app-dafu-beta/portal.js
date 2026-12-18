@@ -42,12 +42,46 @@
     return;
   }
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
-  const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION});
-  let session, frame, waiting, generation=0;
+  const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
+    bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
+  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=082-ui2";
+  const CHECK_MS=60000, COPY_MS=300000;
+  let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
   function stored() {
     try { return sessionStorage.getItem(cfg.AUTH_TOKEN_KEY) || localStorage.getItem(cfg.AUTH_TOKEN_KEY) || ""; }
     catch { return ""; }
+  }
+  // Store only enough to reauthenticate after a reload. Never copy a workstation token.
+  function saveTab() {
+    try {
+      const {account,role,reused,token,expires}=session;
+      sessionStorage.setItem(TAB_KEY,JSON.stringify({account,role,expires,inModule:!$("module").hidden,
+        ...(reused ? {reused:true} : {token})}));
+      session.saved=true;
+    } catch { /* Storage disabled: keep the active page usable. */ }
+  }
+  function savedTab() {
+    try {
+      const data=JSON.parse(sessionStorage.getItem(TAB_KEY));
+      if (!data?.account || !data.role) return null;
+      return {account:data.account,role:data.role,expires:data.expires,reused:data.reused===true,
+        token:data.reused===true ? stored() : data.token,inModule:data.inModule===true};
+    } catch { return null; }
+  }
+  function valid(s) {
+    if (!s?.token || (s.expires && Date.now()>=s.expires)) throw failure("SESSION");
+    if (s.reused && stored()!==s.token) throw failure("CHANGED");
+  }
+  function scheduleExpiry() {
+    clearTimeout(expiryTimer);
+    if (!session?.expires) return;
+    const remaining=session.expires-Date.now();
+    if (remaining<=0) return logout(messages.SESSION);
+    expiryTimer=setTimeout(scheduleExpiry,Math.min(remaining,86400000));
+  }
+  function transient(err) {
+    return ["AUTH_SERVICE","BACKEND","TIMEOUT","BUSY","MASTER"].includes(err.code);
   }
   function mask(show=false) {
     $("password").type = show ? "text" : "password";
@@ -55,27 +89,32 @@
     $("reveal").setAttribute("aria-pressed", String(show));
   }
   function busy(active) {
-    for (const id of ["submit","reuse","enter","recheck","password","account","reveal"]) $(id).disabled=active;
+    for (const id of ["submit","reuse","restore","enter","recheck","password","account","reveal"]) $(id).disabled=active;
     $("cancel").hidden = !active;
   }
-  function closeModule() {
-    frame = null;
-    $("module").replaceChildren();
+  function showPortal() {
     $("module").hidden = true;
     $("shell").hidden = false;
   }
-  function logout(message="") {
+  function logout(message="",keepTab=false) {
     generation++;
+    clearTimeout(expiryTimer);
+    if (!keepTab) {
+      try { sessionStorage.removeItem(TAB_KEY); } catch {}
+    }
+    $("forget").hidden=$("restore").hidden=!keepTab;
     session = null;
     waiting?.abort();
     waiting = null;
     for (const controller of requests) controller.abort();
     requests.clear();
-    closeModule();
+    frame=null;
+    $("module").replaceChildren();
+    showPortal();
     $("signin").reset();
     $("password").value="";
     mask();
-    $("display-name").textContent = $("role").textContent = "";
+    $("timing").textContent=$("display-name").textContent=$("role").textContent="";
     $("login").hidden = false;
     $("more").hidden = $("enter").hidden = true;
     $("reuse").hidden = !stored();
@@ -83,6 +122,7 @@
     status(message,!!message);
   }
   async function query(s, action, args={}) {
+    valid(s);
     const controller = new AbortController();
     requests.add(controller);
     const timeout = setTimeout(()=>controller.abort(),45000);
@@ -100,8 +140,9 @@
       if (!user || typeof user.account !== "string" || !user.account.trim() ||
           !["OPERATOR","MANAGER"].includes(user.role) || data.canReview !== (user.role==="MANAGER"))
         throw failure("INVALID");
-      if ((s.account && s.account !== user.account) || (s.role && s.role !== user.role) ||
-          (s.reused && s.token !== stored())) throw failure("CHANGED");
+      valid(s);
+      if ((s.account && s.account !== user.account) || (s.role && s.role !== user.role)) throw failure("CHANGED");
+      s.checkedAt=Date.now();
       return data;
     } catch (err) {
       throw failure(controller.signal.aborted ? "TIMEOUT" : err?.code);
@@ -113,17 +154,64 @@
   function openModule() {
     $("shell").hidden=true;
     $("module").hidden=false;
+    saveTab();
+    if (frame) return;
     frame=document.createElement("iframe");
     frame.title="大福倉儲管理測試版";
-    frame.src="./warehouse.html";
+    frame.src=MODULE;
     $("module").replaceChildren(frame);
+  }
+  function permissionMessage() {
+    status(session.role==="MANAGER" ? "可查詢、提報與審核測試異常單。" : "可查詢與提報測試異常單。");
+  }
+  function fresh(s) {
+    const age=Date.now()-s.checkedAt;
+    return age>=0 && age<CHECK_MS;
+  }
+  function revalidate(s,force=false) {
+    if (s.checking) return s.checking;
+    if (!force && fresh(s)) return Promise.resolve();
+    s.checking=query(s,"access").then(()=>{
+      if (session===s) permissionMessage();
+    }).catch(err=>{
+      if (session===s) {
+        if (!transient(err)) logout(err.message);
+        else {
+          s.checkedAt=0;
+          showPortal();
+          status("連線暫時中斷，已保留畫面。請按「大福倉儲管理」重試。",true);
+        }
+      }
+      throw err;
+    }).finally(()=>{s.checking=null;});
+    return s.checking;
+  }
+  function resume() {
+    if (document.hidden || !session || waiting) return;
+    try { valid(session); } catch(err) { return logout(err.message); }
+    void revalidate(session).catch(()=>{});
   }
   async function authenticate(mode) {
     if (waiting) return;
+    if (session) {
+      try { valid(session); } catch(err) { return logout(err.message); }
+      const s=session;
+      if (mode==="enter" && fresh(s) && !s.checking) return openModule();
+      $("enter").disabled=$("recheck").disabled=true;
+      status("正在確認倉儲權限…");
+      try {
+        await revalidate(s,true);
+        if (session===s && mode==="enter") openModule();
+      } catch { /* revalidate reports the failure */ }
+      finally { if (session===s) $("enter").disabled=$("recheck").disabled=false; }
+      return;
+    }
     const epoch=++generation;
     waiting=new AbortController();
+    $("forget").hidden=$("restore").hidden=true;
     busy(true);
-    let s=session;
+    const start=performance.now();
+    let s;
     try {
       if (mode==="login") {
         status("正在驗證 DS 帳號…");
@@ -133,33 +221,56 @@
         mask();
         const result=await login.catch(()=>{throw failure("LOGIN")});
         if (!result.sessionToken || !result.user?.account || !result.permissions) throw failure("LOGIN");
-        s={token:result.sessionToken,account:String(result.user.account).trim().toUpperCase()};
+        const expires=/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(result.expiresAt)
+          ? Date.parse(result.expiresAt.replace(" ","T")+"+08:00") : 0;
+        s={token:result.sessionToken,account:String(result.user.account).trim().toUpperCase(),expires};
+      } else if (mode==="restore") {
+        s=savedTab();
       } else if (mode==="reuse") {
         $("password").value="";
         mask();
         s={token:stored(),reused:true};
       }
       if (epoch!==generation) return;
-      if (!s?.token) throw failure("SESSION");
-      status("正在確認倉儲權限…");
-      const {user}=await query(s,"access");
+      valid(s);
+      const verified=performance.now();
+      status("正在確認倉儲權限並讀取機台清單…");
+      // plan performs the same DS and Y/Z checks as access. A broken copy
+      // must not prevent access to the other views or grant access on its own.
+      let data;
+      try { data=await query(s,"plan"); }
+      catch(err) {
+        if (epoch!==generation || !err.code.startsWith("COPY_")) throw err;
+        data=await query(s,"access");
+      }
       if (epoch!==generation) return;
-      session={...s,account:user.account,role:user.role,displayName:user.displayName || user.account};
+      const {user}=data;
+      session={...s,account:user.account,role:user.role,displayName:user.displayName || user.account,
+        cache:new Map()};
+      if (Array.isArray(data.machines)) session.cache.set("plan",{value:data,at:s.checkedAt});
+      scheduleExpiry();
+      if (!session) return;
       $("login").hidden=true;
       $("more").hidden=$("enter").hidden=false;
       $("display-name").textContent=session.displayName;
       $("role").textContent=session.role==="MANAGER" ? "主管 · MANAGER" : "倉管 · OPERATOR";
-      status(session.role==="MANAGER" ? "可查詢、提報與審核測試異常單。" : "可查詢與提報測試異常單。");
-      if (mode==="enter") openModule();
+      const seconds=ms=>(ms/1000).toFixed(1)+" 秒";
+      $("timing").textContent=[
+        mode==="login" ? "DS 登入 "+seconds(verified-start) : "沿用登入",
+        (data.machines?"權限與機台清單 ":"倉管驗證 ")+seconds(performance.now()-verified)
+      ].join(" · ");
+      permissionMessage();
+      if (s.inModule) openModule();
+      else saveTab();
     } catch(err) {
-      if (epoch===generation) logout(failure(err.code).message);
+      if (epoch===generation) logout(failure(err.code).message,mode==="restore" && transient(err));
     } finally {
       if (epoch===generation) { waiting=null; busy(false); }
     }
   }
   window.getDafu080Bridge = source => {
     if (!frame || source!==frame.contentWindow || !session ||
-        source.location.href!==new URL("./warehouse.html",location.href).href) return null;
+        source.location.href!==new URL(MODULE,location.href).href) return null;
     const s=session;
     const active=()=>session===s && source===frame?.contentWindow;
     async function action(account,op,body) {
@@ -169,58 +280,85 @@
         if (!active()) throw failure("SESSION");
         return result;
       } catch(error) {
-        if (active() && !["INPUT","STALE","BUSY","LIMIT","PHOTO_STALE","COPY_UNAVAILABLE","COPY_HEADER","COPY_DATA"].includes(error.code)) logout(error.message);
+        if (active() && ["DENIED","ROLE","SESSION","CHANGED","REVIEW_DENIED","INVALID"].includes(error.code)) logout(error.message);
         throw error;
       }
     }
-    let listing;
+    // Share pending reads. A write or logout detaches the old entry, so a
+    // late response can never put pre-edit rows back into the active cache.
+    async function read(account,kind,force) {
+      if (!active() || account!==s.account) throw failure("SESSION");
+      try { valid(s); } catch(err) { logout(err.message); throw err; }
+      const current=s.cache.get(kind);
+      if (current?.pending) return current.pending;
+      const age=Date.now()-current?.at;
+      if (!force && age>=0 && age<(kind==="list"?15000:COPY_MS)) {
+        if (!fresh(s) || s.checking) await revalidate(s);
+        if (!active()) throw failure("SESSION");
+        if (s.cache.get(kind)!==current) return read(account,kind,false);
+        return current.value;
+      }
+      const entry={};
+      s.cache.set(kind,entry);
+      entry.pending=action(account,kind);
+      try {
+        const data=await entry.pending;
+        if (!Array.isArray(kind==="plan"?data.machines:data.items) ||
+            (kind==="catalog" && !Number.isInteger(data.distinct))) throw failure("INVALID");
+        entry.value=data;
+        entry.at=Date.now();
+        return data;
+      } catch(err) {
+        if (s.cache.get(kind)===entry) s.cache.delete(kind);
+        throw err;
+      } finally { entry.pending=null; }
+    }
     return Object.freeze({
       getSessionContext:()=>active() ? {token:true,version:VERSION,profile:{
         user:{account:s.account,displayName:s.displayName,role:s.role},permissions:{dafu_warehouse_enabled:true}
       }} : null,
-      async readCopy(account,kind) {
+      async readCopy(account,kind,force=false) {
         if (!["plan","catalog"].includes(kind)) throw failure("INVALID");
-        const result=await action(account,kind);
-        if (kind==="plan" ? !Array.isArray(result.machines) :
-            !Array.isArray(result.items) || !Number.isInteger(result.distinct)) throw failure("INVALID");
-        return result;
+        return read(account,kind,force);
       },
-      listDafuIssues(account) {
-        if (account!==s.account || !active()) return Promise.reject(failure("SESSION"));
-        if (listing) return listing;
-        const task=action(account,"list").finally(()=>{if(listing===task)listing=null;});
-        return listing=task;
+      listDafuIssues(account,force=false) {
+        return read(account,"list",force);
       },
       previewDafuIssue(account,id,at) {
         return action(account,"preview",{id,at});
       },
       async saveDafuIssue(account,fields) {
-        const data=await action(account,"report",{fields,requestId:crypto.randomUUID()});
-        listing=null;
-        return data.record;
+        try { return (await action(account,"report",{fields,requestId:crypto.randomUUID()})).record; }
+        finally { s.cache.delete("list"); }
       },
       async reviewDafuIssue(account,{id,status}) {
         if (s.role!=="MANAGER") throw failure("REVIEW_DENIED");
-        try { return await action(account,"review",{id,status}); } finally {listing=null;}
+        try { return await action(account,"review",{id,status}); } finally { s.cache.delete("list"); }
       },
-      back() { if (active()) { closeModule(); void authenticate("recheck"); } }
+      back() { if (active()) { showPortal(); saveTab(); resume(); } }
     });
   };
   $("signin").addEventListener("submit",event=>{event.preventDefault();void authenticate("login");});
   $("reveal").onclick=()=>mask($("password").type==="password");
-  for (const id of ["reuse","enter","recheck"]) $(id).onclick=()=>void authenticate(id);
-  $("exit").onclick=$("cancel").onclick=()=>logout();
-  window.addEventListener("pagehide",()=>logout());
+  for (const id of ["reuse","restore","enter","recheck"]) $(id).onclick=()=>void authenticate(id);
+  $("exit").onclick=$("forget").onclick=$("cancel").onclick=()=>logout();
+  window.addEventListener("pageshow",event=>{
+    if (!event.persisted) return;
+    // A newer history entry in this tab may have signed out or switched users.
+    if (session?.saved) {
+      const saved=savedTab();
+      if (saved?.token!==session.token || saved.account!==session.account || saved.role!==session.role)
+        return logout(messages.CHANGED,!!saved);
+    }
+    resume();
+  });
+  window.addEventListener("online",resume);
   window.addEventListener("storage",e=>{
     if (e.key!==cfg.AUTH_TOKEN_KEY && e.key!==null) return;
     if (session?.reused && stored()!==session.token) logout(messages.CHANGED);
     $("reuse").hidden=!stored();
   });
-  document.addEventListener("visibilitychange",()=>{
-    if (document.hidden || !session || waiting) return;
-    if (!frame) { void authenticate("recheck"); return; }
-    const s=session;
-    void query(s,"access").catch(error=>{if (session===s) logout(error.message);});
-  });
-  logout();
+  document.addEventListener("visibilitychange",resume);
+  if (savedTab()) void authenticate("restore");
+  else logout();
 })();
