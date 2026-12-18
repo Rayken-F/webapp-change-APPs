@@ -101,6 +101,16 @@ test('RC31 entry selects only one OCR controller and keeps read-only guard',()=>
   assert.ok(html.indexOf('iqc-ocr-runtime-rc31')<html.indexOf('iqc-image-intake-rc-v1'));
   assert.ok(html.indexOf('__DS_IQC_RC31={booting:true')<html.indexOf('iqc-ocr-engine-rc31'));
 });
+test('all IQC RC entry pages exclude cloud readers and queue handlers',()=>{
+  for(const page of ['index','v25','v26','v27','v28','v29','v30','v31']){
+    const html=fs.readFileSync(path.join(dir,page+'.html'),'utf8');
+    assert.doesNotMatch(html,/iqc-hybrid-|portal_iqc_cloud_ocr|iqcHybridSyncBtn|claimCloud/);
+    for(const [,file] of html.matchAll(/<script src="(\.[^"?]+\.js)/g)){
+      const source=fs.readFileSync(path.join(dir,file),'utf8');
+      assert.doesNotMatch(source,/portal_iqc_cloud_ocr|syncAiQueue|queueBatchForAi|iqcHybridSyncBtn|claimCloud/);
+    }
+  }
+});
 test('RC30 rules still retain ordered group headers and continuation CTNs',()=>{
   const context={window:{}};vm.createContext(context);vm.runInContext(fs.readFileSync(path.join(dir,'iqc-ocr-rules-rc31.js'),'utf8'),context);const r=context.window.IqcOcrRules31;
   const text='113374 CYLINDER OCYL 7209 TOTAL 2\nAB12CDE\nFG34HIJ';

@@ -13,7 +13,7 @@
   </style>
 </head>
 <body>
-  <div class="boot"><div class="card"><strong>IQC RC v30 載入中</strong><small>Hybrid 現場救援版：Local 只跑一次，缺口交給選擇性 Cloud 第二讀者。</small></div></div>
+  <div class="boot"><div class="card"><strong>IQC RC v30 載入中</strong><small>照片只在本機辨識，缺漏請人工核對。</small></div></div>
   <script>
   (async function(){
     try{
@@ -21,8 +21,8 @@
         if(!r.ok)throw new Error('v25 base HTTP '+r.status);
         return r.text();
       });
-      let html=source.replace('IQC Hybrid Image RC v25｜測試入口','IQC Hybrid Image RC v30｜Hybrid 現場救援測試入口');
-      html=html.replace('<title>鼎世工作台｜Grinding Recovery RC</title>','<title>鼎世工作台｜IQC Hybrid RC v30</title>');
+      let html=source.replace('IQC 本機辨識 RC v25｜測試入口','IQC 本機辨識 RC v30｜現場救援測試入口');
+      html=html.replace('<title>鼎世工作台｜Grinding Recovery RC</title>','<title>鼎世工作台｜IQC 本機辨識 RC v30</title>');
       document.open();document.write(html);document.close();
     }catch(err){
       document.body.innerHTML='<div class="boot"><div class="card"><strong>V30 載入失敗</strong><small>'+String(err&&err.message||err)+'</small></div></div>';
