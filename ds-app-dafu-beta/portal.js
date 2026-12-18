@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.8.0";
+  const VERSION = "0.8.1";
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbwkLXcw4u99A-F-yZlyR4bYQALvlwqyBr3ysI3UWBm0syetRnqBggfYg33bI_ekNEsU";
   const cfg = window.DS_PORTAL_CONFIG;
@@ -14,6 +14,7 @@
     REVIEW_DENIED:"只有倉儲 MANAGER 可以審核。請重新確認權限。",
     CHANGED:"登入帳號或倉管等級已變動，請重新登入。",
     STALE:"此單已處理或不存在，請更新異常單清單。",
+    PHOTO_STALE:"照片狀態已變更，請關閉預覽後按「更新」。",
     BUSY:"其他人正在處理資料，請稍後重試。",
     INPUT:"請確認機番、異常類型、條碼與說明。",
     LIMIT:"已達 60 筆測試單上限，請聯絡測試管理員。",
@@ -165,7 +166,7 @@
         if (!active()) throw failure("SESSION");
         return result;
       } catch(error) {
-        if (active() && !["INPUT","STALE","BUSY","LIMIT"].includes(error.code)) logout(error.message);
+        if (active() && !["INPUT","STALE","BUSY","LIMIT","PHOTO_STALE"].includes(error.code)) logout(error.message);
         throw error;
       }
     }
@@ -179,6 +180,9 @@
         if (listing) return listing;
         const task=action(account,"list").finally(()=>{if(listing===task)listing=null;});
         return listing=task;
+      },
+      previewDafuIssue(account,id,at) {
+        return action(account,"preview",{id,at});
       },
       async saveDafuIssue(account,fields) {
         const data=await action(account,"report",{fields,requestId:crypto.randomUUID()});
