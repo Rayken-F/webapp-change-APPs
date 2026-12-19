@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.8.4"; // Backend contract. Machine and parts queries are joined in memory.
+  const VERSION = "0.8.5"; // Backend contract. Machine and parts queries are joined in memory.
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbwkLXcw4u99A-F-yZlyR4bYQALvlwqyBr3ysI3UWBm0syetRnqBggfYg33bI_ekNEsU";
   const cfg = window.DS_PORTAL_CONFIG;
@@ -18,6 +18,11 @@
     COPY_UNAVAILABLE:"無法讀取倉儲測試副本，請確認後端的讀取權限。",
     COPY_HEADER:"測試副本的分頁或欄位已變更，請聯絡管理員。",
     COPY_DATA:"測試副本的筆數或資料格式不符，請聯絡管理員。",
+    DISPATCH_BLOCKED:"此機番或料件尚未開放實發登錄，請按「更新料件」。",
+    DISPATCH_STALE:"這筆實發量已有變更。請關閉視窗，按「更新料件」核對後再登錄。",
+    DISPATCH_INPUT:"請確認實發量與說明。零件數為 0、調低數量或超過需求時請填原因。",
+    DISPATCH_LIMIT:"測試區容量不足，未儲存。請聯絡測試管理員。",
+    DISPATCH_DATA:"實發紀錄不完整，請聯絡測試管理員。",
     BUSY:"其他人正在處理資料，請稍後重試。",
     INPUT:"請確認機番、異常類型、條碼與說明。",
     LIMIT:"已達 60 筆測試單上限，請聯絡測試管理員。",
@@ -44,7 +49,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=084b";
+  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=085";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -388,6 +393,17 @@
       async readCopy(account,kind,force=false) {
         if (!["plan","catalog"].includes(kind)) throw failure("INVALID");
         return read(account,kind,force);
+      },
+      async saveDispatch(account,entry) {
+        try {
+          const {history}=await action(account,"dispatch",{...entry,account:s.account,role:s.role});
+          if (!Array.isArray(history) || history.length!==entry.revision+1 ||
+              history.at(-1)?.quantity!==entry.quantity) throw failure("DISPATCH_DATA");
+          return history;
+        } finally {
+          // A timeout may also mean the server committed the new revision.
+          s.cache.delete("catalog");
+        }
       },
       listDafuIssues(account,force=false) {
         return read(account,"list",force);

@@ -6,23 +6,23 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' https://script.google.com https://script.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>DS 工作台 · 倉儲 BETA 0.8.4</title>
+<title>DS 工作台 · 倉儲 BETA 0.8.5</title>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="stylesheet" href="./portal.css">
 <script defer src="../ds-app/config.js"></script>
 <script defer src="../ds-app/auth-bridge.js?v=20260919-k5"></script>
 <script defer src="../ds-app/auth-transport.js"></script>
-<script defer src="./portal.js?v=084b"></script>
+<script defer src="./portal.js?v=085"></script>
 </head>
 <body>
 <div id="shell">
-  <header><div class="brand"><b>DS</b> 鼎世工作台</div><span class="badge">倉儲 BETA 0.8.4</span></header>
+  <header><div class="brand"><b>DS</b> 鼎世工作台</div><span class="badge">倉儲 BETA 0.8.5</span></header>
   <main>
     <section class="intro">
       <div class="eyebrow">DS 工作台　/　測試環境</div>
       <h1>大福倉儲管理</h1>
-      <p>使用原本的 DS 帳號登入。可唯讀查詢生產計劃與料件明細的測試副本。異常單仍存於獨立測試區。</p>
+      <p>使用原本的 DS 帳號登入。可唯讀查詢生產計劃與料件明細的測試副本。異常單與實發紀錄只存於測試區，不扣庫存。</p>
       <svg viewBox="0 0 440 226" fill="none" aria-hidden="true" class="art">
         <defs>
           <linearGradient id="roof" x2="1" y2="1"><stop stop-color="#b295f6"/><stop offset="1" stop-color="#7866de"/></linearGradient>
@@ -64,7 +64,7 @@
       <div id="more" hidden>
         <div class="identity"><strong id="display-name"></strong><span id="role"></span></div>
         <h2>更多</h2>
-        <button id="enter" class="tile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 21V7l10-5 10 5v14H2Zm5 0V10h10v11M7 14h10M7 17h10"/></svg><span>大福倉儲管理<small>生產計劃、料件查詢與異常處理</small></span><i>›</i></button>
+        <button id="enter" class="tile" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 21V7l10-5 10 5v14H2Zm5 0V10h10v11M7 14h10M7 17h10"/></svg><span>大福倉儲管理<small>生產計劃、組裝需求、實發與異常處理</small></span><i>›</i></button>
         <button id="recheck">重新確認權限</button>
         <button id="exit">退出測試工作台</button>
         <p class="note" id="timing"></p>
