@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.8.2"; // Backend contract. Machine and parts queries are joined in memory.
+  const VERSION = "0.8.4"; // Backend contract. Machine and parts queries are joined in memory.
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbwkLXcw4u99A-F-yZlyR4bYQALvlwqyBr3ysI3UWBm0syetRnqBggfYg33bI_ekNEsU";
   const cfg = window.DS_PORTAL_CONFIG;
@@ -44,7 +44,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=084";
+  const TAB_KEY="ds-dafu-beta-tab-v1", MODULE="./warehouse.html?v=084b";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
