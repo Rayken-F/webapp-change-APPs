@@ -19,7 +19,7 @@ function mount(sample) {
   if (!api) return;
   const identity = api.getSessionContext();
   if (!identity?.profile?.permissions?.dafu_warehouse_enabled) return;
-  if (identity.version !== "0.8.2" || !api.readCopy) {
+  if (identity.version !== "0.8.4" || !api.readCopy) {
     denied.textContent = "倉儲版本已更新，請重新整理測試工作台。";
     return;
   }
@@ -41,7 +41,7 @@ function mount(sample) {
   const back = document.getElementById("return-to-portal");
   back.addEventListener("click", api.back);
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
-  document.getElementById("warehouse-compatibility").textContent = "✓ 相容";
+  document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
   note.textContent = "計劃與料件唯讀 · 異常單測試";
 }
@@ -115,7 +115,7 @@ function render() {
   html = section(html,'        <p id="pickup-status"','        <div class="card machine-list-card">',
     `        <div id="equipment-filter" role="group" aria-label="依設備機型篩選"></div>
         <details class="card link-import" id="demand-import">
-          <summary>設備圖面用量<span id="demand-badge"></span></summary>
+          <summary>設備圖面用量 · 例外試算<span id="demand-badge"></span></summary>
           <label for="demand-input">從核對表複製 A 到 G 欄，依序為機型或機番、製番、料件編號、追番、單位、單機用量、圖號或依據。</label>
           <textarea id="demand-input" rows="3" maxlength="500000" autocomplete="off" spellcheck="false" placeholder="每行一筆，欄位用 Tab 分隔。追番空白也要保留該欄。"></textarea>
           <p class="machine-note">同一料件請先合計圖面用量。明確不用請填「不適用」，待核圖請留空。指定機番優先於機型。每次套用會取代上次試算，僅限此頁，重新整理或登出即清除。</p>
@@ -155,7 +155,9 @@ function render() {
             <div class="demand-summary">
               <strong id="demand-title"></strong>
               <span id="demand-status"></span>
-              <small>採購量僅供核對。待核圖代表用量未知，不能視為零或用於發料。</small>
+              <span id="drawing-note"></span>
+              <details id="drawing-gaps" hidden><summary></summary><div></div></details>
+              <small>小計只含已對到料號的圖面及試算用量。含條件件與待覆核規格，僅供核對。待核圖不可視為零或據此發料。</small>
             </div>
             <div class="parts-search-row">
               <label>搜尋料號、品名、追番或採購單
@@ -165,12 +167,13 @@ function render() {
                 <select id="demand-filter">
                   <option value="">全部採購明細</option>
                   <option value="pending">待核圖</option>
-                  <option value="provided">已填用量</option>
+                  <option value="provided">有單機用量</option>
                   <option value="unused">圖面不適用</option>
                   <option value="excluded">費用、配給與加工運務</option>
                 </select>
               </label>
             </div>
+            <details id="drawing-other" hidden><summary></summary><div></div></details>
             <p id="parts-count" class="machine-note" role="status"></p>
             <div id="parts-rows"></div>
             <div id="parts-pages" class="inventory-pagination">

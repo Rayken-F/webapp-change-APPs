@@ -1195,6 +1195,15 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   #machine-list .machine-table :is(td,th) {font-size:clamp(11px,3vw,14px);padding:8px 3px;white-space:normal}
   #machine-list .machine-link {padding-inline:3px;font-size:inherit}
 }
+#drawing-gaps,#drawing-other {font-size:.9rem;line-height:1.55;overflow-wrap:anywhere}
+#drawing-gaps summary {color:#f3cd8e}
+#drawing-other summary {color:var(--focus)}
+#drawing-other summary,#drawing-gaps summary {cursor:pointer;padding-block:11px;font-weight:700}
+#drawing-other div {max-height:38vh;overflow-y:auto}
+#drawing-gaps p,#drawing-other p {margin:0;padding:8px;border-top:1px solid var(--line)}
+#drawing-note {color:var(--focus)}
+#drawing-note:empty {display:none}
+.demand-summary,.part-demand {overflow-wrap:anywhere}
 
 #show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>
 <body>
@@ -1239,7 +1248,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         </header>
         <div id="equipment-filter" role="group" aria-label="依設備機型篩選"></div>
         <details class="card link-import" id="demand-import">
-          <summary>設備圖面用量<span id="demand-badge"></span></summary>
+          <summary>設備圖面用量 · 例外試算<span id="demand-badge"></span></summary>
           <label for="demand-input">從核對表複製 A 到 G 欄，依序為機型或機番、製番、料件編號、追番、單位、單機用量、圖號或依據。</label>
           <textarea id="demand-input" rows="3" maxlength="500000" autocomplete="off" spellcheck="false" placeholder="每行一筆，欄位用 Tab 分隔。追番空白也要保留該欄。"></textarea>
           <p class="machine-note">同一料件請先合計圖面用量。明確不用請填「不適用」，待核圖請留空。指定機番優先於機型。每次套用會取代上次試算，僅限此頁，重新整理或登出即清除。</p>
@@ -1296,7 +1305,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             <div class="demand-summary">
               <strong id="demand-title"></strong>
               <span id="demand-status"></span>
-              <small>採購量僅供核對。待核圖代表用量未知，不能視為零或用於發料。</small>
+              <span id="drawing-note"></span>
+              <details id="drawing-gaps" hidden><summary></summary><div></div></details>
+              <small>小計只含已對到料號的圖面及試算用量。含條件件與待覆核規格，僅供核對。待核圖不可視為零或據此發料。</small>
             </div>
             <div class="parts-search-row">
               <label>搜尋料號、品名、追番或採購單
@@ -1306,12 +1317,13 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
                 <select id="demand-filter">
                   <option value="">全部採購明細</option>
                   <option value="pending">待核圖</option>
-                  <option value="provided">已填用量</option>
+                  <option value="provided">有單機用量</option>
                   <option value="unused">圖面不適用</option>
                   <option value="excluded">費用、配給與加工運務</option>
                 </select>
               </label>
             </div>
+            <details id="drawing-other" hidden><summary></summary><div></div></details>
             <p id="parts-count" class="machine-note" role="status"></p>
             <div id="parts-rows"></div>
             <div id="parts-pages" class="inventory-pagination">
@@ -1560,7 +1572,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   if (!api) return;
   const identity = api.getSessionContext();
   if (!identity?.profile?.permissions?.dafu_warehouse_enabled) return;
-  if (identity.version !== "0.8.2" || !api.readCopy) {
+  if (identity.version !== "0.8.4" || !api.readCopy) {
     denied.textContent = "倉儲版本已更新，請重新整理測試工作台。";
     return;
   }
@@ -1582,7 +1594,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   const back = document.getElementById("return-to-portal");
   back.addEventListener("click", api.back);
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
-  document.getElementById("warehouse-compatibility").textContent = "✓ 相容";
+  document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
   note.textContent = "計劃與料件唯讀 · 異常單測試";
 })({"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"catalog":{"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"}]}});
@@ -2772,11 +2784,27 @@ function equipmentTrial(text,plan,items) {
   if (!result.size) throw Error("沒有填妥的圖面用量，原試算未變更。");
   return result;
 }
-function equipmentStatus(item,lines,trial) {
+// The data travels with the authorized catalog. Never infer a model by prefix,
+// a purchase quantity, or the presence of another model's drawings.
+function drawingFor(item,data,shared,groups) {
+  if (!item || item.model==="流用" || !shared || data?.fabrication!==shared ||
+      data.version!=="0.8.4" || !Object.hasOwn(data.models||{},item.model)) return null;
+  const model=data.models[item.model], table=model.use?data.models[model.use]:model;
+  if (!Array.isArray(table?.rows) || !Array.isArray(table.other) || !Array.isArray(table.missing)) return null;
+  const entries=new Map();
+  for (const [partNumber,tracking,unit,expected,source] of table.rows) {
+    const key=equipmentKey({fabrication:shared,partNumber,tracking,unit});
+    if (!groups.get(key)?.every(equipmentCandidate) || entries.has(key) ||
+        !Number.isSafeInteger(expected) || expected<=0 || !source) return null;
+    entries.set(key,{expected,source,scope:"圖紙",drawing:true});
+  }
+  return {entries,note:model.note,other:table.other,missing:table.missing};
+}
+function equipmentStatus(item,lines,trial,drawings) {
   if (item.model==="流用") return {state:"reuse"};
   if (!lines.every(equipmentCandidate)) return {state:"excluded"};
   const key=equipmentKey(lines[0]);
-  const entry=trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key);
+  const entry=trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key)||drawings?.entries.get(key);
   if (!entry) return {state:"pending"};
   return {...entry,state:entry.expected?"provided":"unused"};
 }
@@ -2788,7 +2816,13 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
   const fab=$("parts-fab"), search=$("parts-search"), state=$("parts-state");
   const demandFilter=$("demand-filter"), demandInput=$("demand-input"), demandFeedback=$("demand-feedback");
   let trial=new Map();
-  let machine, rows=[], page=0, generation=0, shared="";
+  let machine, drawings, rows=[], page=0, generation=0, shared="";
+  function appendix(id,title,items,describe) {
+    const box=$(id);
+    box.hidden=!items.length;
+    box.querySelector("summary").textContent=title;
+    box.querySelector("div").replaceChildren(...items.map(row=>element("p",describe(row))));
+  }
   // Pin the agreed shared preview to this test plan only. SHA-256 over
   // JSON.stringify([sorted machine IDs, chosen fabrication]) avoids publishing
   // the IDs in Pages. DS authorization remains mandatory for both projections.
@@ -2913,9 +2947,20 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     // Drawing totals are keyed independently of purchase order lines and text searches.
     const item=plan().find(r=>r.machine===machine);
     const statuses=new Map(), totals=new Map(), candidates=new Set();
+    const complete=group.size===1 && group.get(shared)?.size===0;
+    const sheet=complete?drawings:null;
+    $("drawing-note").textContent=sheet?.note || (complete?"此副本暫無對應的機型圖紙。":"");
+    const gaps=sheet?.missing||[], extra=sheet?.other||[];
+    appendix("drawing-gaps","缺圖 "+gaps.length+" 項 · 查看尚未展開的組件",gaps,
+      ([id,n,p])=>"圖號 "+id+" × "+n+" 組 · 母圖第 "+p+" 頁，子件未計");
+    const found=matches(search,extra);
+    appendix("drawing-other","另列圖面項目 "+found.length+"／"+extra.length+" 組 · 未含在料號小計",
+      extra.length?found:[],([id,n,source,label])=>id+" × "+n+" · "+label+" · "+source);
+    let overrides=0;
     const counts={pending:0,provided:0,unused:0,excluded:0};
     for (const [key,lines] of equipmentGroups(selected)) {
-      const status=equipmentStatus(item,lines,trial);
+      const status=equipmentStatus(item,lines,trial,drawings);
+      if (status.source && !status.drawing) overrides++;
       statuses.set(key,status);
       counts[status.state]++;
       if (status.state!=="excluded") candidates.add(lines[0].partNumber);
@@ -2924,9 +2969,10 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     }
     $("demand-title").textContent=item.model+" 型 · 設備單機需求 · "+candidates.size+" 個候選料號";
     const subtotal=[...totals].map(([unit,n])=>n.toLocaleString("zh-TW")+" "+unit).join("、");
-    $("demand-status").textContent="按製番、料號、追番與單位分組，待核圖 "+counts.pending+
-      " 組 · 已填用量 "+counts.provided+" 組 · 圖面不適用 "+counts.unused+" 組 · 費用等排除 "+counts.excluded+" 組"+
-      (subtotal?"。本機已填小計（篩選前）"+subtotal:"");
+    $("demand-status").textContent=(gaps.length?"現有圖紙小計":"單機用量小計")+
+      (subtotal?" "+subtotal:" 尚無數量")+" · 有用量 "+counts.provided+" 組"+
+      (overrides?"（含本頁試算 "+overrides+" 組）":"")+" · 待核圖 "+counts.pending+
+      " 組 · 圖面不適用 "+counts.unused+" 組 · 費用等排除 "+counts.excluded+" 組";
     const filtered=matches(search,selected).filter(row=>
       !demandFilter.value || statuses.get(equipmentKey(row)).state===demandFilter.value);
     const grouped=equipmentGroups(filtered);
@@ -2939,7 +2985,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     $("parts-count").textContent=filtered.length?
       (search.value.trim()?"篩選後 ":"")+new Set(filtered.map(r=>r.partNumber)).size+
       " 個料號 · "+filtered.length+" 筆採購明細 · 展開料號核對規格與單號":
-      "沒有符合條件的料件。";
+      demandFilter.value==="provided"?"目前沒有符合的單機用量，可切換「全部採購明細」查看其他料件。":"沒有符合條件的料件。";
     const quantity=n=>n.toLocaleString("zh-TW",{maximumFractionDigits:10});
     for (const lines of [...grouped.values()].slice(page*size,(page+1)*size)) {
       const first=lines[0], units=first.unit||"單位未填";
@@ -2954,7 +3000,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       const caption={pending:"待核圖",excluded:"不計設備用量",unused:"圖面不適用",
         provided:quantity(status.expected||0)+" "+units+"／台"};
       const demand=element("span",caption[status.state],"part-demand "+status.state);
-      demand.append(element("small",status.source?status.scope+" · "+status.source:"設備單機用量"));
+      demand.append(element("small",status.source?(status.drawing?"":"試算 ")+status.scope+" · "+status.source:"設備單機用量"));
       const amount=element("span",quantity(total)+" "+units,"parts-qty");
       amount.append(element("small",lines.length+" 筆採購量合計"));
       summary.append(info,demand,amount);
@@ -3003,6 +3049,12 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
   function leave() {
     generation++;
     rows=[];
+    drawings=null;
+    $("drawing-note").textContent="";
+    for(const id of ["drawing-other","drawing-gaps"]){
+      $(id).open=false;
+      appendix(id,"",[]);
+    }
     shared="";
     machine=null;
     $("parts-rows").replaceChildren();
@@ -3037,7 +3089,9 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       const common=await sharedForCopy(plan(),choices);
       if (epoch!==generation) return;
       shared=common;
+      drawings=drawingFor(item,data.equipment,shared,equipmentGroups(rows));
       const current=links.get(key);
+      if (drawings && !current) demandFilter.value="provided";
       const single=current?.size===1 && !current.values().next().value.size;
       fab.disabled=!!current && !single;
       fab.append(new Option(fab.disabled?"已套用對照表":"選擇製番",""));

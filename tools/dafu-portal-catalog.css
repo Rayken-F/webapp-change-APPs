@@ -126,3 +126,12 @@
   #machine-list .machine-table :is(td,th) {font-size:clamp(11px,3vw,14px);padding:8px 3px;white-space:normal}
   #machine-list .machine-link {padding-inline:3px;font-size:inherit}
 }
+#drawing-gaps,#drawing-other {font-size:.9rem;line-height:1.55;overflow-wrap:anywhere}
+#drawing-gaps summary {color:#f3cd8e}
+#drawing-other summary {color:var(--focus)}
+#drawing-other summary,#drawing-gaps summary {cursor:pointer;padding-block:11px;font-weight:700}
+#drawing-other div {max-height:38vh;overflow-y:auto}
+#drawing-gaps p,#drawing-other p {margin:0;padding:8px;border-top:1px solid var(--line)}
+#drawing-note {color:var(--focus)}
+#drawing-note:empty {display:none}
+.demand-summary,.part-demand {overflow-wrap:anywhere}

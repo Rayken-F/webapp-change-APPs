@@ -47,11 +47,27 @@ function equipmentTrial(text,plan,items) {
   if (!result.size) throw Error("沒有填妥的圖面用量，原試算未變更。");
   return result;
 }
-function equipmentStatus(item,lines,trial) {
+// The data travels with the authorized catalog. Never infer a model by prefix,
+// a purchase quantity, or the presence of another model's drawings.
+function drawingFor(item,data,shared,groups) {
+  if (!item || item.model==="流用" || !shared || data?.fabrication!==shared ||
+      data.version!=="0.8.4" || !Object.hasOwn(data.models||{},item.model)) return null;
+  const model=data.models[item.model], table=model.use?data.models[model.use]:model;
+  if (!Array.isArray(table?.rows) || !Array.isArray(table.other) || !Array.isArray(table.missing)) return null;
+  const entries=new Map();
+  for (const [partNumber,tracking,unit,expected,source] of table.rows) {
+    const key=equipmentKey({fabrication:shared,partNumber,tracking,unit});
+    if (!groups.get(key)?.every(equipmentCandidate) || entries.has(key) ||
+        !Number.isSafeInteger(expected) || expected<=0 || !source) return null;
+    entries.set(key,{expected,source,scope:"圖紙",drawing:true});
+  }
+  return {entries,note:model.note,other:table.other,missing:table.missing};
+}
+function equipmentStatus(item,lines,trial,drawings) {
   if (item.model==="流用") return {state:"reuse"};
   if (!lines.every(equipmentCandidate)) return {state:"excluded"};
   const key=equipmentKey(lines[0]);
-  const entry=trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key);
+  const entry=trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key)||drawings?.entries.get(key);
   if (!entry) return {state:"pending"};
   return {...entry,state:entry.expected?"provided":"unused"};
 }

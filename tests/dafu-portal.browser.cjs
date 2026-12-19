@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const {chromium}=require("playwright");
-const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/v082/test.cjs");
+const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/v084/test.cjs");
 const root=path.resolve(process.env.DAFU_ROOT || path.join(__dirname,".."));
 const origin="https://warehouse.test", url=origin+"/ds-app-dafu-beta/";
 const sessionKey="ds_iqcc_session_v2";
@@ -72,14 +72,14 @@ async function main(){
         }
         assert.equal(dest,testEndpoint);
         assert.ok(!r.postData().includes(fakePassword));
-        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.2");
+        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.4");
         assert.ok(!("role" in body) && !("account" in body));
         actions.push(body.action);
         if (body.action==="plan" && blockPlan) await blockPlan;
         if (body.action==="catalog" && blockCatalog) await blockCatalog;
         if (failNext===body.action) {
           failNext=null;
-          return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.2"}});
+          return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.4"}});
         }
         const data=post(body);
         if(badVersion)data.version="0.7.5";
@@ -133,11 +133,10 @@ async function main(){
       await apply.click();
       await f.locator("#demand-feedback").filter({hasText:"整批未套用"}).waitFor();
       await go(one);
-      await f.locator("#demand-status").filter({hasText:"待核圖 333 組"}).waitFor();
-      assert.match(await f.locator("#demand-status").innerText(),/小計（篩選前）13 PCS/);
-      await f.locator("#demand-filter").selectOption("provided");
-      assert.equal(await f.locator("#parts-rows details").count(),1);
-      const note=f.locator("#parts-rows .part-demand");
+      await f.locator("#demand-status").filter({hasText:"含本頁試算 1 組"}).waitFor();
+      assert.equal(await f.locator("#demand-filter").inputValue(),"provided");
+      await f.locator("#parts-search").fill(number+" "+track);
+      const note=f.locator("#parts-rows .part-demand").filter({hasText:"試算圖"});
       assert.match(await note.innerText(),/13 PCS／台/);
       assert.match(await note.innerText(),/試算圖 <b>/);
       await f.locator("#parts-search").fill(order);
@@ -147,13 +146,17 @@ async function main(){
       assert.match(await f.locator("#parts-count").innerText(),/8 個料號 · 33 筆/);
       await back();
       await go(two);
-      await f.locator("#demand-status").filter({hasText:"待核圖 334 組"}).waitFor();
+      await f.locator("#demand-status").filter({hasText:/單機用量小計|現有圖紙小計/}).waitFor();
+      assert.doesNotMatch(await f.locator("#demand-status").innerText(),/本頁試算/);
+      await f.locator("#demand-filter").selectOption("");
       await back();
       await f.locator("#demand-clear").click();
       await f.locator("#demand-import summary").click();
       await f.locator("#machine-search").fill(one.toLowerCase());
       await go(one);
-      await f.locator("#demand-status").filter({hasText:"待核圖 334 組"}).waitFor();
+      await f.locator("#demand-status").filter({hasText:/單機用量小計|現有圖紙小計/}).waitFor();
+      assert.doesNotMatch(await f.locator("#demand-status").innerText(),/本頁試算/);
+      await f.locator("#demand-filter").selectOption("");
       assert.ok(await page.evaluate(()=>[localStorage,sessionStorage].every(s=>!JSON.stringify(s).includes("試算圖"))));
     }
     const count=async rows=>{
@@ -161,10 +164,11 @@ async function main(){
       await f.locator("#parts-count").filter({hasText:msg}).waitFor();
     };
     assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.4/);
-    assert.equal(await f.locator("#warehouse-compatibility").innerText(),"✓ 相容");
+    assert.equal(await f.locator("#warehouse-compatibility").innerText(),"✓ 一致");
     async function checkDefault(){
       if (another) {
         await f.locator("#parts-state").filter({hasText:"共用料件"}).waitFor();
+        await f.locator("#demand-filter").selectOption("");
         await count(forCode);
         assert.equal(await f.locator("#parts-fab").inputValue(),code);
         assert.equal(forCode.length,598);
@@ -264,7 +268,7 @@ async function main(){
     await page.click("#enter");
     const f=page.frameLocator("#module iframe");
     await f.locator("#machine-search").waitFor();
-    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.2");
+    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.4");
     assert.ok(await f.locator("#authorization-message").isHidden());
     const tag=page.viewportSize().width<600?"mobile":"pc";
     const sample=svc.records.生產計劃表[1];

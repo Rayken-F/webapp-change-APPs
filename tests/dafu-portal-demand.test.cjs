@@ -39,3 +39,20 @@ test("Reject malformed, duplicate, ambiguous, unreferenced and excluded quantiti
     entry.replace("X","流用"),"X\tF\tA"]) assert.throws(()=>load(entry+"\n"+invalid),/第 2 行/);
   assert.throws(()=>rules.equipmentTrial(entry,[...plan,{machine:"X",model:"T"}],copy));
 });
+test("Scoped drawing totals survive a trial reset. Missing assemblies never fall back by similarity",()=>{
+  const table={rows:[["A","001","PCS",6,"p.1"]],missing:[],other:[]};
+  const data={fabrication:"F",version:"0.8.4",models:{X:table,Y:{use:"X"}}};
+  const read=(it,code="F")=>rules.drawingFor(it,data,code,rules.equipmentGroups(copy));
+  const get=(it,t=new Map(),row=first)=>rules.equipmentStatus(it,[row],t,read(it));
+  assert.equal(get(machine).expected,6);
+  assert.equal(get(other).expected,6);
+  assert.equal(get(machine,load(entry)).expected,3);
+  assert.equal(get(machine,load(entry.replace("3","不適用"))).state,"unused");
+  assert.equal(get(machine).expected,6);
+  assert.equal(get(machine,new Map(),next).state,"pending");
+  assert.equal(read(reuse),null);
+  assert.equal(read(machine,"G"),null);
+  assert.equal(read({...other,model:"Z"}),null);
+  table.rows.push([...table.rows[0]]);
+  assert.equal(read(machine),null);
+});
