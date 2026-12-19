@@ -87,18 +87,18 @@ function render() {
   assert(issues.includes("snapshot = { items, canReview, notices, scan };") && !issues.includes("scanListPhotos("));
   const {parts,catalog}=sampleData();
   const js = ["(() => {", "("+mount.toString()+")("+JSON.stringify({parts,catalog:{items:[catalog.items[0]]}})+");",
-    "if(!window.warehouse080) return;",tabs,issues,read("tools/dafu-portal-machine-parts.js"),
+    "if(!window.warehouse080) return;",tabs,issues,read("tools/dafu-portal-demand.js"),read("tools/dafu-portal-machine-parts.js"),
     read("tools/dafu-portal-catalog.js"),"})();"]
     .join("\n").replaceAll("window.parent.DS_PORTAL_BRIDGE","window.warehouse080")
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.3</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.4</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
       '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.8.3</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
+      '<span id="warehouse-version"><span>前端 0.8.4</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
@@ -113,7 +113,17 @@ function render() {
   html = section(html, '          <div class="machine-actions machine-list-actions">', '        </header>',
     '          <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>\n');
   html = section(html,'        <p id="pickup-status"','        <div class="card machine-list-card">',
-    `        <details class="card link-import" id="link-import">
+    `        <div id="equipment-filter" role="group" aria-label="依設備機型篩選"></div>
+        <details class="card link-import" id="demand-import">
+          <summary>設備圖面用量<span id="demand-badge"></span></summary>
+          <label for="demand-input">從核對表複製 A 到 G 欄，依序為機型或機番、製番、料件編號、追番、單位、單機用量、圖號或依據。</label>
+          <textarea id="demand-input" rows="3" maxlength="500000" autocomplete="off" spellcheck="false" placeholder="每行一筆，欄位用 Tab 分隔。追番空白也要保留該欄。"></textarea>
+          <p class="machine-note">同一料件請先合計圖面用量。明確不用請填「不適用」，待核圖請留空。指定機番優先於機型。每次套用會取代上次試算，僅限此頁，重新整理或登出即清除。</p>
+          <button type="button" class="secondary-btn" id="demand-apply" disabled>套用圖面用量</button>
+          <button type="button" class="text-btn" id="demand-clear" hidden>清除用量試算</button>
+          <p role="status" id="demand-feedback" class="machine-note"></p>
+        </details>
+        <details class="card link-import" id="link-import">
           <summary>貼上機番與製番對照</summary>
           <label for="link-input">從 Excel 複製「機番、製番、追番」三欄。追番可留空，代表整個製番。</label>
           <textarea id="link-input" rows="3" maxlength="60000" autocomplete="off" spellcheck="false" placeholder="每行一組，欄位用 Tab 分隔"></textarea>
@@ -142,9 +152,25 @@ function render() {
             <button type="button" class="text-btn" id="parts-clear">清除試配</button>
           </div>
           <div id="parts-results" hidden>
-            <p class="machine-note">採購量僅供核對，單機需求量待確認。共用製番請勿重複計算。</p>
-            <label for="parts-search">搜尋料號、品名、追番或採購單</label>
-            <input type="search" id="parts-search" autocomplete="off" placeholder="可用空格組合關鍵字">
+            <div class="demand-summary">
+              <strong id="demand-title"></strong>
+              <span id="demand-status"></span>
+              <small>採購量僅供核對。待核圖代表用量未知，不能視為零或用於發料。</small>
+            </div>
+            <div class="parts-search-row">
+              <label>搜尋料號、品名、追番或採購單
+                <input type="search" id="parts-search" autocomplete="off" placeholder="可用空格組合關鍵字">
+              </label>
+              <label>設備用量
+                <select id="demand-filter">
+                  <option value="">全部採購明細</option>
+                  <option value="pending">待核圖</option>
+                  <option value="provided">已填用量</option>
+                  <option value="unused">圖面不適用</option>
+                  <option value="excluded">費用、配給與加工運務</option>
+                </select>
+              </label>
+            </div>
             <p id="parts-count" class="machine-note" role="status"></p>
             <div id="parts-rows"></div>
             <div id="parts-pages" class="inventory-pagination">

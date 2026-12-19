@@ -109,11 +109,58 @@ async function main(){
     const forOverride=data.filter(r=>r[7]===override);
     const go=name=>f.getByRole("button",{name,exact:true}).click();
     const back=()=>f.locator("#back-to-machines").click();
+    async function checkEquipment(){
+      await back();
+      await f.locator("#machine-search").fill("");
+      const buttons=f.locator("#equipment-filter button");
+      await buttons.filter({hasText:"設備 41 台"}).click();
+      assert.equal(await f.locator(".machine-link").count(),41);
+      await buttons.filter({hasText:"流用 6 台"}).click();
+      assert.equal(await f.locator(".machine-link").count(),6);
+      await f.locator(".machine-link").first().click();
+      assert.match(await f.locator("#parts-state").innerText(),/無設備需求/);
+      assert.ok(await f.locator("#parts-results").isHidden());
+      assert.equal(await f.locator("#parts-rows details").count(),0);
+      await back();
+      await buttons.first().click();
+      await f.locator("#demand-import summary").click();
+      const input=f.locator("#demand-input"), apply=f.locator("#demand-apply");
+      const row=[one,code,number,track,unit,"13","試算圖 <b>"].join("\t");
+      await input.fill(row);
+      await apply.click();
+      await f.locator("#demand-feedback").filter({hasText:"已套用 1 筆"}).waitFor();
+      await input.fill(row+"\n"+row);
+      await apply.click();
+      await f.locator("#demand-feedback").filter({hasText:"整批未套用"}).waitFor();
+      await go(one);
+      await f.locator("#demand-status").filter({hasText:"待核圖 333 組"}).waitFor();
+      assert.match(await f.locator("#demand-status").innerText(),/小計（篩選前）13 PCS/);
+      await f.locator("#demand-filter").selectOption("provided");
+      assert.equal(await f.locator("#parts-rows details").count(),1);
+      const note=f.locator("#parts-rows .part-demand");
+      assert.match(await note.innerText(),/13 PCS／台/);
+      assert.match(await note.innerText(),/試算圖 <b>/);
+      await f.locator("#parts-search").fill(order);
+      assert.match(await note.innerText(),/13 PCS／台/);
+      await f.locator("#parts-search").fill("");
+      await f.locator("#demand-filter").selectOption("excluded");
+      assert.match(await f.locator("#parts-count").innerText(),/8 個料號 · 33 筆/);
+      await back();
+      await go(two);
+      await f.locator("#demand-status").filter({hasText:"待核圖 334 組"}).waitFor();
+      await back();
+      await f.locator("#demand-clear").click();
+      await f.locator("#demand-import summary").click();
+      await f.locator("#machine-search").fill(one.toLowerCase());
+      await go(one);
+      await f.locator("#demand-status").filter({hasText:"待核圖 334 組"}).waitFor();
+      assert.ok(await page.evaluate(()=>[localStorage,sessionStorage].every(s=>!JSON.stringify(s).includes("試算圖"))));
+    }
     const count=async rows=>{
       const msg=new Set(rows.map(r=>r[0])).size+" 個料號 · "+rows.length+" 筆採購明細";
       await f.locator("#parts-count").filter({hasText:msg}).waitFor();
     };
-    assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.3/);
+    assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.4/);
     assert.equal(await f.locator("#warehouse-compatibility").innerText(),"✓ 相容");
     async function checkDefault(){
       if (another) {
@@ -130,6 +177,7 @@ async function main(){
       assert.ok(await f.locator("#parts-clear").isHidden());
     }
     await checkDefault();
+    if (another) await checkEquipment();
     await take(page,tag+"-default");
     if (!another) await f.locator("#parts-fab").selectOption(code);
     await count(forCode);

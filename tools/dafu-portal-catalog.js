@@ -72,9 +72,25 @@
     (lastTrigger?.isConnected?lastTrigger:$("machine-search")).focus({preventScroll:true});
     scrollCopy(scrollYBefore);
   };
+  let scope="";
   function renderPlan(){
     if (!plan) return;
-    const list=matches($("machine-search"),plan,item=>machineParts.label(item.machine));
+    const equipment=plan.filter(item=>item.model!=="流用");
+    const filters=[["","全部",plan],["equipment","設備",equipment]];
+    for (const model of [...new Set(equipment.map(item=>item.model))].sort()) {
+      filters.push(["model:"+model,model+" 型",equipment.filter(item=>item.model===model)]);
+    }
+    if (equipment.length<plan.length) filters.push(["reuse","流用",plan.filter(item=>item.model==="流用")]);
+    if (!filters.some(([id])=>id===scope)) scope="";
+    $("equipment-filter").replaceChildren(...filters.map(([id,label,rows])=>{
+      const button=element("button",label+" "+rows.length+" 台","secondary-btn");
+      button.type="button";
+      button.setAttribute("aria-pressed",String(scope===id));
+      button.onclick=()=>{scope=id; renderPlan(); $("equipment-filter").querySelector('[aria-pressed="true"]').focus({preventScroll:true});};
+      return button;
+    }));
+    const active=filters.find(([id])=>scope===id)[2];
+    const list=matches($("machine-search"),active,item=>machineParts.label(item.machine));
     const body=$("machine-rows");
     $("machine-list-status").textContent="顯示 "+list.length+"／"+plan.length+" 台";
     if (!list.length) return empty(body,4,"沒有符合的機台。");
@@ -129,7 +145,7 @@
     const status=$(isPlan?"machine-list-status":"inventory-status");
     const body=$(isPlan?"machine-rows":"inventory-rows");
     refresh.disabled=true;
-    if (isPlan) { showPlan(); $("link-apply").disabled=true; }
+    if (isPlan) { showPlan(); $("link-apply").disabled=$("demand-apply").disabled=true; }
     if (force || !(isPlan?plan:catalog)) status.textContent="正在讀取測試副本…";
     try {
       const data=await bridge.readCopy(account,isPlan?"plan":"catalog",force);
@@ -152,13 +168,14 @@
         renderCatalog();
       }
     } catch(error) {
-      if (isPlan) { plan=null; lastTrigger=null; }
+      if (isPlan) { plan=null; lastTrigger=null; $("equipment-filter").replaceChildren(); }
       else { catalog=null; $("inventory-pagination").hidden=true; }
       status.textContent=error.message+" 請按「"+refresh.textContent+"」重試。";
       empty(body,isPlan?4:5,"未載入測試副本。");
     } finally {
       refresh.disabled=false;
       if (isPlan) $("link-apply").disabled=!plan || $("link-input").disabled;
+      if (isPlan) $("demand-apply").disabled=!plan || $("demand-input").disabled;
     }
   }
   $("machine-search").oninput=renderPlan;

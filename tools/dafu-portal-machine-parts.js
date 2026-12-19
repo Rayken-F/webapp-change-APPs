@@ -3,6 +3,8 @@
 function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
   const links=new Map(); // machine -> fabrication -> tracking codes (empty = whole fabrication)
   const fab=$("parts-fab"), search=$("parts-search"), state=$("parts-state");
+  const demandFilter=$("demand-filter"), demandInput=$("demand-input"), demandFeedback=$("demand-feedback");
+  let trial=new Map();
   let machine, rows=[], page=0, generation=0, shared="";
   // Pin the agreed shared preview to this test plan only. SHA-256 over
   // JSON.stringify([sorted machine IDs, chosen fabrication]) avoids publishing
@@ -75,6 +77,31 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     }
   };
 
+  function setTrial(entries) {
+    trial=entries;
+    demandInput.value="";
+    const count=[...entries.values()].reduce((sum,group)=>sum+group.size,0);
+    $("demand-badge").textContent=count?" · 本頁試算 "+count+" 筆":"";
+    $("demand-clear").hidden=!count;
+    demandFeedback.textContent=count?"已套用 "+count+" 筆。選機番核對相同製番、料號、追番與單位的用量。":"已清除本頁用量。";
+  }
+  demandInput.oninput=()=>{demandFeedback.textContent="";};
+  $("demand-clear").onclick=()=>setTrial(new Map());
+  $("demand-apply").onclick=async()=>{
+    const epoch=generation, button=$("demand-apply");
+    button.disabled=demandInput.disabled=$("demand-clear").disabled=true;
+    demandFeedback.textContent="正在核對設備與料件…";
+    try {
+      const data=await read(false);
+      if (epoch===generation) setTrial(equipmentTrial(demandInput.value,plan(),data.items));
+    } catch(e) {
+      demandFeedback.textContent=e.message;
+    } finally {
+      if (epoch!==generation) demandFeedback.textContent="畫面已切換，本次未套用。";
+      demandInput.disabled=$("demand-clear").disabled=false;
+      button.disabled=!plan() || $("refresh-machines").disabled;
+    }
+  };
   function render() {
     const override=links.get(machine);
     const group=override || (shared?new Map([[shared,new Set()]]):null);
@@ -100,15 +127,26 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       state.textContent+="。此副本缺少對應製番或追番，請重新確認對照。";
       return;
     }
-    // Count only matching purchase lines, once each. Preserve all spec variants
-    // and keep blank units separate from known units, even for the same part.
-    const filtered=matches(search,selected);
-    const grouped=new Map();
-    for (const row of filtered) {
-      const key=JSON.stringify([row.partNumber,row.unit]);
-      if (!grouped.has(key)) grouped.set(key,[]);
-      grouped.get(key).push(row);
+    // Drawing totals are keyed independently of purchase order lines and text searches.
+    const item=plan().find(r=>r.machine===machine);
+    const statuses=new Map(), totals=new Map(), candidates=new Set();
+    const counts={pending:0,provided:0,unused:0,excluded:0};
+    for (const [key,lines] of equipmentGroups(selected)) {
+      const status=equipmentStatus(item,lines,trial);
+      statuses.set(key,status);
+      counts[status.state]++;
+      if (status.state!=="excluded") candidates.add(lines[0].partNumber);
+      const unit=lines[0].unit;
+      if (status.state==="provided") totals.set(unit,(totals.get(unit)||0n)+BigInt(status.expected));
     }
+    $("demand-title").textContent=item.model+" 型 · 設備單機需求 · "+candidates.size+" 個候選料號";
+    const subtotal=[...totals].map(([unit,n])=>n.toLocaleString("zh-TW")+" "+unit).join("、");
+    $("demand-status").textContent="按製番、料號、追番與單位分組，待核圖 "+counts.pending+
+      " 組 · 已填用量 "+counts.provided+" 組 · 圖面不適用 "+counts.unused+" 組 · 費用等排除 "+counts.excluded+" 組"+
+      (subtotal?"。本機已填小計（篩選前）"+subtotal:"");
+    const filtered=matches(search,selected).filter(row=>
+      !demandFilter.value || statuses.get(equipmentKey(row)).state===demandFilter.value);
+    const grouped=equipmentGroups(filtered);
     const pages=Math.max(1,Math.ceil(grouped.size/size));
     page=Math.min(page,pages-1);
     $("parts-pages").hidden=pages===1;
@@ -118,7 +156,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     $("parts-count").textContent=filtered.length?
       (search.value.trim()?"篩選後 ":"")+new Set(filtered.map(r=>r.partNumber)).size+
       " 個料號 · "+filtered.length+" 筆採購明細 · 展開料號核對規格與單號":
-      "沒有符合關鍵字的料件。";
+      "沒有符合條件的料件。";
     const quantity=n=>n.toLocaleString("zh-TW",{maximumFractionDigits:10});
     for (const lines of [...grouped.values()].slice(page*size,(page+1)*size)) {
       const first=lines[0], units=first.unit||"單位未填";
@@ -127,10 +165,16 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       const detail=element("details"), summary=element("summary");
       const info=element("span");
       info.append(element("strong",first.partNumber),
-        element("small",names.size===1?first.item:names.size+" 種品名規格"));
+        element("small",names.size===1?first.item:names.size+" 種品名規格"),
+        element("small",first.fabrication+" · 追番 "+(first.tracking||"未填")));
+      const status=statuses.get(equipmentKey(first));
+      const caption={pending:"待核圖",excluded:"不計設備用量",unused:"圖面不適用",
+        provided:quantity(status.expected||0)+" "+units+"／台"};
+      const demand=element("span",caption[status.state],"part-demand "+status.state);
+      demand.append(element("small",status.source?status.scope+" · "+status.source:"設備單機用量"));
       const amount=element("span",quantity(total)+" "+units,"parts-qty");
       amount.append(element("small",lines.length+" 筆採購量合計"));
-      summary.append(info,amount);
+      summary.append(info,demand,amount);
       detail.append(summary);
       for (const r of lines) {
         const line=element("div",undefined,"parts-line");
@@ -150,7 +194,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     feedback.textContent="";
     if (fab.value===shared) links.delete(machine);
     else links.set(machine,new Map([[fab.value,new Set()]]));
-    search.value="";
+    demandFilter.value=search.value="";
     page=0;
     render();
   };
@@ -160,11 +204,12 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     fab.disabled=false;
     fab.value=shared;
     fab.options[0].text="選擇製番";
-    search.value="";
+    demandFilter.value=search.value="";
+    page=0;
     render();
     fab.focus();
   };
-  search.oninput=()=>{page=0;render();};
+  demandFilter.onchange=search.oninput=()=>{page=0;render();};
   for (const [id,step] of [["parts-prev",-1],["parts-next",1]]) {
     $(id).onclick=()=>{
       page+=step;
@@ -180,7 +225,8 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     $("parts-rows").replaceChildren();
     $("parts-results").hidden=$("parts-picker").hidden=true;
     fab.replaceChildren();
-    state.textContent=search.value="";
+    $("demand-status").textContent=$("demand-title").textContent=$("parts-count").textContent="";
+    state.textContent=demandFilter.value=search.value="";
   }
   async function open(key,force=false) {
     leave();
@@ -188,6 +234,12 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     page=0;
     const epoch=generation;
     const refresh=$("parts-refresh");
+    const item=plan().find(r=>r.machine===key);
+    refresh.hidden=!item || item.model==="流用";
+    if (refresh.hidden) {
+      state.textContent=item?"流用機台 · 無設備需求。單品部件另行處理。":"未找到機台，請更新清單。";
+      return;
+    }
     refresh.disabled=true;
     state.textContent="正在讀取製番與料件…";
     try {

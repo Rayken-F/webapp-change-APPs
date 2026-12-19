@@ -6,6 +6,17 @@
 .link-import[open] {padding-bottom:16px}
 .link-import textarea {display:block;width:100%;margin:8px 0;resize:vertical}
 .link-import button {margin:10px 8px 0 0}
+#equipment-filter {display:flex;flex-wrap:wrap;gap:7px;margin:0 0 16px}
+#equipment-filter button {font-size:.92rem;padding:7px 14px;min-height:42px;line-height:1.4}
+#equipment-filter button[aria-pressed="true"] {background:#6242a3;color:#fff;border-color:#b295f6}
+#demand-badge,.part-demand.provided {color:var(--success)}
+.demand-summary {display:grid;gap:5px;margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(14,12,31,.33);line-height:1.5}
+.demand-summary span {font-size:.9rem}
+.demand-summary small {color:var(--muted)}
+.parts-search-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(225px,28%);gap:0 16px}
+.parts-search-row :is(select,input) {display:block;margin-top:6px;width:100%;min-height:46px}
+.part-demand {font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.part-demand.pending {color:#f3cd8e}
 .link-badge {display:block;overflow-wrap:anywhere;max-width:16ch;color:var(--success);padding:0 3px 5px}
 .machine-parts {margin-top:14px;padding:18px;overflow-wrap:anywhere}
 .parts-heading,#parts-picker,#parts-pages {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -19,7 +30,7 @@
 #parts-count {scroll-margin-top:10px;padding-bottom:12px}
 #parts-rows details {border-top:1px solid var(--line)}
 #parts-rows summary {
-  display:grid;grid-template-columns:14px minmax(0,1fr) auto;align-items:center;
+  display:grid;grid-template-columns:14px minmax(0,1fr) minmax(0,27%) minmax(0,21%);align-items:center;
   gap:10px;cursor:pointer;padding:14px 3px;list-style:none;
 }
 #parts-rows summary::-webkit-details-marker {display:none}
@@ -43,6 +54,12 @@
   #parts-rows small {font-size:.77rem}
 }
 @media(max-width:680px) {
+  .parts-search-row {grid-template-columns:minmax(0,1fr)}
+  #parts-rows summary {grid-template-columns:14px minmax(0,1fr) minmax(0,42%);align-items:start}
+  #parts-rows summary>span:first-child {grid-column:2/-1}
+  .part-demand {grid-column:2}
+  .demand-summary {padding:10px}
+  #equipment-filter button {padding:6px 10px;font-size:.84rem}
   #machine-resume {min-height:calc(100dvh - 68px);padding-top:6px}
   #machine-resume .resume-facts {margin:8px 0 0}
   #machine-resume #resume-machine {font-size:1.35rem}
