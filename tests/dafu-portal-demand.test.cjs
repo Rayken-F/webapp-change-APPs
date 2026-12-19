@@ -41,7 +41,7 @@ test("Reject malformed, duplicate, ambiguous, unreferenced and excluded quantiti
 });
 test("Scoped drawing totals survive a trial reset. Missing assemblies never fall back by similarity",()=>{
   const table={rows:[["A","001","PCS",6,"p.1"]],missing:[],other:[]};
-  const data={fabrication:"F",version:"0.8.4",models:{X:table,Y:{use:"X"}}};
+  const data={fabrication:"F",version:"0.8.5",models:{X:table,Y:{use:"X"}}};
   const read=(it,code="F")=>rules.drawingFor(it,data,code,rules.equipmentGroups(copy));
   const get=(it,t=new Map(),row=first)=>rules.equipmentStatus(it,[row],t,read(it));
   assert.equal(get(machine).expected,6);
@@ -55,4 +55,17 @@ test("Scoped drawing totals survive a trial reset. Missing assemblies never fall
   assert.equal(read({...other,model:"Z"}),null);
   table.rows.push([...table.rows[0]]);
   assert.equal(read(machine),null);
+});
+test("A held drawing cannot be overwritten by a trial or relaxed by a malformed flag",()=>{
+  const table={rows:[["A","001","PCS",6,"p.1","hold"]],missing:[],other:[]};
+  const data={fabrication:"F",version:"0.8.5",models:{X:table}};
+  const read=()=>rules.drawingFor(machine,data,"F",rules.equipmentGroups(copy));
+  const row=rules.equipmentStatus(machine,[first],load(entry.replace("X","M1")),read());
+  assert.equal(row.expected,6);assert.equal(row.hold,true);assert.ok(row.drawing);
+  data.models.Y={use:"X"};
+  for (const scope of ["X","Y","M1","M3"])
+    assert.throws(()=>rules.equipmentTrial(entry.replace("X",scope),plan,copy,data),/待覆核/);
+  assert.equal(rules.equipmentTrial(entry.replace("001","002"),plan,copy,data).size,1);
+  table.rows[0][5]="release";
+  assert.equal(read(),null);
 });

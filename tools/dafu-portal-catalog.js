@@ -39,7 +39,9 @@
   const module=$("dafu-module");
   const machineParts=createMachineParts({
     $,element,matches,size,plan:()=>plan,renderPlan,
-    read:force=>bridge.readCopy(account,"catalog",force)
+    read:force=>bridge.readCopy(account,"catalog",force),
+    save:entry=>bridge.saveDispatch(account,entry),
+    formatTime:at=>clock.format(new Date(at))
   });
   function scrollCopy(y){
     const inner=getComputedStyle(module).overflowY==="auto";

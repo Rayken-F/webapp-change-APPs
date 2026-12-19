@@ -16,7 +16,7 @@ function equipmentGroups(rows) {
 }
 // Each line is a drawing total for one key, not an increment per purchase order.
 // Missing values are unknown. A documented exception replaces the model value.
-function equipmentTrial(text,plan,items) {
+function equipmentTrial(text,plan,items,equipment) {
   const groups=equipmentGroups(items), result=new Map();
   const models=new Set(plan.map(r=>r.model));
   const machines=new Map(plan.map(r=>[r.machine,r.model]));
@@ -35,6 +35,11 @@ function equipmentTrial(text,plan,items) {
     if (!code || !number || !unit || !lines)
       reject("請核對製番、料號、追番與單位，保留開頭的 0");
     if (!lines.every(equipmentCandidate)) reject("含費用、配給或加工運務");
+    const model=equipment?.models?.[machines.get(scope)||scope];
+    const table=model?.use?equipment.models[model.use]:model;
+    if (equipment?.fabrication===code && table?.rows?.some(([part,track,u,,,flag])=>
+      part===number && track===tracking && u===unit && flag==="hold"))
+      reject("此料件待覆核，請保留原圖面用量");
     const expected=value==="不適用"?0:Number(value);
     if (value!=="不適用" && (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(expected)))
       reject("單機用量請填正整數或「不適用」");
@@ -51,15 +56,15 @@ function equipmentTrial(text,plan,items) {
 // a purchase quantity, or the presence of another model's drawings.
 function drawingFor(item,data,shared,groups) {
   if (!item || item.model==="流用" || !shared || data?.fabrication!==shared ||
-      data.version!=="0.8.4" || !Object.hasOwn(data.models||{},item.model)) return null;
+      data.version!=="0.8.5" || !Object.hasOwn(data.models||{},item.model)) return null;
   const model=data.models[item.model], table=model.use?data.models[model.use]:model;
   if (!Array.isArray(table?.rows) || !Array.isArray(table.other) || !Array.isArray(table.missing)) return null;
   const entries=new Map();
-  for (const [partNumber,tracking,unit,expected,source] of table.rows) {
+  for (const [partNumber,tracking,unit,expected,source,flag] of table.rows) {
     const key=equipmentKey({fabrication:shared,partNumber,tracking,unit});
-    if (!groups.get(key)?.every(equipmentCandidate) || entries.has(key) ||
+    if (!groups.get(key)?.every(equipmentCandidate) || entries.has(key) || (flag!==undefined && flag!=="hold") ||
         !Number.isSafeInteger(expected) || expected<=0 || !source) return null;
-    entries.set(key,{expected,source,scope:"圖紙",drawing:true});
+    entries.set(key,{expected,source,scope:"圖紙",drawing:true,hold:flag==="hold"});
   }
   return {entries,note:model.note,other:table.other,missing:table.missing};
 }
@@ -67,7 +72,9 @@ function equipmentStatus(item,lines,trial,drawings) {
   if (item.model==="流用") return {state:"reuse"};
   if (!lines.every(equipmentCandidate)) return {state:"excluded"};
   const key=equipmentKey(lines[0]);
-  const entry=trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key)||drawings?.entries.get(key);
+  const base=drawings?.entries.get(key);
+  // Held parts keep the pinned quantity, even under a machine-level trial.
+  const entry=base?.hold ? base : trial.get(item.machine)?.get(key)||trial.get(item.model)?.get(key)||base;
   if (!entry) return {state:"pending"};
   return {...entry,state:entry.expected?"provided":"unused"};
 }

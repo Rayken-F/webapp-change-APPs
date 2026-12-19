@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path");
 const {chromium}=require("playwright");
-const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/v084/test.cjs");
+const {service}=require(process.env.DAFU_SERVICE_TEST || "../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/v085/test.cjs");
 const root=path.resolve(process.env.DAFU_ROOT || path.join(__dirname,".."));
 const origin="https://warehouse.test", url=origin+"/ds-app-dafu-beta/";
 const sessionKey="ds_iqcc_session_v2";
@@ -72,14 +72,16 @@ async function main(){
         }
         assert.equal(dest,testEndpoint);
         assert.ok(!r.postData().includes(fakePassword));
-        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.4");
-        assert.ok(!("role" in body) && !("account" in body));
+        assert.equal(body.session_token,token);assert.equal(body.version,"0.8.5");
+        if(body.action==="dispatch") {
+          assert.equal(body.account,"DEMO");assert.ok(["OPERATOR","MANAGER"].includes(body.role));
+        } else assert.ok(!("role" in body) && !("account" in body));
         actions.push(body.action);
         if (body.action==="plan" && blockPlan) await blockPlan;
         if (body.action==="catalog" && blockCatalog) await blockCatalog;
         if (failNext===body.action) {
           failNext=null;
-          return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.4"}});
+          return route.fulfill({json:{ok:false,code:"AUTH_SERVICE",version:"0.8.5"}});
         }
         const data=post(body);
         if(badVersion)data.version="0.7.5";
@@ -94,6 +96,90 @@ async function main(){
     await page.evaluate(([k,t])=>localStorage.setItem(k,t),[sessionKey,token]);
     await page.reload();
     await page.click("#reuse");
+  }
+  // With the local projection fixture, use two isolated tabs backed by one
+  // in-memory service. Neither mutates a Google spreadsheet or real ledger.
+  async function checkDispatch(){
+    env.enabled=true;env.role="OPERATOR";useRpc=false;
+    const models=post({action:"catalog"}).equipment?.models;
+    if (!models) return;
+    const model=svc.records.生產計劃表.find(r=>models[r[1]]?.missing?.length);
+    assert.ok(model);
+    const table=models[model[1]];
+    const hold=table.rows.filter(r=>r[5]==="hold");
+    const heldPart=hold.reduce((a,b)=>a[3]>b[3]?a:b);
+    const formatted=rows=>rows.reduce((sum,r)=>sum+r[3],0).toLocaleString("zh-TW")+" PCS";
+    const number=table.rows.find(r=>!r[5] && r[3]>5 && table.rows.filter(x=>x[0]===r[0]).length===1)[0];
+    const pc=await pageAt(1366,890),mobile=await pageAt(375,812);
+    async function visit(page){
+      await reuse(page);
+      await page.click("#enter");
+      const f=page.frameLocator("#module iframe");
+      await f.getByRole("button",{name:model[0],exact:true}).click();
+      await f.locator(".issued-total").filter({hasText:"未登錄"}).waitFor();
+      assert.equal(await f.locator(".hold-total strong").innerText(),formatted(hold));
+      assert.equal(await f.locator(".bom-total strong").innerText(),formatted(table.rows));
+      await f.locator("#dispatch-stats").scrollIntoViewIfNeeded();
+      await take(page,page===pc?"desktop-stats":"mobile-stats");
+      await f.locator("#demand-filter").selectOption("hold");
+      assert.equal(await f.locator("#parts-rows button").count(),0);
+      assert.ok((await f.locator("#parts-count").innerText()).startsWith(new Set(hold.map(r=>r[0])).size+" 個料號"));
+      await f.locator("#parts-search").fill(heldPart[0]);
+      assert.ok((await f.locator(".part-demand").innerText()).includes(formatted([heldPart])));
+      assert.match(await f.locator(".part-dispatch").innerText(),/待覆核/);
+      await f.locator("#parts-rows summary").click();
+      await take(page,page===pc?"desktop-hold":"mobile-hold");
+      await f.locator("#demand-filter").selectOption("unrecorded");
+      await f.locator("#parts-search").fill(number);
+      await f.locator("#parts-rows summary").click();
+      await f.locator(".dispatch-panel button").click();
+      assert.equal(await f.locator("#dispatch-quantity").inputValue(),"");
+      assert.ok(await f.locator("#dispatch-dialog").evaluate(d=>d.scrollWidth<=d.clientWidth));
+      await take(page,page===pc?"desktop-entry":"mobile-entry");
+      return f;
+    }
+    const a=await visit(pc), b=await visit(mobile);
+    async function save(f,value,note=""){
+      await f.locator("#dispatch-quantity").fill(value);
+      await f.locator("#dispatch-note").fill(note);
+      await f.locator("#dispatch-save").click();
+    }
+    await save(a,"-1");
+    await a.locator("#dispatch-feedback").filter({hasText:"整數"}).waitFor();
+    await save(a,"3");
+    await a.locator("#dispatch-message").filter({hasText:"3 PCS"}).waitFor();
+    assert.equal(await a.locator("#parts-rows summary").count(),0);
+    await save(b,"2");
+    await b.locator("#dispatch-feedback").filter({hasText:"已有變更"}).waitFor();
+    await b.locator("#dispatch-cancel").click();
+    await b.locator("#parts-refresh").click();
+    await b.locator(".issued-total").filter({hasText:"3 PCS"}).waitFor();
+    await b.locator("#demand-filter").selectOption("recorded");
+    await b.locator("#parts-rows summary").click();
+    await b.locator(".dispatch-panel button").click();
+    await save(b,"5");
+    await b.locator("#dispatch-message").filter({hasText:"5 PCS"}).waitFor();
+    assert.match(await b.locator(".issued-total").innerText(),/5 PCS/);
+    await b.locator(".dispatch-panel button").click();
+    await save(b,"0");
+    await b.locator("#dispatch-feedback").filter({hasText:"說明"}).waitFor();
+    await save(b,"0","隨件供應 <b>");
+    await b.locator("#dispatch-message").filter({hasText:"0 PCS"}).waitFor();
+    assert.equal(await b.locator(".dispatch-history p").count(),3);
+    assert.match(await b.locator(".dispatch-history").innerText(),/隨件供應 <b>/);
+    assert.equal(await b.locator(".dispatch-history b").count(),0);
+    assert.equal(await b.locator(".bom-total strong").innerText(),formatted(table.rows));
+    await b.locator(".dispatch-history").scrollIntoViewIfNeeded();
+    await take(mobile,"mobile-history");
+    for(const width of [320,390,680,720,851,990,1366]){
+      await mobile.setViewportSize({width,height:790});
+      assert.ok(await b.locator("#machine-parts").evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),String(width));
+    }
+    await a.locator("#parts-refresh").click();
+    await a.locator(".issued-total").filter({hasText:"0 PCS"}).waitFor();
+    assert.ok(await mobile.evaluate(()=>[localStorage,sessionStorage].every(s=>!JSON.stringify(s).includes("隨件供應"))));
+    await pc.close();await mobile.close();
+    console.log("PASS protected holds and dispatch entry, cumulative corrections, explicit zero, two devices, stale edits, responsive layout");
   }
   async function checkParts(page,f,tag){
     const [one,two]=svc.records.生產計劃表.slice(1,3).map(r=>r[0]);
@@ -163,7 +249,7 @@ async function main(){
       const msg=new Set(rows.map(r=>r[0])).size+" 個料號 · "+rows.length+" 筆採購明細";
       await f.locator("#parts-count").filter({hasText:msg}).waitFor();
     };
-    assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.4/);
+    assert.match(await f.locator("#warehouse-version").innerText(),/前端 0\.8\.5/);
     assert.equal(await f.locator("#warehouse-compatibility").innerText(),"✓ 一致");
     async function checkDefault(){
       if (another) {
@@ -268,7 +354,7 @@ async function main(){
     await page.click("#enter");
     const f=page.frameLocator("#module iframe");
     await f.locator("#machine-search").waitFor();
-    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.4");
+    assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.5");
     assert.ok(await f.locator("#authorization-message").isHidden());
     const tag=page.viewportSize().width<600?"mobile":"pc";
     const sample=svc.records.生產計劃表[1];
@@ -595,6 +681,7 @@ async function main(){
     await f.locator("#inventory-status").filter({hasText:"947 筆"}).waitFor();
     assert.equal(actions.slice(saved).filter(a=>a==="catalog").length,1);
     console.log("PASS parallel reads, visible timings, early result stays gated, save-data on demand");
+    await checkDispatch();
     assert.deepEqual(errors,[]);
     console.log("PASS all HTTP requests intercepted, no online services used");
   }finally{await browser.close();}

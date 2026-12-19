@@ -19,7 +19,7 @@ function mount(sample) {
   if (!api) return;
   const identity = api.getSessionContext();
   if (!identity?.profile?.permissions?.dafu_warehouse_enabled) return;
-  if (identity.version !== "0.8.4" || !api.readCopy) {
+  if (identity.version !== "0.8.5" || !api.readCopy || !api.saveDispatch) {
     denied.textContent = "倉儲版本已更新，請重新整理測試工作台。";
     return;
   }
@@ -43,7 +43,7 @@ function mount(sample) {
   document.getElementById("warehouse-backend").textContent = "後端 " + identity.version;
   document.getElementById("warehouse-compatibility").textContent = "✓ 一致";
   const note = document.getElementById("warehouse-preview-note");
-  note.textContent = "計劃與料件唯讀 · 異常單測試";
+  note.textContent = "圖面唯讀 · 實發登錄不扣庫存";
 }
 
 function section(source, start, end, value) {
@@ -93,12 +93,12 @@ function render() {
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.4</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.5</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
       '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.8.4</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
+      '<span id="warehouse-version"><span>前端 0.8.5</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
@@ -107,7 +107,7 @@ function render() {
   html = section(html, '            <div class="issue-actions">\n              <button type="button" class="primary-btn" id="issue-list-allow"',
     '          <p id="issue-cloud-manual"', '          </div>\n');
   html = html.replace("「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。","「更新」只讀取最新單據與掃描結果。新增或改名的照片會在下次手動掃描後顯示。");
-  // The copied plans have no dispatch ledger or verified machine-to-parts mapping.
+  // Dispatch readings live only in BETA. Keep production stock forms out of this shell.
   // Exclude operational forms instead of deriving stock or dispatch states from procurement.
   html = section(html, '        <button type="button" class="secondary-btn" id="show-intake"', '        <button type="button" class="secondary-btn" id="show-issues"', '');
   html = section(html, '          <div class="machine-actions machine-list-actions">', '        </header>',
@@ -118,7 +118,7 @@ function render() {
           <summary>設備圖面用量 · 例外試算<span id="demand-badge"></span></summary>
           <label for="demand-input">從核對表複製 A 到 G 欄，依序為機型或機番、製番、料件編號、追番、單位、單機用量、圖號或依據。</label>
           <textarea id="demand-input" rows="3" maxlength="500000" autocomplete="off" spellcheck="false" placeholder="每行一筆，欄位用 Tab 分隔。追番空白也要保留該欄。"></textarea>
-          <p class="machine-note">同一料件請先合計圖面用量。明確不用請填「不適用」，待核圖請留空。指定機番優先於機型。每次套用會取代上次試算，僅限此頁，重新整理或登出即清除。</p>
+          <p class="machine-note">同一料件請先合計圖面用量。明確不用請填「不適用」，待核圖請留空。待覆核料件維持原圖面數量。指定機番優先於機型。每次套用會取代上次試算，僅限此頁，重新整理或登出即清除。</p>
           <button type="button" class="secondary-btn" id="demand-apply" disabled>套用圖面用量</button>
           <button type="button" class="text-btn" id="demand-clear" hidden>清除用量試算</button>
           <p role="status" id="demand-feedback" class="machine-note"></p>
@@ -140,6 +140,20 @@ function render() {
   html = section(html,'          <div class="resume-orders"', '    <main class="workspace machine-workspace issue-workspace"',
     `          <div id="resume-issues" hidden></div>
         </div>
+        <dialog id="dispatch-dialog" aria-labelledby="dispatch-title">
+          <form id="dispatch-form">
+            <h2 id="dispatch-title">登錄倉庫實發量</h2>
+            <strong id="dispatch-target"></strong>
+            <p id="dispatch-before"></p>
+            <label>累計實發量（PCS）<input id="dispatch-quantity" type="text" inputmode="numeric" autocomplete="off" maxlength="6" required placeholder="輸入累計件數" aria-describedby="dispatch-tip"></label>
+            <small id="dispatch-tip">請填這台機器截至目前已發的總數。分批發 3 件再發 2 件，這次填 5。僅存入 BETA，不扣庫存。</small>
+            <label>說明<input id="dispatch-note" maxlength="120" autocomplete="off" placeholder="例如隨組件供應、分批發料"></label>
+            <small>填 0、調低累計數或超過組裝需求時，請填寫說明。</small>
+            <p role="status" id="dispatch-feedback"></p>
+            <div><button type="button" class="secondary-btn" id="dispatch-cancel">取消</button>
+              <button class="primary-btn" id="dispatch-save" type="submit">儲存實發量</button></div>
+          </form>
+        </dialog>
         <div class="card machine-parts" id="machine-parts">
           <div class="parts-heading">
             <h2>料件清單</h2>
@@ -157,17 +171,21 @@ function render() {
               <span id="demand-status"></span>
               <span id="drawing-note"></span>
               <details id="drawing-gaps" hidden><summary></summary><div></div></details>
-              <small>小計只含已對到料號的圖面及試算用量。含條件件與待覆核規格，僅供核對。待核圖不可視為零或據此發料。</small>
+              <div id="dispatch-stats" class="dispatch-stats" hidden></div>
+              <small>組裝小計含待覆核與試算用量。倉庫實發依機番獨立登錄，未登錄不計為 0。按「更新料件」讀取最新紀錄。</small>
             </div>
             <div class="parts-search-row">
               <label>搜尋料號、品名、追番或採購單
                 <input type="search" id="parts-search" autocomplete="off" placeholder="可用空格組合關鍵字">
               </label>
-              <label>設備用量
+              <label>組裝與實發狀態
                 <select id="demand-filter">
                   <option value="">全部採購明細</option>
                   <option value="pending">待核圖</option>
                   <option value="provided">有單機用量</option>
+                  <option value="hold">待覆核</option>
+                  <option value="unrecorded">實發未登錄</option>
+                  <option value="recorded">實發已登錄</option>
                   <option value="unused">圖面不適用</option>
                   <option value="excluded">費用、配給與加工運務</option>
                 </select>
@@ -175,6 +193,7 @@ function render() {
             </div>
             <details id="drawing-other" hidden><summary></summary><div></div></details>
             <p id="parts-count" class="machine-note" role="status"></p>
+            <p id="dispatch-message" role="status" tabindex="-1"></p>
             <div id="parts-rows"></div>
             <div id="parts-pages" class="inventory-pagination">
               <button type="button" class="secondary-btn" id="parts-prev">上一頁</button>

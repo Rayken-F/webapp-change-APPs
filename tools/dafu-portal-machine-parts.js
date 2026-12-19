@@ -1,6 +1,6 @@
 // Inputs come from the two read-only, DS-authorized test projections. No inferred
 // matches, stock updates, local storage or network submission of trial links.
-function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
+function createMachineParts({$,element,matches,size,plan,renderPlan,read,save,formatTime}) {
   const links=new Map(); // machine -> fabrication -> tracking codes (empty = whole fabrication)
   const fab=$("parts-fab"), search=$("parts-search"), state=$("parts-state");
   const demandFilter=$("demand-filter"), demandInput=$("demand-input"), demandFeedback=$("demand-feedback");
@@ -99,7 +99,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     demandFeedback.textContent="正在核對設備與料件…";
     try {
       const data=await read(false);
-      if (epoch===generation) setTrial(equipmentTrial(demandInput.value,plan(),data.items));
+      if (epoch===generation) setTrial(equipmentTrial(demandInput.value,plan(),data.items,data.equipment));
     } catch(e) {
       demandFeedback.textContent=e.message;
     } finally {
@@ -108,7 +108,90 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       button.disabled=!plan() || $("refresh-machines").disabled;
     }
   };
-  function render() {
+  let dispatches, editing;
+  const dialog=$("dispatch-dialog"), form=$("dispatch-form");
+  const feedbackEl=$("dispatch-feedback"), savedEl=$("dispatch-message");
+  const qtyInput=$("dispatch-quantity"), noteInput=$("dispatch-note");
+  const submit=$("dispatch-save"), cancel=$("dispatch-cancel");
+  const pcs=n=>n.toLocaleString("zh-TW")+" PCS";
+  function issueKey(item,r) {
+    return JSON.stringify([item.machine,item.model,r.fabrication,r.partNumber,r.tracking,r.unit]);
+  }
+  function editDispatch(item,row,status) {
+    const {partNumber,tracking,fabrication,unit}=row;
+    const {history,expected}=status;
+    const last=history.at(-1);
+    editing={epoch:generation,expected,last,key:issueKey(item,row),id:equipmentKey(row),
+      entry:{machine:item.machine,model:item.model,fabrication,partNumber,tracking,unit,revision:history.length}};
+    form.reset();
+    feedbackEl.textContent="";
+    $("dispatch-target").textContent=item.machine+" · "+partNumber+(tracking?" · 追番 "+tracking:"");
+    $("dispatch-before").textContent="單機組裝需求 "+pcs(expected)+" ｜ 倉庫實發 "+(last?pcs(last.quantity):"未登錄");
+    submit.disabled=cancel.disabled=qtyInput.disabled=noteInput.disabled=false;
+    dialog.showModal();
+    qtyInput.focus();
+  }
+  cancel.onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(cancel.disabled)e.preventDefault();};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if (!editing || submit.disabled) return;
+    const {entry,key,expected,epoch,last,id}=editing;
+    const raw=qtyInput.value.trim(), quantity=Number(raw), note=noteInput.value.trim();
+    if (!/^(0|[1-9]\d{0,5})$/.test(raw)) {
+      feedbackEl.textContent="請輸入 0 到 999999 之間的整數。";
+      return qtyInput.focus();
+    }
+    if (quantity===last?.quantity) {
+      feedbackEl.textContent="與目前的累計實發量相同，無需重複登錄。";
+      return qtyInput.focus();
+    }
+    if ((!quantity || quantity>expected || quantity<last?.quantity) && !note) {
+      feedbackEl.textContent="實發為 0、調低累計數或超過組裝需求，請填寫說明。";
+      return noteInput.focus();
+    }
+    submit.disabled=cancel.disabled=qtyInput.disabled=noteInput.disabled=true;
+    feedbackEl.textContent="正在儲存…";
+    try {
+      const history=await save({...entry,quantity,note});
+      if (generation!==epoch) return;
+      dispatches[key]=history;
+      dialog.close();
+      render(id);
+      savedEl.textContent=machine+" · "+entry.partNumber+" 累計實發已儲存 "+pcs(quantity);
+      if (!$("parts-rows").querySelector("details[open]")) savedEl.focus();
+    } catch(error) {
+      if (generation!==epoch) return;
+      cancel.disabled=qtyInput.disabled=noteInput.disabled=false;
+      submit.disabled=["DISPATCH_STALE","DISPATCH_BLOCKED","BACKEND","TIMEOUT","DISPATCH_DATA"].includes(error.code);
+      feedbackEl.textContent=["BACKEND","TIMEOUT","DISPATCH_DATA"].includes(error.code)?
+        "未能確認儲存結果。請取消後按「更新料件」，核對實發量再操作。":error.message;
+    }
+  };
+  function dispatchPanel(detail,item,row,status) {
+    const panel=element("div",undefined,"dispatch-panel");
+    if (status.hold) {
+      panel.append(element("span","待覆核 · 保留圖面數量，暫停登錄實發量。"));
+    } else if (status.writable) {
+      const btn=element("button",status.history.length?"更新實發量":"登錄實發量","secondary-btn");
+      btn.type="button";
+      btn.onclick=()=>editDispatch(item,row,status);
+      panel.append(btn,element("small","累計登錄 · 僅限測試，不扣庫存"));
+    } else {
+      panel.append(element("small","僅可登錄原機番有圖面用量的料件。試配與試算期間暫停登錄。"));
+    }
+    detail.append(panel);
+    if (!status.history.length) return;
+    const log=element("div",undefined,"dispatch-history");
+    log.append(element("strong","實發紀錄 · 累計數量"));
+    for (const {at,by,note,quantity} of [...status.history].reverse()) {
+      log.append(element("p",formatTime(at)+" · "+by+" · "+pcs(quantity)+(note?" · "+note:"")));
+    }
+    detail.append(log);
+  }
+
+  function render(reopen) {
+    savedEl.textContent="";
     const override=links.get(machine);
     const group=override || (shared?new Map([[shared,new Set()]]):null);
     const selected=rows.filter(row=>{
@@ -145,25 +228,53 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     const found=matches(search,extra);
     appendix("drawing-other","另列圖面項目 "+found.length+"／"+extra.length+" 組 · 未含在料號小計",
       extra.length?found:[],([id,n,source,label])=>id+" × "+n+" · "+label+" · "+source);
-    let overrides=0;
+    let overrides=0, held=0, heldPcs=0, recorded=0, issued=0, unrecorded=0;
     const counts={pending:0,provided:0,unused:0,excluded:0};
     for (const [key,lines] of equipmentGroups(selected)) {
       const status=equipmentStatus(item,lines,trial,drawings);
       if (status.source && !status.drawing) overrides++;
+      const base=sheet?.entries.get(key);
+      status.history=base && !override ? dispatches[issueKey(item,lines[0])]||[] : [];
+      status.writable=!!(base && !override && status.drawing && !status.hold);
+      status.actual=status.history.at(-1)?.quantity;
+      if (base?.hold) { held++; heldPcs+=base.expected; }
+      if (status.actual!==undefined) { recorded++; issued+=status.actual; }
+      else if(status.writable) unrecorded++;
       statuses.set(key,status);
       counts[status.state]++;
       if (status.state!=="excluded") candidates.add(lines[0].partNumber);
       const unit=lines[0].unit;
       if (status.state==="provided") totals.set(unit,(totals.get(unit)||0n)+BigInt(status.expected));
     }
-    $("demand-title").textContent=item.model+" 型 · 設備單機需求 · "+candidates.size+" 個候選料號";
+    $("demand-title").textContent=item.model+" 型 · 單機組裝需求量 · "+candidates.size+" 個候選料號";
     const subtotal=[...totals].map(([unit,n])=>n.toLocaleString("zh-TW")+" "+unit).join("、");
     $("demand-status").textContent=(gaps.length?"現有圖紙小計":"單機用量小計")+
       (subtotal?" "+subtotal:" 尚無數量")+" · 有用量 "+counts.provided+" 組"+
       (overrides?"（含本頁試算 "+overrides+" 組）":"")+" · 待核圖 "+counts.pending+
       " 組 · 圖面不適用 "+counts.unused+" 組 · 費用等排除 "+counts.excluded+" 組";
-    const filtered=matches(search,selected).filter(row=>
-      !demandFilter.value || statuses.get(equipmentKey(row)).state===demandFilter.value);
+    const stats=$("dispatch-stats");
+    stats.hidden=!sheet || !!override;
+    stats.replaceChildren();
+    if (!stats.hidden) {
+      const metric=(title,value,more,cls)=>{
+        const box=element("div",undefined,cls);
+        box.append(element("span",title),element("strong",value),element("small",more));
+        stats.append(box);
+      };
+      const baseTotal=[...sheet.entries.values()].reduce((n,r)=>n+r.expected,0);
+      metric("圖面組裝需求",pcs(baseTotal),sheet.entries.size+" 組 · 含待覆核","bom-total");
+      metric("待覆核",pcs(heldPcs),held+" 組 · 暫停登錄","hold-total");
+      metric("倉庫實際發料量",recorded?pcs(issued):"未登錄","已登錄 "+recorded+" 組 · 尚可登錄 "+unrecorded+" 組","issued-total");
+    }
+    const filtered=matches(search,selected).filter(row=>{
+      const status=statuses.get(equipmentKey(row));
+      switch(demandFilter.value) {
+        case "hold": return status.hold;
+        case "recorded": return status.actual!==undefined;
+        case "unrecorded": return status.writable && status.actual===undefined;
+        default: return !demandFilter.value || status.state===demandFilter.value;
+      }
+    });
     const grouped=equipmentGroups(filtered);
     const pages=Math.max(1,Math.ceil(grouped.size/size));
     page=Math.min(page,pages-1);
@@ -173,7 +284,7 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
     $("parts-page").textContent="第 "+(page+1)+"／"+pages+" 頁";
     $("parts-count").textContent=filtered.length?
       (search.value.trim()?"篩選後 ":"")+new Set(filtered.map(r=>r.partNumber)).size+
-      " 個料號 · "+filtered.length+" 筆採購明細 · 展開料號核對規格與單號":
+      " 個料號 · "+filtered.length+" 筆採購明細 · 展開料號查看明細與實發狀態":
       demandFilter.value==="provided"?"目前沒有符合的單機用量，可切換「全部採購明細」查看其他料件。":"沒有符合條件的料件。";
     const quantity=n=>n.toLocaleString("zh-TW",{maximumFractionDigits:10});
     for (const lines of [...grouped.values()].slice(page*size,(page+1)*size)) {
@@ -192,8 +303,15 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       demand.append(element("small",status.source?(status.drawing?"":"試算 ")+status.scope+" · "+status.source:"設備單機用量"));
       const amount=element("span",quantity(total)+" "+units,"parts-qty");
       amount.append(element("small",lines.length+" 筆採購量合計"));
-      summary.append(info,demand,amount);
+      demand.prepend(element("small",status.source && !status.drawing?"組裝試算":"組裝需求"));
+      demand.classList.toggle("on-hold",!!status.hold);
+      const value=status.hold?"待覆核":status.actual!==undefined?pcs(status.actual):
+        status.writable?"未登錄":"—";
+      const actual=element("span",value,"part-dispatch"+(status.hold?" on-hold":""));
+      actual.prepend(element("small","倉庫實發"));
+      summary.append(info,demand,actual,amount);
       detail.append(summary);
+      if (status.state==="provided" || status.history.length) dispatchPanel(detail,item,first,status);
       for (const r of lines) {
         const line=element("div",undefined,"parts-line");
         const description=element("span",r.item);
@@ -205,6 +323,10 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
         detail.append(line);
       }
       $("parts-rows").append(detail);
+      if (equipmentKey(first)===reopen) {
+        detail.open=true;
+        summary.focus({preventScroll:true});
+      }
     }
   }
   fab.onchange=()=>{
@@ -237,6 +359,11 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
   }
   function leave() {
     generation++;
+    if (dialog.open) dialog.close();
+    form.reset();
+    editing=dispatches=null;
+    savedEl.textContent=$("dispatch-target").textContent=$("dispatch-before").textContent="";
+    $("dispatch-stats").replaceChildren();
     rows=[];
     drawings=null;
     $("drawing-note").textContent="";
@@ -279,6 +406,10 @@ function createMachineParts({$,element,matches,size,plan,renderPlan,read}) {
       if (epoch!==generation) return;
       shared=common;
       drawings=drawingFor(item,data.equipment,shared,equipmentGroups(rows));
+      dispatches=data.dispatches;
+      if (drawings && (!dispatches || typeof dispatches!=="object" || Array.isArray(dispatches))) {
+        throw Error("無法核對實發紀錄。");
+      }
       const current=links.get(key);
       if (drawings && !current) demandFilter.value="provided";
       const single=current?.size===1 && !current.values().next().value.size;
