@@ -1068,9 +1068,9 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 }
 
 .warehouse-header-wrap,#inventory-view,#machine-browser {width:100%;max-width:1190px}
-#dafu-module{--field-top:var(--warehouse-height,0px)}
+#dafu-module{--field-top:var(--warehouse-height,0px);--tabs-top:calc(var(--field-top) + 8px)}
 .warehouse-header-wrap:has(~ #issue-view:not([hidden])){background:transparent}
-.warehouse-header,#issue-view .issue-tabs,#machine-resume .resume-tabs{
+.warehouse-header,#machine-resume .resume-tabs{
   background:linear-gradient(116deg,rgba(69,50,115,.70),rgba(34,28,65,.68) 58%,rgba(44,48,84,.72));
   -webkit-backdrop-filter:blur(3px) saturate(140%);
   backdrop-filter:blur(3px) saturate(140%);
@@ -1078,7 +1078,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 14px rgba(13,8,34,.1)
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .warehouse-header,#issue-view .issue-tabs,#machine-resume .resume-tabs{background-color:#261f43}
+  .warehouse-header,#machine-resume .resume-tabs{background-color:#261f43}
 }
 #dafu-module :where(input,select,button,summary,textarea){scroll-margin-top:calc(var(--field-top) + 10px)}
 #warehouse-user{overflow-wrap:anywhere}
@@ -1120,9 +1120,51 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table[data-view="stock-view"] th:nth-child(8){width:11%}
   .field-table[data-view="stock-count"] :is(th,td){white-space:normal;padding-inline:8px}
 }
-.field-controls,.field-switch,#count-bar {display:flex;align-items:center;gap:10px}
-.field-switch{margin-bottom:12px;flex-wrap:wrap}
-.field-switch [aria-pressed=true]{background:var(--violet-fill);color:#fff;border-color:#aa8be3}
+.field-controls,#count-bar {display:flex;align-items:center;gap:10px}
+/* Keep the glass close to the visible controls, including the two-tab operator view. */
+#issue-view{--issue-header-height:var(--tabs-top)}
+#inventory-view{--stock-pinned-height:calc(var(--tabs-top) + var(--stock-tabs-height,54px))}
+#inventory-view>.card{min-height:calc(100dvh - var(--stock-pinned-height) - 100px)}
+#inventory-view>.card,#inventory-view>.card :is(input,select,button,summary,.table-scroll){
+  scroll-margin-block:calc(var(--stock-pinned-height) + 10px) 90px
+}
+#inventory-view .field-switch,#issue-view .issue-tabs{
+  position:sticky;top:var(--tabs-top);z-index:2;
+  display:flex;flex-wrap:nowrap;align-items:stretch;gap:3px;
+  width:fit-content;max-width:100%;margin:0 0 12px;padding:5px;
+  border:0;border-radius:999px;background:transparent
+}
+:is(#inventory-view .field-switch,#issue-view .issue-tabs)::after{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  border:1px solid rgba(219,201,255,.24);border-radius:inherit;
+  background:linear-gradient(115deg,rgba(118,91,173,.22),rgba(83,84,147,.09)) #211c39;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 10px rgba(15,9,33,.12)
+}
+/* Soften text passing the pinned buttons without painting a strip across the page. */
+@supports (width:1cqi) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  /* Preserve the scroll position while one panel hides and the next opens. */
+  #inventory-view,#issue-view{container-type:inline-size;min-height:100dvh}
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs)::before{
+    content:"";position:absolute;z-index:-2;inset:-12px auto -12px 0;width:100cqi;
+    -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
+    --fade:linear-gradient(transparent,#000 4px,#000 calc(100% - 14px),transparent);
+    -webkit-mask-image:var(--fade);mask-image:var(--fade)
+  }
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs)::after{
+    background-color:rgba(32,26,56,.76)
+  }
+}
+:is(#inventory-view .field-switch,#issue-view .issue-tabs) button{
+  padding:7px 18px;min-height:44px;min-width:0;border:1px solid transparent;border-radius:999px;
+  color:#d9d3ed;background:transparent;box-shadow:none;font-weight:650
+}
+@media(hover:hover){
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs) button:hover{color:#fff;background:rgba(224,210,255,.09)}
+}
+:is(#inventory-view .field-switch,#issue-view .issue-tabs) button:is([aria-selected=true],[aria-pressed=true]){
+  color:#fff;border-color:rgba(213,184,255,.54);background:var(--violet-fill);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16)
+}
 .field-controls input{flex:1;min-width:0}
 .field-controls select{min-height:44px;width:auto;max-width:100%}
 #field-parts-tools .field-controls{margin:2px 14px 10px}
@@ -1145,7 +1187,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #field-ship-note{color:#ffd48a}
 #machine-resume .resume-tabs{position:sticky;top:var(--field-top);z-index:1;border-radius:16px}
 #machine-resume :is(input,select,summary,button){scroll-margin-top:calc(var(--field-top) + 75px)}
-#machine-browser .machine-actions button,.field-switch button{min-height:44px}
+#machine-browser .machine-actions button{min-height:44px}
 @media(max-width:1024px) and (any-pointer:coarse){
   #dafu-module{--field-top:0px}
 }
@@ -1156,16 +1198,14 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-stats span{font-size:.76rem}
   .field-stats b{font-size:.94rem}
   .field-controls{display:grid;grid-template-columns:1fr}
-  .field-switch{gap:6px}
-  .field-switch button{padding:7px;flex:1;font-size:.86rem}
-  #inventory-view .field-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-  #inventory-view .field-switch button{padding-inline:2px;min-width:0}
+  #inventory-view .field-switch,#issue-view .issue-tabs{width:min(100%,380px)}
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs) button{
+    flex:1 1 0;padding-inline:2px;font-size:clamp(.875rem,4vw,1rem);white-space:normal
+  }
   #dafu-module{--field-top:48px}
   .warehouse-header-wrap,.warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:rgba(41,34,64,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:0;box-shadow:none}
   #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
-  #issue-view{--issue-header-height:48px}
-  #inventory-view :is(input,select,button){scroll-margin-block:58px 90px}
   #count-bar{bottom:max(6px,env(safe-area-inset-bottom,0px))}
   #machine-browser .parts-table,.field-table,.machine-table {min-width:0;width:100%;display:block}
   :is(.parts-table,.field-table,.machine-table) thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
@@ -3163,10 +3203,17 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     catch(error){status.textContent=error.message+"。請按「更新清冊」。";}
     finally{busy=false;$("inventory-refresh").disabled=false;}
   }
+  const tabs=$("stock-view").parentElement;
+  const panel=tabs.nextElementSibling;
+  if(window.ResizeObserver)new ResizeObserver(()=>{
+    if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
+  }).observe(tabs);
   for(const view of views)$(view).onclick=()=>{
+    const pinned=tabs.getBoundingClientRect().top<=parseFloat(getComputedStyle(tabs).top)+1;
     mode=view;page=0;
     for(const id of views)$(id).setAttribute("aria-pressed",String(id===view));
     render();
+    if(pinned)panel.scrollIntoView({block:"start"});
   };
   $("history-count").onclick=()=>$("stock-count").click();
   search.oninput=filter.onchange=()=>{page=0;render();};
