@@ -1083,6 +1083,29 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #dafu-module :where(input,select,button,summary,textarea){scroll-margin-top:calc(var(--field-top) + 10px)}
 #warehouse-user{overflow-wrap:anywhere}
 #return-to-portal{font-size:.85rem;padding:6px 13px}
+#field-to-top{
+  --edge:max(14px,env(safe-area-inset-bottom,0px));
+  position:fixed;z-index:3;bottom:var(--edge);right:max(14px,env(safe-area-inset-right,0px));
+  display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;
+  color:#fff;border:1px solid #dbbfff91;
+  background:radial-gradient(ellipse at 30% 0%,#e6d4ff40,transparent 65%),
+    linear-gradient(150deg,#7954bded,#442f79ee);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 1px #fff5,inset 0 0 0 3px #f1e5ff12,0 3px 10px #10092938;
+  touch-action:manipulation
+}
+#field-to-top:active{background-color:#322459}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #field-to-top svg{transition:transform .16s ease-out}
+  #field-to-top:hover svg{transform:translateY(-2px)}
+}
+/* Leave the sticky count and pickup controls clear on narrow screens. */
+@media(max-width:1320px){
+  #dafu-module:has(#inventory-view:not([hidden]) #count-bar:not([hidden]),
+    #machine-browser:not([hidden]) #machine-list:not([hidden]) #pickup-actions:not([hidden])) #field-to-top{
+    bottom:calc(var(--edge) + 80px)
+  }
+}
 #warehouse-preview-note{flex:1 1 300px}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
@@ -1317,6 +1340,12 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             aria-haspopup="dialog" aria-controls="warehouse-sidebar" aria-expanded="false">
       <span aria-hidden="true">☰</span> 選單
       <span class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
+    </button>
+    <button id="field-to-top" type="button" aria-label="回到頂端" title="回到頂端" hidden>
+      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <path d="M6 13.5 13 6.5 20 13.5M13 7v13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M21 1q.4 3.6 4 4-3.6.4-4 4-.4-3.6-4-4 3.6-.4 4-4Z" fill="#ddceff"/>
+      </svg>
     </button>
     <dialog class="warehouse-sidebar" id="warehouse-sidebar" aria-labelledby="warehouse-sidebar-title">
       <div class="warehouse-sidebar-heading">
@@ -1849,6 +1878,18 @@ function fieldBridge() {
   denied.hidden=true;
   $("warehouse-backend").textContent="後端 "+identity.version;
   $("return-to-portal").onclick=api.back;
+  const toTop=$("field-to-top");
+  function syncToTop(){
+    const hide=window.scrollY<160;
+    if(toTop.hidden!==hide)toTop.hidden=hide;
+  }
+  window.addEventListener("scroll",syncToTop,{passive:true});
+  syncToTop();
+  toTop.onclick=event=>{
+    if(event.detail===0)$("warehouse-menu").focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  };
+
   const key=p=>p.partNumber+"|"+p.unit;
   const candidate=p=>p.unit && !["費用與配給","加工與運務"].includes(p.category);
   const partsMap=items=>{
