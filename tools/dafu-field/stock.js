@@ -1,7 +1,7 @@
 window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
   const api=window.fieldWarehouse,account=api.getSessionContext().profile.user.account;
   const body=$("inventory-rows"),status=$("inventory-status"),search=$("inventory-search"),filter=$("stock-filter");
-  const dialog=$("count-dialog"),draft=new Map(),views=["stock-view","stock-count","stock-history","stock-purchase"];
+  const dialog=$("count-dialog"),draft=new Map(),views=["stock-view","stock-count","stock-history"];
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"short"});
   const fmt=n=>n==null?"—":n.toLocaleString("zh-TW");
   const stamp=at=>at?date.format(new Date(at)):"未盤點";
@@ -19,8 +19,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     return btoa(String.fromCharCode(...new Uint8Array(hash)))===verifiedCopy ? items[905].spec : "";
   }
   function references(row,terms){
-    // Show the matching order first, then collapse duplicate job/track pairs.
-    const score=p=>terms.filter(t=>[p.fabrication,p.tracking,p.purchase].join(" ").toUpperCase().includes(t)).length;
+    // Show the matching job/track pair first and collapse duplicates.
+    const score=p=>terms.filter(t=>[p.fabrication,p.tracking].join(" ").toUpperCase().includes(t)).length;
     const orders=terms.length?[...row.orders].sort((a,b)=>score(b)-score(a)):row.orders;
     const unique=new Map();
     for(const p of orders){
@@ -56,15 +56,14 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     const terms=search.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
     const columns=overview?["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]:
       counting?["料件編號／品名規格","製番／追番","單位","剩餘庫存","上次盤點","實盤數量","差異"]:
-      history?["料件編號","原結餘","實盤數","差異","盤點時間","登錄人","備註"]:
-        ["料件編號／品名規格","大類／類型","製番／追番","採購單號／項次","採購量"];
+      ["料件編號","原結餘","實盤數","差異","盤點時間","登錄人","備註"];
     $("stock-head").replaceChildren(...columns.map(label=>el("th",label)));
     $("stock-help").textContent=overview?
       "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
       counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
-      history?"僅列出已確認的盤點，時間以台灣時區顯示。":"採購量僅供核對，收貨後才透過入料 KEY IN 入帳。";
-    const list=inventory?data.rows:history?data.events.filter(e=>e.direction==="count").flatMap(e=>
-      e.lines.map(([key,value,original])=>({...data.byKey.get(key),...e,key,partNumber:key.split("|")[0],value,original}))):data.purchases;
+      "僅列出已確認的盤點，時間以台灣時區顯示。";
+    const list=inventory?data.rows:data.events.filter(e=>e.direction==="count").flatMap(e=>
+      e.lines.map(([key,value,original])=>({...data.byKey.get(key),...e,key,partNumber:key.split("|")[0],value,original})));
     const matches=list.filter(r=>{
       if(inventory){
         if(filter.value==="short" && !r.gap)return false;
@@ -72,8 +71,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         if(["due","late"].includes(filter.value)&&r.countedAt && Date.now()-Date.parse(r.countedAt)<
           (filter.value==="due"?7:14)*86400000)return false;
       }
-      const text=[r.partNumber,r.item,r.type,r.spec,r.category,r.tracking,r.fabrication,r.purchase,r.note,r.by,r.projectName||r.project||data.project,
-        ...(r.orders||[]).map(p=>[p.item,p.purchase,p.fabrication,p.tracking,p.projectName||p.project].join(" "))].join(" ").toUpperCase();
+      const text=[r.partNumber,r.item,r.type,r.spec,r.category,r.tracking,r.fabrication,r.note,r.by,r.projectName||r.project||data.project,
+        ...(r.orders||[]).map(p=>[p.item,p.fabrication,p.tracking,p.projectName||p.project].join(" "))].join(" ").toUpperCase();
       return terms.every(t=>text.includes(t));
     });
     if(inventory)matches.sort((a,b)=>Number(b.gap>0)-Number(a.gap>0)||a.partNumber.localeCompare(b.partNumber));
@@ -99,10 +98,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       if(history){
         cell(r.partNumber,r.key.split("|")[1]);cell(fmt(r.original));cell(fmt(r.value));
         cell(r.original===null?"首次":fmt(r.value-r.original));cell(stamp(r.at));cell(r.by);cell(r.note||"—");
-        continue;
-      }
-      cell(r.partNumber,r.item);
-      if(inventory){
+      }else{
+        cell(r.partNumber,r.item);
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
         const [first,...others]=references(r,terms);
         const tracking=p=>"追番 "+(p.tracking||"—");
@@ -145,9 +142,6 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
           else draft.set(r.key,{row:r,text:input.value});
           showDifference();syncBar();
         };
-      }else{
-        cell(r.category,r.type+" · "+r.spec);cell(r.fabrication,r.tracking?"追番 "+r.tracking:"");
-        cell(r.purchase,"項次 "+r.line);cell(fmt(r.quantity),r.unit);
       }
     }
   }
@@ -156,8 +150,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     busy=true;$("inventory-refresh").disabled=true;
     status.textContent="正在讀取共用庫存…";
     try{
-      const result=await request("inventory",{force},new AbortController());
-      const project=await snapshotProject(result.purchases);
+      const {purchases,...result}=await request("inventory",{force},new AbortController());
+      const project=await snapshotProject(purchases);
       data={...result,project,byKey:new Map(result.rows.map(r=>[r.key,r]))};
       render();
     }

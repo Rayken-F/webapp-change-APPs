@@ -73,11 +73,8 @@
   .field-controls{display:grid;grid-template-columns:1fr}
   .field-switch{gap:6px}
   .field-switch button{padding:7px;flex:1;font-size:.86rem}
-  #inventory-view .field-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #inventory-view .field-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   #inventory-view .field-switch button{padding-inline:2px;min-width:0}
-  @media(max-width:360px){
-    #inventory-view .field-switch{grid-template-columns:repeat(2,minmax(0,1fr))}
-  }
   .warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:#292240;border-radius:0;box-shadow:none}
   #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}

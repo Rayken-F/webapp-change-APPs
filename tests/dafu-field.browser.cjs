@@ -62,12 +62,19 @@ async function main(){
  await a.menu("inventory");
  const search=a.l("#inventory-search"),rows=a.l("#inventory-rows");
  await rows.locator("strong").first().waitFor();
+ const tabs=["庫存總覽","庫存盤點","盤點紀錄"];
+ assert.deepEqual(await a.l("#inventory-view .field-switch button").allTextContents(),tabs);
+ assert.equal(await a.l("#stock-purchase").count(),0);
+ assert.doesNotMatch(await a.l("#inventory-view").innerText(),/採購|料件資料庫/);
+ assert.match(await a.page.title(),/現場版 BETA 0\.9\.0/);
  assert.deepEqual(await a.l("#stock-head th").allTextContents(),
    ["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]);
  assert.equal(await rows.locator("input").count(),0);
  await shot(a.page,"overview");
  if(copy){
    assert.match(await a.l("#inventory-status").innerText(),/共 412 筆/);
+   await search.fill(part.purchase);
+   assert.equal(await rows.locator("td.empty").innerText(),"找不到符合的料件");
    const shared=items.find(p=>p.unit===part.unit && items.some(q=>q.partNumber===p.partNumber &&
      q.unit===p.unit && q.fabrication!==p.fabrication) && !["費用與配給","加工與運務"].includes(p.category));
    await search.fill(shared.partNumber+" "+shared.fabrication);
@@ -109,8 +116,6 @@ async function main(){
  assert.equal(await rows.locator("td:nth-child(5) strong").innerText(),"100");
  assert.doesNotMatch(await rows.locator("td:last-child").innerText(),/未盤點/);
  await shot(a.page,"overview-saved");
- await a.l("#stock-purchase").click();
- if(copy)assert.match(await a.l("#inventory-status").innerText(),/947/);
  await a.menu("machines");await a.pick(machine);
  await a.l("#field-part-filter").selectOption("hold");
  assert.equal(await a.l("#parts-rows tr").count(),33);
@@ -178,6 +183,9 @@ async function main(){
  assert.match(await b.l("#machine-events").innerText(),/提報異常/);
  await b.menu("inventory");await b.l("#inventory-search").fill(part.partNumber);
  await b.l("#inventory-rows strong").first().waitFor();
+ assert.deepEqual(await b.l("#inventory-view .field-switch button").allTextContents(),tabs);
+ assert.equal(await b.l("#inventory-view .field-switch button").evaluateAll(buttons=>
+   new Set(buttons.map(button=>button.getBoundingClientRect().top)).size),1);
  assert.equal(await b.l("#inventory-rows input").count(),0);
  assert.equal(await b.l("#inventory-rows td:nth-child(5) strong").innerText(),"19");
  await b.fits();await shot(b.page,"overview-phone");
