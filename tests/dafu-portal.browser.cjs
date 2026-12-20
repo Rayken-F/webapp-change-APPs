@@ -351,10 +351,14 @@ async function main(){
     console.log("PASS",tag,"machine link isolation, tracking, order sums, batch validation and retry");
   }
   async function open(page){
+    assert.match(await page.title(),/Concept 版 0\.8\.5/);
+    assert.match(await page.locator("#shell .badge").innerText(),/Concept 版 0\.8\.5/);
     await page.click("#enter");
     const f=page.frameLocator("#module iframe");
     await f.locator("#machine-search").waitFor();
     assert.equal(await f.locator("#warehouse-backend").innerText(),"後端 0.8.5");
+    assert.equal(await f.locator(".beta-tag").innerText(),"Concept 版");
+    assert.equal(await f.locator("#show-inventory").textContent(),"料件資料庫");
     assert.ok(await f.locator("#authorization-message").isHidden());
     const tag=page.viewportSize().width<600?"mobile":"pc";
     const sample=svc.records.生產計劃表[1];
