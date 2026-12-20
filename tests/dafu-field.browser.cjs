@@ -34,6 +34,9 @@ async function main(){
    if(process.env.DAFU_PREVIEWS)await page.screenshot({path:path.join(process.env.DAFU_PREVIEWS,name+".png")});
  };
  let pc,mobile,holdPlan,planReads=0;
+ const batches=[];
+ let checks=0;
+ let accessFails=false;
  try{
  async function visit(width,height){
    const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block"});
@@ -54,6 +57,11 @@ async function main(){
      assert.equal(request.url(),endpoint);
      const body=request.postDataJSON();
      assert.equal(body.session_token,token);assert.equal(body.version,"0.9.1");
+     if(body.action==="access"){
+       checks++;
+       if(accessFails || !await page.evaluate(()=>navigator.onLine))return route.abort("internetdisconnected");
+     }
+     if(body.action==="receive")batches.push(body.rows.length);
      if(body.action==="plan"){
        planReads++;
        if(await holdPlan==="fail")return route.fulfill({status:503,body:""});
@@ -543,6 +551,61 @@ async function main(){
  await c.l("#issue-tab-records").click();await c.l("#issue-record-list").filter({hasText:"已退回"}).waitFor();
  assert.deepEqual(errors,[]);
  console.log("PASS two browser contexts, plan",plan.length,"catalog",items.length,"count 100, Ready 19, cancel 100, re-prepare 19, KEY IN 24, Delivery 24, P/B, log, review, holds, reuse");
+ // Switching back from another tab after the permission freshness window
+ // used to hide an open intake form before the operator could save it.
+ env.role="OPERATOR";
+ const intake=pc=await visit(780,900);
+ const {page,l}=intake;
+ const now=Date.now(), initialBatches=batches.length, writes=env.writes;
+ const resume=async ms=>{
+   await page.clock.setFixedTime(now+ms);
+   await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+ };
+ await intake.menu("intake");
+ await l("#part-category option").nth(1).waitFor({state:"attached"});
+ await page.context().setOffline(true);
+ await l("#sync-message").filter({hasText:"目前離線"}).waitFor();
+ const initialChecks=checks;
+ for(let n=1;n<=5;n++){
+   await l("#barcode").fill("DSP65400"+n);await l("#barcode").press("Enter");
+   await l("#part-category").selectOption({label:part.category});
+   await l("#part-type").selectOption({label:part.type});
+   await l("#part-specification").selectOption(await l("#part-specification").evaluate(
+     (select,num)=>[...select.options].find(o=>o.text.includes(num)).value,part.partNumber));
+   await l("#machine").fill(machine);await l("#quantity").fill("1");
+   if(n===1 || n===4){
+     await resume(n*61000);
+     assert.ok(await l("#save").isVisible(),"offline return hid intake");
+     assert.equal(await l("#barcode").inputValue(),"DSP65400"+n);
+   }
+   await l("#save").click();
+   await l("#pending-count").filter({hasText:String(n)}).waitFor();
+ }
+ assert.equal(env.writes,writes);
+ assert.equal(checks,initialChecks);
+ assert.equal(await l("#synced-count").innerText(),"0");
+ await page.context().setOffline(false);
+ await l("#synced-count").filter({hasText:"5"}).waitFor();
+ assert.equal(await l("#pending-count").innerText(),"0");
+ assert.deepEqual(batches.slice(initialBatches),[5]);
+ assert.equal(checks,initialChecks+1);
+ assert.equal(env.writes,writes+1);
+ assert.equal(post({action:"plan"}).balances[stockKey].value,5);
+ assert.match(await page.locator("#timing").textContent(),/入料 5 筆 · 雲端確認/);
+ // A brief connection failure while the browser reports online also keeps
+ // the form, while an explicit rejection still removes the module.
+ accessFails=true;
+ const failed=page.waitForEvent("requestfailed",req=>req.url()===endpoint && req.postDataJSON().action==="access");
+ await resume(360000);await failed;
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+ assert.ok(await l("#save").isVisible());
+ assert.doesNotMatch(await page.locator("#status").textContent(),/連線暫時中斷/);
+ accessFails=false;env.enabled=false;
+ await resume(420000);
+ await page.locator("#login").waitFor();
+ assert.equal(await page.locator("#module iframe").count(),0);
+ assert.deepEqual(errors,[]);
+ console.log("PASS offline intake retained, 5 receipts in one write, transient reconnect and revoked access");
  }catch(error){
    for(const p of [pc,mobile])if(p && !p.page.isClosed()){
      await shot(p.page,"failed-"+p.page.viewportSize().width);

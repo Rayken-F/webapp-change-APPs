@@ -229,6 +229,9 @@
     const age=Date.now()-s.checkedAt;
     return age>=0 && age<CHECK_MS;
   }
+  function intakeOpen() {
+    return !$("module").hidden && frame?.contentDocument?.getElementById("intake-view")?.hidden===false;
+  }
   function revalidate(s,force=false) {
     if (s.checking) return s.checking;
     if (!force && fresh(s)) return Promise.resolve();
@@ -239,8 +242,12 @@
         if (!transient(err)) logout(err.message);
         else {
           s.checkedAt=0;
-          showPortal();
-          status("連線暫時中斷，已保留畫面。請按「大福倉儲管理」重試。",true);
+          // A failed background check must not hide the local intake form.
+          // Keep access stale and let each cloud request verify the operator.
+          if (!intakeOpen()) {
+            showPortal();
+            status("連線暫時中斷，已保留畫面。請按「大福倉儲管理」重試。",true);
+          }
         }
       }
       throw err;
@@ -250,6 +257,7 @@
   function resume() {
     if (document.hidden || !session || waiting) return;
     try { valid(session); } catch(err) { return logout(err.message); }
+    if (!navigator.onLine && intakeOpen()) return; // The online event resumes checks.
     void revalidate(session).catch(()=>{});
   }
   function unpackPlan(data,previous) {
