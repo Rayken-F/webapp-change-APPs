@@ -110,10 +110,15 @@ function fieldBridge() {
       .map(r=>[JSON.stringify([r.partNumber,r.tracking,r.unit]),r]));
     for(const [num,tracking,unit,expected,source,flag] of table.rows) {
       const id=JSON.stringify([num,tracking,unit]);
+      // The pinned drawings use one hold flag for several different reasons.
+      // Only a specification cross-reference can be skipped. Keep the ledger flag.
+      const reference=flag==="hold" && source?.endsWith("（規格對照待覆核）");
       const match=lookup.get(id);
-      if(!match) throw Error("圖面與料件清冊不一致，請更新清單");
+      if(!match&&!reference) throw Error("圖面與料件清冊不一致，請更新清單");
       seen.add(id);
-      parts.push({...match,expected,source,flag});
+      const info=match??{partNumber:num,tracking,unit,fabrication:equipment.fabrication,item:"圖面用量"};
+      parts.push({...info,expected,flag,reference,
+        source:reference?source.replace("（規格對照待覆核）","（僅列需求，不扣庫）"):source});
     }
     for(const [id,match] of lookup) {
       if(seen.has(id))continue;
@@ -132,11 +137,11 @@ function fieldBridge() {
     const parts=templateFor(catalog,table).map(part=>{
       const balance=plan?.balances[key(part)];
       const available=balance?.known?balance.value:null;
-      const status=part.expected==null?"unmapped":part.flag==="hold"?"hold":!plan?"pending":
+      const status=part.expected==null?"unmapped":part.reference?"reference":part.flag==="hold"?"hold":!plan?"pending":
         available===null?"unknown":available>=part.expected?"sufficient":"short";
       return {part,available,status};
     });
-    return {parts,table,deducted:current?.shipping.equipment?.deducted,updating:!plan};
+    return {parts,table,current,deducted:current?.shipping.equipment?.deducted,updating:!plan};
   }
   function inventory(plan,catalog) {
     const remaining=new Map(),parts=partsMap(catalog.items);

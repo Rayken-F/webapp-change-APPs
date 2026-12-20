@@ -20,6 +20,7 @@
   let visibleParts;
   const rowParts=new WeakMap();
   const partSearch=byId("field-part-search"), partFilter=byId("field-part-filter");
+  const equipmentDelivered=row=>shipmentStatus(row,"equipment")==="Delivery";
   function renderParts(data) {
     visibleParts=data;
     const body=byId("parts-rows");
@@ -33,26 +34,37 @@
       return;
     }
     const {rows,missing,note,other}=data.table;
+    const delivered=equipmentDelivered(selected.machine);
+    // A completed machine no longer has live shortage or stock-check states.
+    for(const option of partFilter.options){
+      option.hidden=option.disabled=delivered && !["drawing","all"].includes(option.value);
+    }
+    if(partFilter.selectedOptions[0]?.disabled)partFilter.value="drawing";
     const ready=rows.filter(r=>!r[5]), held=rows.filter(r=>r[5]);
+    const reviewCount=data.parts.filter(p=>p.status==="hold").length;
     const sum=list=>list.reduce((n,r)=>n+r[3],0).toLocaleString("zh-TW");
     const pending=data.failed?"待更新":"更新中";
-    const labels={hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
+    const labels={delivery:"Delivery",reference:"不扣庫",hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
     const terms=code(partSearch.value).split(/\s+/).filter(Boolean);
     const filtered=data.parts.filter(({part,status})=>
-      (partFilter.value==="all" || (partFilter.value==="drawing"?part.expected:status===partFilter.value)) &&
+      (partFilter.value==="all" || (partFilter.value==="drawing" && part.expected) ||
+        (partFilter.value==="skip" && part.flag==="hold") || status===partFilter.value) &&
         terms.every(w=>part.search.includes(w)));
     const info=byId("field-part-stats");
     info.replaceChildren();
     for(const [label,value,cls] of [
       ["圖面需求",sum(rows)+" PCS",""],[data.updating?"可扣用量":data.deducted?"已扣庫":"出貨將扣",sum(ready)+" PCS","ok"],
-      ["待覆核 · 不扣庫",held.length+" 項 / "+sum(held)+" PCS","hold"]]){
+      ["不扣庫"+(reviewCount?" · 含 "+reviewCount+" 項待覆核":""),held.length+" 項 / "+sum(held)+" PCS","hold"]]){
       const box=element("div");
       box.append(element("span",label),element("b",value,cls));info.append(box);
     }
-    details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",note));
+    const drawingNote=note?.replace(/小計含 \d+ 個待核料號，請先核對規格及印字。/,
+      "小計含 "+held.length+" 項不扣庫料件，其中 "+reviewCount+" 項待覆核。");
+    details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",drawingNote));
     for(const [id,q,page] of missing)details.append(element("div",id+" × "+q+"（p."+page+"）"));
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
-    const statusText=data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
+    const statusText=delivered?"設備已提貨完成，保留原需求量，提貨時不再扣庫。":
+      data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
     hints.textContent=data.failed || (data.updating?"圖面需求已載入，庫存更新中。":statusText+"同料號、同單位共用庫存。")+"顯示 "+filtered.length+" 筆。";
     if(!filtered.length){emptyRow(body,4,data.updating?"庫存"+pending:"無符合的料件");return;}
     // Update only stock cells when the balances arrive. Keep expanded drawings
@@ -63,7 +75,8 @@
     for(const [i,{part,available,status}] of filtered.entries()){
       const tr=sameRows?body.rows[i]:partRow(part);
       tr.cells[2].textContent=data.updating?pending:available?.toLocaleString("zh-TW")??"未盤點";
-      tr.cells[3].replaceChildren(element("span",labels[status],"parts-state "+status));
+      const check=delivered?"delivery":status;
+      tr.cells[3].replaceChildren(element("span",labels[check],"parts-state "+check));
       fragment?.append(tr);
     }
     if(fragment)body.replaceChildren(fragment);
@@ -96,6 +109,12 @@
       const preview=data=>{if(active() && data.table)renderParts(data);};
       const data=await request("parts",{machine,model,preview},controller);
       if(!active())return;
+      // A parts-only refresh can observe a pickup before the machine list does.
+      if(data.current && equipmentDelivered(data.current) && !equipmentDelivered(detail.machine)){
+        detail.machine=data.current;
+        renderOrders(detail.machine.orders);
+        renderShipmentForm(detail);
+      }
       renderParts(data);
       detail.partsLoaded=true;
     }catch(error){

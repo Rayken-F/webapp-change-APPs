@@ -1107,6 +1107,19 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   }
 }
 #warehouse-preview-note{flex:1 1 300px}
+.field-machine-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px}
+#field-taken{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;
+  border:1px solid #a8caff70;border-radius:9px;
+  background:linear-gradient(120deg,#89baff26,#759ef011);
+  box-shadow:inset 0 1px #ffffff14;color:#d2e5ff;
+  font-size:.84rem;font-weight:650;white-space:nowrap
+}
+#field-taken::before{
+  content:"";width:9px;height:5px;border:solid currentColor;
+  border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)
+}
+.parts-state.delivery{background:#2b3650;color:#b9cfff}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
 .parts-table td:first-child:not(.empty){min-width:0;max-width:none;font-family:inherit}
@@ -1211,7 +1224,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-stats .ok,.field-table .ok{color:#8fe5c6}
 .field-stats .hold,.field-table .hold,.parts-state.hold{color:#ffd48a}
 .field-stats .short,.field-table .short,#count-message{color:#ffabb5}
-.parts-state.unknown,.parts-state.unmapped{color:#c7c3dd;background:#ffffff10}
+.parts-state.unknown,.parts-state.unmapped,.parts-state.reference{color:#c7c3dd;background:#ffffff10}
 .parts-state.pending{color:var(--focus);background:rgba(121,214,228,.09)}
 .parts-state.hold{background:#fdb3391a}
 #count-bar{position:sticky;bottom:6px;justify-content:flex-end;padding:12px;border-radius:20px;background:#29223f;border:1px solid var(--glass-border);margin-top:8px;z-index:1}
@@ -1444,7 +1457,10 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         </section>
         <div class="card resume-summary">
           <span class="machine-note">機台番號</span>
-          <h1 id="resume-machine" tabindex="-1"></h1>
+          <div class="field-machine-heading">
+            <h1 id="resume-machine" tabindex="-1"></h1>
+            <span id="field-taken" role="status" hidden>Taken delivery</span>
+          </div>
           <dl class="resume-facts">
             <div><dt>機型</dt><dd id="resume-model"></dd></div>
             <div><dt>生產起始日期</dt><dd id="resume-start"></dd></div>
@@ -1479,7 +1495,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
                 <input type="search" id="field-part-search" aria-label="搜尋設備料件" placeholder="搜尋料號、品名或追番">
                 <select id="field-part-filter" aria-label="核對狀態">
                   <option value="drawing">有圖面用量</option><option value="short">短缺</option>
-                  <option value="unknown">待盤點</option><option value="hold">待覆核</option>
+                  <option value="unknown">待盤點</option><option value="skip">不扣庫</option><option value="hold">待覆核</option>
                   <option value="unmapped">待核圖</option><option value="all">全部設備料件</option>
                 </select>
               </div>
@@ -1976,10 +1992,15 @@ function fieldBridge() {
       .map(r=>[JSON.stringify([r.partNumber,r.tracking,r.unit]),r]));
     for(const [num,tracking,unit,expected,source,flag] of table.rows) {
       const id=JSON.stringify([num,tracking,unit]);
+      // The pinned drawings use one hold flag for several different reasons.
+      // Only a specification cross-reference can be skipped. Keep the ledger flag.
+      const reference=flag==="hold" && source?.endsWith("（規格對照待覆核）");
       const match=lookup.get(id);
-      if(!match) throw Error("圖面與料件清冊不一致，請更新清單");
+      if(!match&&!reference) throw Error("圖面與料件清冊不一致，請更新清單");
       seen.add(id);
-      parts.push({...match,expected,source,flag});
+      const info=match??{partNumber:num,tracking,unit,fabrication:equipment.fabrication,item:"圖面用量"};
+      parts.push({...info,expected,flag,reference,
+        source:reference?source.replace("（規格對照待覆核）","（僅列需求，不扣庫）"):source});
     }
     for(const [id,match] of lookup) {
       if(seen.has(id))continue;
@@ -1998,11 +2019,11 @@ function fieldBridge() {
     const parts=templateFor(catalog,table).map(part=>{
       const balance=plan?.balances[key(part)];
       const available=balance?.known?balance.value:null;
-      const status=part.expected==null?"unmapped":part.flag==="hold"?"hold":!plan?"pending":
+      const status=part.expected==null?"unmapped":part.reference?"reference":part.flag==="hold"?"hold":!plan?"pending":
         available===null?"unknown":available>=part.expected?"sufficient":"short";
       return {part,available,status};
     });
-    return {parts,table,deducted:current?.shipping.equipment?.deducted,updating:!plan};
+    return {parts,table,current,deducted:current?.shipping.equipment?.deducted,updating:!plan};
   }
   function inventory(plan,catalog) {
     const remaining=new Map(),parts=partsMap(catalog.items);
@@ -4525,6 +4546,7 @@ start();
   let visibleParts;
   const rowParts=new WeakMap();
   const partSearch=byId("field-part-search"), partFilter=byId("field-part-filter");
+  const equipmentDelivered=row=>shipmentStatus(row,"equipment")==="Delivery";
   function renderParts(data) {
     visibleParts=data;
     const body=byId("parts-rows");
@@ -4538,26 +4560,37 @@ start();
       return;
     }
     const {rows,missing,note,other}=data.table;
+    const delivered=equipmentDelivered(selected.machine);
+    // A completed machine no longer has live shortage or stock-check states.
+    for(const option of partFilter.options){
+      option.hidden=option.disabled=delivered && !["drawing","all"].includes(option.value);
+    }
+    if(partFilter.selectedOptions[0]?.disabled)partFilter.value="drawing";
     const ready=rows.filter(r=>!r[5]), held=rows.filter(r=>r[5]);
+    const reviewCount=data.parts.filter(p=>p.status==="hold").length;
     const sum=list=>list.reduce((n,r)=>n+r[3],0).toLocaleString("zh-TW");
     const pending=data.failed?"待更新":"更新中";
-    const labels={hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
+    const labels={delivery:"Delivery",reference:"不扣庫",hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
     const terms=code(partSearch.value).split(/\s+/).filter(Boolean);
     const filtered=data.parts.filter(({part,status})=>
-      (partFilter.value==="all" || (partFilter.value==="drawing"?part.expected:status===partFilter.value)) &&
+      (partFilter.value==="all" || (partFilter.value==="drawing" && part.expected) ||
+        (partFilter.value==="skip" && part.flag==="hold") || status===partFilter.value) &&
         terms.every(w=>part.search.includes(w)));
     const info=byId("field-part-stats");
     info.replaceChildren();
     for(const [label,value,cls] of [
       ["圖面需求",sum(rows)+" PCS",""],[data.updating?"可扣用量":data.deducted?"已扣庫":"出貨將扣",sum(ready)+" PCS","ok"],
-      ["待覆核 · 不扣庫",held.length+" 項 / "+sum(held)+" PCS","hold"]]){
+      ["不扣庫"+(reviewCount?" · 含 "+reviewCount+" 項待覆核":""),held.length+" 項 / "+sum(held)+" PCS","hold"]]){
       const box=element("div");
       box.append(element("span",label),element("b",value,cls));info.append(box);
     }
-    details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",note));
+    const drawingNote=note?.replace(/小計含 \d+ 個待核料號，請先核對規格及印字。/,
+      "小計含 "+held.length+" 項不扣庫料件，其中 "+reviewCount+" 項待覆核。");
+    details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",drawingNote));
     for(const [id,q,page] of missing)details.append(element("div",id+" × "+q+"（p."+page+"）"));
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
-    const statusText=data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
+    const statusText=delivered?"設備已提貨完成，保留原需求量，提貨時不再扣庫。":
+      data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
     hints.textContent=data.failed || (data.updating?"圖面需求已載入，庫存更新中。":statusText+"同料號、同單位共用庫存。")+"顯示 "+filtered.length+" 筆。";
     if(!filtered.length){emptyRow(body,4,data.updating?"庫存"+pending:"無符合的料件");return;}
     // Update only stock cells when the balances arrive. Keep expanded drawings
@@ -4568,7 +4601,8 @@ start();
     for(const [i,{part,available,status}] of filtered.entries()){
       const tr=sameRows?body.rows[i]:partRow(part);
       tr.cells[2].textContent=data.updating?pending:available?.toLocaleString("zh-TW")??"未盤點";
-      tr.cells[3].replaceChildren(element("span",labels[status],"parts-state "+status));
+      const check=delivered?"delivery":status;
+      tr.cells[3].replaceChildren(element("span",labels[check],"parts-state "+check));
       fragment?.append(tr);
     }
     if(fragment)body.replaceChildren(fragment);
@@ -4601,6 +4635,12 @@ start();
       const preview=data=>{if(active() && data.table)renderParts(data);};
       const data=await request("parts",{machine,model,preview},controller);
       if(!active())return;
+      // A parts-only refresh can observe a pickup before the machine list does.
+      if(data.current && equipmentDelivered(data.current) && !equipmentDelivered(detail.machine)){
+        detail.machine=data.current;
+        renderOrders(detail.machine.orders);
+        renderShipmentForm(detail);
+      }
       renderParts(data);
       detail.partsLoaded=true;
     }catch(error){
@@ -4784,6 +4824,7 @@ start();
   }
 
   function renderShipmentForm(detail) {
+    byId("field-taken").hidden = !equipmentDelivered(detail.machine);
     const pending = detail.shipmentPending;
     const kind = detail.shipKind;
     const reuse = shipmentStatus(detail.machine, "equipment") === "None";
@@ -4824,7 +4865,7 @@ start();
     shared.disabled = reuse || locked || kind !== "parts";
     if(reuse)byId("ship-shared-label").hidden=true;
     byId("field-ship-note").textContent=kind==="equipment"?
-      (editing?"變更單號不會再次扣庫。取消出貨會回補原扣量。":"送出即轉 Ready，扣除圖面已核對用量。待覆核、缺圖和未列用量不扣。未盤點會保留異動，庫存不足會顯示負值。"):
+      (editing?"變更單號不會再次扣庫。取消出貨會回補原扣量。":"送出即轉 Ready，只扣除「出貨將扣」的用量。僅列需求、待覆核和缺圖的項目不扣庫。未盤點會保留異動，庫存不足會顯示負值。"):
       "單品獨立登錄 P／B 單，不扣設備料。";
     pallet.parentElement.hidden = !!oldPending;
     boxes.parentElement.hidden = !!oldPending || pendingCancel;

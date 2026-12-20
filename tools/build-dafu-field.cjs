@@ -34,12 +34,14 @@ function machines(){
   s=change(s,'。P／B 單對照尚未提供','。登錄出貨後可搜尋 P／B 單');
   s=change(s,'    byId("pickup-switch").hidden = !manager;',`    byId("pickup-switch").hidden = false;
     byId("complete-pickup").textContent=manager?"提貨完成":"提貨完成（主管）";`);
+  s=change(s,'  function renderShipmentForm(detail) {',`  function renderShipmentForm(detail) {
+    byId("field-taken").hidden = !equipmentDelivered(detail.machine);`);
   s=change(s,'byId("complete-pickup").disabled = pickupSending', 'byId("complete-pickup").disabled = !manager || pickupSending');
   s=change(s,'machine: detail.machine.machine, kind, shared, pallet, boxes,','machine: detail.machine.machine, kind, shared, pallet, boxes, revision: detail.machine.shipping[kind]?.revision||0,');
   s=change(s,'    shared.disabled = locked || kind !== "parts";',`    shared.disabled = reuse || locked || kind !== "parts";
     if(reuse)byId("ship-shared-label").hidden=true;
     byId("field-ship-note").textContent=kind==="equipment"?
-      (editing?"變更單號不會再次扣庫。取消出貨會回補原扣量。":"送出即轉 Ready，扣除圖面已核對用量。待覆核、缺圖和未列用量不扣。未盤點會保留異動，庫存不足會顯示負值。"):
+      (editing?"變更單號不會再次扣庫。取消出貨會回補原扣量。":"送出即轉 Ready，只扣除「出貨將扣」的用量。僅列需求、待覆核和缺圖的項目不扣庫。未盤點會保留異動，庫存不足會顯示負值。"):
       "單品獨立登錄 P／B 單，不扣設備料。";`);
   s=change(s,'確認後會移除此 P 單的出貨登記。','確認後會移除此 P 單的出貨登記。\${detail.shipKind==="equipment"?"並回補原扣量。":""}');
   s=change(s,'prepare: label + "已備妥（Ready）",','prepare: label + "已備妥（Ready）" + (draft.kind==="equipment"?"，已扣除設備用量":""),');
@@ -83,7 +85,7 @@ function render(){
                 <input type="search" id="field-part-search" aria-label="搜尋設備料件" placeholder="搜尋料號、品名或追番">
                 <select id="field-part-filter" aria-label="核對狀態">
                   <option value="drawing">有圖面用量</option><option value="short">短缺</option>
-                  <option value="unknown">待盤點</option><option value="hold">待覆核</option>
+                  <option value="unknown">待盤點</option><option value="skip">不扣庫</option><option value="hold">待覆核</option>
                   <option value="unmapped">待核圖</option><option value="all">全部設備料件</option>
                 </select>
               </div>
@@ -91,6 +93,11 @@ function render(){
             <details id="field-drawing" hidden></details>
             <p id="parts-status"`);
   // Keep the compact tab group outside the card surface, like the issue workbench.
+  const heading='<h1 id="resume-machine" tabindex="-1"></h1>';
+  html=change(html,heading,`<div class="field-machine-heading">
+            ${heading}
+            <span id="field-taken" role="status" hidden>Taken delivery</span>
+          </div>`);
   html=change(html,'class="card resume-content"','class="resume-content"');
   for(const tab of ["parts","issues","log"]){
     html=change(html,`<section id="panel-${tab}"`,`<section class="card" id="panel-${tab}"`);

@@ -74,6 +74,19 @@ async function main(){
  assert.equal(await a.l(".machine-link").count(),plan.length);
  assert.ok(await a.l("#complete-pickup").isDisabled());
  await shot(a.page,"list");await shot(b.page,"list-phone");
+ // A drawing that only needed a purchase cross-reference still shows its
+ // original quantity, and remains excluded from stock movements.
+ const reference=post({action:"catalog"}).equipment.models["1378"].rows
+   .find(r=>r[3]===2 && r[4].endsWith("（規格對照待覆核）"));
+ await a.pick(plan.find(m=>m.model==="1378").machine);
+ await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
+ await a.l("#field-part-search").fill(reference[0]);
+ assert.equal(await a.l("#parts-rows .reference").innerText(),"不扣庫");
+ assert.equal(await a.l("#parts-rows td:nth-child(2)").innerText(),"2");
+ assert.doesNotMatch(await a.l("#parts-rows").textContent(),/待覆核/);
+ assert.match(await a.l("#field-part-stats").innerText(),/2,145 PCS[\s\S]*1,176 PCS[\s\S]*35 項 \/ 969 PCS/);
+ await a.l("#back-to-machines").click();
+ await a.l("#machine-search").fill("");
  // While a single refresh is blocked, switch models and open a drawing.
  // The late response must update the selected machine without closing it.
  let release;
@@ -327,8 +340,11 @@ async function main(){
  assert.doesNotMatch(await rows.locator("td:last-child").innerText(),/未盤點/);
  await shot(a.page,"overview-saved");
  await a.menu("machines");await a.pick(machine);
- await a.l("#field-part-filter").selectOption("hold");
+ await a.l("#field-part-filter").selectOption("skip");
  assert.equal(await a.l("#parts-rows tr").count(),33);
+ assert.equal(await a.l("#parts-rows .reference").count(),23);
+ await a.l("#field-part-filter").selectOption("hold");
+ assert.equal(await a.l("#parts-rows .hold").count(),10);
  await a.l("#field-part-filter").selectOption("drawing");
  assert.deepEqual(await a.l(".parts-table th").allTextContents(),["料件編號／品名規格","需求量","剩餘庫存","數量核對"]);
  await a.l("#parts-rows summary").first().evaluate(el=>el.scrollIntoView({block:"start"}));
@@ -425,14 +441,52 @@ async function main(){
  assert.ok(await a.l("#ship-equipment").isHidden());
  await a.page.close();await b.page.close();
  env.role="MANAGER";
- const c=pc=await visit(1366,900);
+ const other=plan.find(m=>m.model==="1378").machine;
+ const single=backend.move({id:crypto.randomUUID(),action:"prepare",machine:other,kind:"parts",revision:0,pallet:"P-30",boxes:[]});
+ assert.ok(backend.move({id:crypto.randomUUID(),action:"complete",
+   selections:[{machine:other,kind:"parts",revision:single.sequence}]}).ok);
+ const c=pc=await visit(1366,900),d=mobile=await visit(390,844);
+ await d.pick(machine);
+ await d.l("#field-part-search").fill(part.partNumber);
+ await d.l("#field-part-filter").selectOption("short");
+ await d.l("#parts-rows .short").waitFor();
+ assert.ok(await d.l("#field-taken").isHidden());
+ const beforePickup=post({action:"plan"}).balances;
  await c.l("#machine-search").fill(machine);
  await c.l("#complete-pickup").click();await c.l("#machine-rows input").first().check();
  await shot(c.page,"pickup");
  await c.l("#review-pickup").click();await c.l("#confirm-pickup").click();
  await c.l("#machine-rows").filter({hasText:"Delivery"}).waitFor();
  assert.match(await c.l("#machine-rows").innerText(),/Ready/);
- assert.equal(post({action:"plan"}).balances[part.partNumber+"|PCS"].value,24);
+ assert.deepEqual(post({action:"plan"}).balances,beforePickup);
+ await c.pick(machine);
+ await d.l("#refresh-resume").click();
+ for(const device of [c,d]){
+   const {l}=device;
+   await l("#field-taken").waitFor();
+   assert.equal(await l("#field-taken").innerText(),"Taken delivery");
+   assert.equal(await l("#resume-machine").innerText(),machine);
+   await l("#field-part-search").fill(part.partNumber);
+   await l("#parts-rows .delivery").waitFor();
+   assert.deepEqual(await l("#parts-rows td[data-label]").allTextContents(),["81","24","Delivery"]);
+   assert.equal(await l("#field-part-filter").inputValue(),"drawing");
+   assert.doesNotMatch(await l("#parts-status").innerText(),/再組一台/);
+   await l("#field-part-search").fill("");
+   assert.equal(await l("#parts-rows .delivery").count(),113);
+   await l("#resume-machine").evaluate(()=>scrollTo(0,0));
+   await device.fits();
+   await shot(device.page,device===c?"delivery":"delivery-phone");
+   await l("#field-part-filter").selectOption("all");
+   const checks=await l("#parts-rows td:last-child").allTextContents();
+   assert.ok(checks.length>=113 && checks.every(text=>text==="Delivery"));
+   await l("#back-to-machines").click();
+   await device.pick(other);
+   await l("#parts-rows summary").first().waitFor();
+   assert.ok(await l("#field-taken").isHidden());
+   assert.equal(await l("#parts-rows .delivery").count(),0);
+   assert.ok(await l('#field-part-filter option[value="short"]').isEnabled());
+ }
+ assert.deepEqual(post({action:"plan"}).balances,beforePickup);
  await c.menu("issues");await c.l("#issue-tab-review").click();await c.f.getByRole("button",{name:"退回",exact:true}).click();
  await c.l("#issue-tab-records").click();await c.l("#issue-record-list").filter({hasText:"已退回"}).waitFor();
  assert.deepEqual(errors,[]);

@@ -38,6 +38,19 @@
   }
 }
 #warehouse-preview-note{flex:1 1 300px}
+.field-machine-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px}
+#field-taken{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;
+  border:1px solid #a8caff70;border-radius:9px;
+  background:linear-gradient(120deg,#89baff26,#759ef011);
+  box-shadow:inset 0 1px #ffffff14;color:#d2e5ff;
+  font-size:.84rem;font-weight:650;white-space:nowrap
+}
+#field-taken::before{
+  content:"";width:9px;height:5px;border:solid currentColor;
+  border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)
+}
+.parts-state.delivery{background:#2b3650;color:#b9cfff}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
 .parts-table td:first-child:not(.empty){min-width:0;max-width:none;font-family:inherit}
@@ -142,7 +155,7 @@
 .field-stats .ok,.field-table .ok{color:#8fe5c6}
 .field-stats .hold,.field-table .hold,.parts-state.hold{color:#ffd48a}
 .field-stats .short,.field-table .short,#count-message{color:#ffabb5}
-.parts-state.unknown,.parts-state.unmapped{color:#c7c3dd;background:#ffffff10}
+.parts-state.unknown,.parts-state.unmapped,.parts-state.reference{color:#c7c3dd;background:#ffffff10}
 .parts-state.pending{color:var(--focus);background:rgba(121,214,228,.09)}
 .parts-state.hold{background:#fdb3391a}
 #count-bar{position:sticky;bottom:6px;justify-content:flex-end;padding:12px;border-radius:20px;background:#29223f;border:1px solid var(--glass-border);margin-top:8px;z-index:1}
