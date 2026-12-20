@@ -93,13 +93,13 @@ function render() {
     .replaceAll("ds-dafu-","ds-dafu-080-").replace(/<\/script/gi,"<\\/script");
   assert(!/indexedDB|serviceWorker|\bfetch\(|createDafuPhotoIndex|location.search|beta-ui-only/.test(js));
   let html = read(base+"index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · BETA 0.8.5</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲管理 · Concept 版 0.8.5</title>')
     .replace("</head>",'<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">\n<style>'+css+
       '\n#show-intake {display:none} .issue-result > .issue-cloud-open {justify-self:start} .issue-photo-count {overflow-wrap:anywhere;color:var(--muted)} .issue-cloud-open .issue-photo-count {color:inherit} #return-to-portal {font-size:.86rem;padding:7px 12px} #warehouse-user {overflow-wrap:anywhere} .warehouse-meta {flex-wrap:wrap;min-width:0} </style></head>')
     .replace("請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。","請從「DS 工作台測試版 → 更多 → 大福倉儲管理」開啟。")
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
       '<span id="warehouse-version"><span>前端 0.8.5</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true"></span></span>')
-    .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">BETA</span></h1>')
+    .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">Concept 版</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note"></p><button class="secondary-btn" id="return-to-portal" type="button">回工作台</button>');
   html = html.replace('    <dialog class="warehouse-sidebar"','    <button class="secondary-btn" id="copy-top" type="button">回頂端 ↑</button><dialog class="warehouse-sidebar"');
@@ -107,7 +107,7 @@ function render() {
   html = section(html, '            <div class="issue-actions">\n              <button type="button" class="primary-btn" id="issue-list-allow"',
     '          <p id="issue-cloud-manual"', '          </div>\n');
   html = html.replace("「更新」會同步異常單並讀取最近的照片統計，不會啟動 GitHub Actions。","「更新」只讀取最新單據與掃描結果。新增或改名的照片會在下次手動掃描後顯示。");
-  // Dispatch readings live only in BETA. Keep production stock forms out of this shell.
+  // Dispatch readings live only in Concept. Keep production stock forms out of this shell.
   // Exclude operational forms instead of deriving stock or dispatch states from procurement.
   html = section(html, '        <button type="button" class="secondary-btn" id="show-intake"', '        <button type="button" class="secondary-btn" id="show-issues"', '');
   html = section(html, '          <div class="machine-actions machine-list-actions">', '        </header>',
@@ -146,7 +146,7 @@ function render() {
             <strong id="dispatch-target"></strong>
             <p id="dispatch-before"></p>
             <label>累計實發量（PCS）<input id="dispatch-quantity" type="text" inputmode="numeric" autocomplete="off" maxlength="6" required placeholder="輸入累計件數" aria-describedby="dispatch-tip"></label>
-            <small id="dispatch-tip">請填這台機器截至目前已發的總數。分批發 3 件再發 2 件，這次填 5。僅存入 BETA，不扣庫存。</small>
+            <small id="dispatch-tip">請填這台機器截至目前已發的總數。分批發 3 件再發 2 件，這次填 5。僅存入 Concept 版，不扣庫存。</small>
             <label>說明<input id="dispatch-note" maxlength="120" autocomplete="off" placeholder="例如隨組件供應、分批發料"></label>
             <small>填 0、調低累計數或超過組裝需求時，請填寫說明。</small>
             <p role="status" id="dispatch-feedback"></p>
