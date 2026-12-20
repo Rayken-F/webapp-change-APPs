@@ -62,7 +62,7 @@
     const fragment=sameRows?null:document.createDocumentFragment();
     for(const [i,{part,available,status}] of filtered.entries()){
       const tr=sameRows?body.rows[i]:partRow(part);
-      tr.cells[2].textContent=data.updating?pending:available??"未盤點";
+      tr.cells[2].textContent=data.updating?pending:available?.toLocaleString("zh-TW")??"未盤點";
       tr.cells[3].replaceChildren(element("span",labels[status],"parts-state "+status));
       fragment?.append(tr);
     }

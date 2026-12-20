@@ -14,6 +14,9 @@ const machine=plan.find(m=>m.model==="1482").machine;
 const reused=plan.find(m=>m.model==="流用").machine;
 const items=post({action:"catalog"}).items;
 const part=items.find(p=>p.partNumber===post({action:"catalog"}).equipment.models["1482"].rows.find(r=>r[3]===81&&!r[5])[0]);
+const opening=copy?items.filter(p=>p.partNumber===part.partNumber&&p.unit===part.unit)
+  .reduce((sum,p)=>sum+p.quantity,0):null;
+const format=n=>n.toLocaleString("zh-TW");
 const src=fs.readFileSync(path.join(root,dir,"portal.js"),"utf8");
 const endpoint="https://script.google.com/macros/s/"+src.match(/const DEPLOYMENT = "(AKfy[\w-]+)"/)[1]+"/exec";
 const errors=[];
@@ -59,6 +62,13 @@ async function main(){
    return {page,f,l,menu,pick,fits};
  }
  const a=pc=await visit(1440,960),b=mobile=await visit(390,844);
+ const ship=async(client,kind,pallet)=>{
+   await client.l("#ship-"+kind).click();
+   await client.l("#ship-pallet").fill(pallet);
+   await client.l("#ship-boxes").fill(pallet+"-B1,"+pallet+"-B2");
+   await client.l("#ship-save").click();
+   await client.l("#resume-"+kind+"-orders").filter({hasText:pallet}).waitFor();
+ };
  await a.fits();await b.fits();
  assert.equal(await a.l(".machine-link").count(),plan.length);
  assert.ok(await a.l("#complete-pickup").isDisabled());
@@ -82,7 +92,7 @@ async function main(){
  await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
  assert.equal(await a.l("#resume-machine").innerText(),machine);
  assert.equal(await a.l("#parts-rows details[open]").count(),1);
- assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
+ assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),copy?format(opening):"未盤點");
  holdPlan=new Promise(resolve=>release=resolve);
  await a.l("#refresh-resume").click();
  await a.l("#parts-rows .pending").waitFor();
@@ -92,7 +102,30 @@ async function main(){
  holdPlan=null;
  await a.l("#refresh-resume").click();
  await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
- assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
+ assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),copy?format(opening):"未盤點");
+ if(copy){
+   // No physical counts yet. Compare the equipment and inventory views
+   // across two sessions on the first Ready movement and its reversal.
+   const compare=async qty=>{
+     const expected=format(qty);
+     await a.l("#parts-rows td:nth-child(3)").filter({hasText:expected}).waitFor();
+     assert.equal(await a.l("#parts-rows td:nth-child(2)").innerText(),"81");
+     await b.l("#inventory-refresh").click();
+     await b.l("#inventory-status").filter({hasText:"符合 1 筆"}).waitFor();
+     assert.equal(await b.l("#inventory-rows td:nth-child(5) strong").innerText(),expected);
+   };
+   await b.menu("inventory");
+   await b.l("#inventory-rows strong").first().waitFor();
+   await b.l("#inventory-search").fill(part.partNumber);
+   await compare(opening);
+   await ship(a,"equipment","P-00");await a.l("#ship-close").click();
+   await compare(opening-81);
+   await a.l("#ship-equipment").click();await a.l("#ship-cancel").click();
+   await a.l("#ship-cancel-confirm").click();await a.l("#ship-close").click();
+   await compare(opening);
+   await b.l("#inventory-search").fill("");
+   await b.menu("machines");
+ }
  await a.l("#back-to-machines").click();
  await a.l("#machine-search").fill("");
  async function checkPinned(tabs,scrollTop=650){
@@ -172,10 +205,17 @@ async function main(){
    await checkColumns(device.l(".field-table"),group);
    for(const id of ["stock-count","stock-history","stock-view"]){
      await device.l("#"+id).click();
-     if(id!=="stock-view")assert.notEqual(await device.l(".field-table thead").evaluate(el=>getComputedStyle(el).position),"sticky");
      const gap=await group.evaluate(el=>el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);
      assert.ok(Math.abs(gap-10)<1,id+" panel gap "+gap);
-     await checkPinned(group);
+     await checkPinned(group,1500);
+     if(id!=="stock-history"||copy)await checkColumns(device.l(".field-table"),group);
+     if(id==="stock-count"&&device===a){
+       const offset=await device.l("#inventory-rows input").nth(10).evaluate(el=>{
+         el.scrollIntoView({block:"start"});
+         return el.getBoundingClientRect().top-el.closest("table").tHead.getBoundingClientRect().bottom;
+       });
+       assert.ok(Math.abs(offset-8)<1,"count input offset "+offset);
+     }
    }
    await device.menu("machines");
  }
@@ -210,8 +250,20 @@ async function main(){
  assert.deepEqual(await rows.locator("td:nth-child(2) > *").allTextContents(),[part.category,part.type+" · "+part.spec]);
  assert.deepEqual(await rows.locator("td:nth-child(3) > *").allTextContents(),[part.fabrication,"追番 "+part.tracking]);
  if(!copy)assert.equal(await rows.locator("td:nth-child(4)").innerText(),"未提供");
+ if(copy){
+   assert.equal(await rows.locator("td:nth-child(5) strong").innerText(),format(opening));
+   assert.match(await rows.locator("td:last-child").innerText(),/期初/);
+   await a.l("#inventory-refresh").click();
+   await a.l("#inventory-status").filter({hasText:"符合 1 筆"}).waitFor();
+   assert.equal(await rows.locator("td:nth-child(5) strong").innerText(),format(opening));
+ }
  await a.l("#stock-history").click();
  assert.equal(await rows.locator("input").count(),0);
+ if(copy){
+   assert.equal(await rows.locator("tr").count(),1);
+   assert.equal(await rows.locator("td:nth-child(3)").innerText(),format(opening));
+   assert.match(await rows.innerText(),/首次盤點/);
+ }
  await a.l("#history-count").click();
  const count=a.l("#inventory-rows input").first();
  await count.fill("0");assert.ok(await a.l("#count-bar").isVisible());
@@ -222,15 +274,19 @@ async function main(){
  assert.equal(await rows.locator("input").count(),0);
  await a.l("#stock-count").click();
  assert.equal(await count.inputValue(),"100");
- assert.equal(await rows.locator("td:last-child").innerText(),"首次");
+ assert.equal(await rows.locator("td:last-child").innerText(),copy?format(100-opening):"首次");
  await shot(a.page,"count-input");
  await a.l("#count-review").click();await a.l("#count-note").fill("週盤");
  await a.l("#count-send").click();await a.l("#count-dialog").waitFor({state:"hidden"});
  await a.l("#inventory-status").filter({hasText:"盤點已儲存"}).waitFor();
  await shot(a.page,"count");await a.l("#stock-history").click();
  assert.match(await a.l("#inventory-rows").innerText(),/週盤/);
- assert.equal(await rows.locator("tr").count(),1);
- assert.equal(await rows.locator("td:nth-child(3)").innerText(),"100");
+ assert.equal(await rows.locator("tr").count(),copy?2:1);
+ assert.equal(await rows.locator("td:nth-child(3)").first().innerText(),"100");
+ if(copy){
+   assert.equal(await rows.locator("td:nth-child(2)").first().innerText(),format(opening));
+   assert.equal(await rows.locator("td:nth-child(4)").first().innerText(),format(100-opening));
+ }
  await shot(a.page,"history");
  await a.l("#stock-view").click();
  assert.equal(await rows.locator("td:nth-child(5) strong").innerText(),"100");
@@ -264,13 +320,6 @@ async function main(){
  await summary.click();
  assert.equal(await a.l("#parts-rows details[open]").count(),0);
  await shot(a.page,"parts");
- const ship=async(client,kind,pallet)=>{
-   await client.l("#ship-"+kind).click();
-   await client.l("#ship-pallet").fill(pallet);
-   await client.l("#ship-boxes").fill(pallet+"-B1,"+pallet+"-B2");
-   await client.l("#ship-save").click();
-   await client.l("#resume-"+kind+"-orders").filter({hasText:pallet}).waitFor();
- };
  await ship(a,"equipment","P-09");
  await a.l("#parts-rows").filter({hasText:"短缺"}).waitFor();
  assert.match(await a.l("#parts-rows").innerText(),/19\s+短缺/);

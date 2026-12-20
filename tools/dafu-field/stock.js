@@ -61,7 +61,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     $("stock-help").textContent=overview?
       "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
       counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
-      "僅列出已確認的盤點，時間以台灣時區顯示。";
+      "首次盤點依已入庫的採購量建立，後續以實盤總量校正。時間以台灣時區顯示。";
     const list=inventory?data.rows:data.events.filter(e=>e.direction==="count").flatMap(e=>
       e.lines.map(([key,value,original])=>({...data.byKey.get(key),...e,key,partNumber:key.split("|")[0],value,original})));
     const matches=list.filter(r=>{
@@ -97,7 +97,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       }
       if(history){
         cell(r.partNumber,r.key.split("|")[1]);cell(fmt(r.original));cell(fmt(r.value));
-        cell(r.original===null?"首次":fmt(r.value-r.original));cell(stamp(r.at));cell(r.by);cell(r.note||"—");
+        cell(r.opening?"期初":r.original===null?"首次":fmt(r.value-r.original));
+        cell(r.opening?r.at:stamp(r.at));cell(r.by);cell(r.note||"—");
       }else{
         cell(r.partNumber,r.item);
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
@@ -120,7 +121,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         if(overview){
           cell(r.need?fmt(r.need):"—");cell(fmt(r.gap),"",r.gap?"short":"");
         }
-        const [day,time]=stamp(r.countedAt).split(" ");
+        const [day,time]=r.countedAt?.length===10?[r.countedAt,"期初"]:stamp(r.countedAt).split(" ");
         cell(day,time);
         if(overview)continue;
         const input=el("input");

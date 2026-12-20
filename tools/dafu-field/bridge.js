@@ -23,6 +23,71 @@ function fieldBridge() {
     const table=equipment.models[model];
     return table?.use?equipment.models[table.use]:table;
   }
+  // The DS-gated catalog is an immutable, server-verified copy. Use it as
+  // the opening ledger, never as another receipt on refresh or on login.
+  const openings=new WeakMap();
+  async function openingFor(items){
+    if(openings.has(items))return openings.get(items);
+    const totals=new Map();
+    for(const p of items){
+      if(!candidate(p))continue;
+      const id=key(p), n=(totals.get(id)??0)+p.quantity;
+      if(!Number.isSafeInteger(p.quantity)||p.quantity<0||!Number.isSafeInteger(n))throw Error("期初數量格式有誤");
+      totals.set(id,n);
+    }
+    // Never silently rebase stock on a future catalog or changed quantities.
+    const bytes=new TextEncoder().encode(JSON.stringify([...totals]));
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    const digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+    if(digest!=="55e62492d09eaaea367f900d0f4a16389f7027de71e2139970c43b6ecf986d4a")
+      throw Error("期初清冊與確認的版本不符，請先核對資料");
+    const event={direction:"count",opening:true,at:"2026-12-20",by:"系統期初",note:"首次盤點 · 採購單入庫量",
+      lines:[...totals].map(([id,n])=>[id,n,null])};
+    openings.set(items,event);
+    return event;
+  }
+  async function stockState(plan,copy,history=false){
+    if(plan.events.some(e=>e.opening)||!copy.items.some(p=>p.quantity!=null))return plan;
+    const opening=await openingFor(copy.items);
+    // Before the first physical count V9 reports net movements, even when
+    // known=false. After a count it reports the absolute balance. Preserve
+    // revision numbers so a stale physical count cannot overwrite a movement.
+    const balances={...plan.balances};
+    for(const [id,n] of opening.lines){
+      const b=balances[id];
+      if(!b?.countedAt)balances[id]={...b,value:n+(b?.value??0),known:true,countedAt:opening.at};
+    }
+    return {...plan,balances,events:history?countHistory(plan,copy,opening):plan.events};
+  }
+  function countHistory(plan,copy,opening){
+    // Only a first physical count needs its original balance rebased. V9
+    // stores null for that original when only equipment has moved. Recover
+    // those movements from the pinned model, excluding holds and pickup.
+    const before=new Map(opening.lines.map(([id,n])=>[id,n]));
+    const models=new Map(plan.machines.map(row=>[row.machine,row.model]));
+    const history=[opening];
+    for(const e of plan.events.slice().reverse()){
+      if(e.direction==="count"){
+        const lines=e.lines.map(([id,n,old])=>{
+          const original=before.has(id)?before.get(id):old;
+          before.delete(id);
+          return [id,n,original];
+        });
+        history.push({...e,lines});
+      }else if(e.direction==="inbound"){
+        const id=key(e);
+        if(before.has(id))before.set(id,before.get(id)+e.quantity);
+      }else if(e.kind==="equipment"&&e.quantity&&["prepare","cancel"].includes(e.direction)){
+        const rows=tableFor(models.get(e.machine),copy.equipment).rows;
+        const sign=e.direction==="prepare"?-1:1;
+        for(const [part,,unit,n,,flag] of rows){
+          const id=part+"|"+unit;
+          if(flag!=="hold"&&before.has(id))before.set(id,before.get(id)+sign*n);
+        }
+      }
+    }
+    return history.reverse();
+  }
   // Only the drawing and catalog join is shared. A refreshed catalog supplies
   // new table objects, and a machine's shipment and balances never enter here.
   const templates=new WeakMap();
@@ -106,10 +171,10 @@ function fieldBridge() {
         return copy;
       });
       const [state,copy]=await Promise.all([stateRead,copyRead]);
-      return byMachine(state,copy,payload);
+      return byMachine(await stockState(state,copy),copy,payload);
     }
     const [state,copy]=await Promise.all([plan(),catalog()]);
-    if(action==="inventory")return inventory(state,copy);
+    if(action==="inventory")return inventory(await stockState(state,copy,true),copy);
     if(action==="barcode"){
       const id=state.barcodes[payload.barcode];
       const part=partsMap(copy.items).get(id);
