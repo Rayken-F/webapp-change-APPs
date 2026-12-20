@@ -73,8 +73,23 @@ async function main(){
  await a.l("#field-part-filter").selectOption("hold");
  assert.equal(await a.l("#parts-rows tr").count(),33);
  await a.l("#field-part-filter").selectOption("drawing");
+ assert.deepEqual(await a.l(".parts-table th").allTextContents(),["料件編號／品名規格","需求量","剩餘庫存","數量核對"]);
+ await a.l("#parts-rows summary").first().evaluate(el=>el.scrollIntoView({block:"start"}));
+ await shot(a.page,"parts-list");
+ await a.l("#field-part-search").fill("no-such-part-number");
+ assert.equal(await a.l("#parts-rows td.empty").getAttribute("colspan"),"4");
  await a.l("#field-part-search").fill(part.partNumber);
  assert.match(await a.l("#parts-rows").innerText(),/100\s+充足/);
+ const summary=a.l("#parts-rows summary");
+ assert.deepEqual(await summary.locator("strong,small").allTextContents(),[part.partNumber,part.item,
+   part.fabrication+" · 追番 "+(part.tracking||"未填")]);
+ assert.equal(await a.l("#parts-rows td").count(),4);
+ await summary.press("Enter");
+ const details=a.l("#parts-rows details[open] > small");
+ assert.equal(await details.first().innerText(),"類別 · "+part.category);
+ assert.match(await details.last().innerText(),/^圖紙 · .+/);
+ await summary.click();
+ assert.equal(await a.l("#parts-rows details[open]").count(),0);
  await shot(a.page,"parts");
  const ship=async(client,kind,pallet)=>{
    await client.l("#ship-"+kind).click();
@@ -97,6 +112,10 @@ async function main(){
  const columns=await b.l("#parts-rows tr:first-child td:nth-last-child(-n+3)").evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().top));
  assert.equal(columns.length,3);assert.equal(new Set(columns).size,1);
  await shot(b.page,"parts-phone");
+ await b.l("#parts-rows summary").click();
+ await b.l("#parts-rows details[open] > small").first().waitFor();
+ await b.fits();
+ await b.l("#parts-rows summary").click();
  await b.l("#ship-equipment").click();await b.l("#ship-cancel").click();await b.l("#ship-cancel-confirm").click();
  await b.l("#parts-rows").filter({hasText:"充足"}).waitFor();
  await b.l("#ship-close").click();

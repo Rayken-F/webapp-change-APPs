@@ -4,12 +4,21 @@
 #return-to-portal{font-size:.85rem;padding:6px 13px}
 #warehouse-preview-note{flex:1 1 300px}
 #inventory-view .table-scroll {overflow:auto}
-#machine-browser .parts-table {min-width:945px}
-.parts-table td:first-child:not(.empty){min-width:0;max-width:145px;font-family:inherit}
-.parts-table td:nth-child(2){max-width:220px}
+#machine-browser .parts-table {min-width:0;table-layout:fixed}
+.parts-table th:first-child{width:49%;padding-inline-start:36px}
+.parts-table td:first-child:not(.empty){min-width:0;max-width:none;font-family:inherit}
 .parts-table td:nth-last-child(-n+3),.field-table td {font-variant-numeric:tabular-nums}
 #panel-parts summary {cursor:pointer}
 #panel-parts details small,.field-table td small {display:block;color:var(--muted);margin-top:4px;line-height:1.5}
+#parts-rows summary{display:grid;grid-template-columns:14px minmax(0,1fr);align-items:center;gap:10px;list-style:none;padding-block:3px}
+#parts-rows summary::-webkit-details-marker{display:none}
+#parts-rows summary::before{content:"›";font-size:1.4rem;text-align:center;color:var(--accent)}
+#parts-rows details[open] summary::before{transform:rotate(90deg)}
+#parts-rows summary strong{color:var(--focus);font-size:1rem}
+#parts-rows summary small{font-size:.84rem;font-weight:400}
+#parts-rows details>small{margin-inline-start:24px;line-height:1.5}
+#parts-rows tr:has(summary:is(:hover,:focus-visible)){background:rgba(218,193,247,.06)}
+#parts-rows summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
 .field-table td:first-child:not(.empty){font-family:inherit;max-width:260px}
 .field-table td input {width:96px;min-height:42px;padding:8px 10px}
 .field-table td:has(input){width:124px}
@@ -68,15 +77,10 @@
   :is(.parts-table,.field-table,.machine-table) td:not(.empty)::before{
     display:block;content:attr(data-label);font-size:.75rem;color:var(--muted);margin-bottom:4px;font-weight:400
   }
-  .parts-table td:nth-child(2),.field-table td:has(input){grid-column:span 6;max-width:none}
-  #machine-browser .parts-table td:not(.empty):nth-child(1){grid-area:2/1/3/4}
-  #machine-browser .parts-table td:not(.empty):nth-child(2){grid-area:3/1/4/7}
-  #machine-browser .parts-table td:not(.empty):nth-child(3){grid-area:1/1/2/5;font-weight:700}
-  #machine-browser .parts-table td:not(.empty):nth-child(4){grid-area:2/4/3/7}
-  #machine-browser .parts-table td:not(.empty):nth-child(5){grid-area:1/5/2/7}
-  #machine-browser .parts-table td:not(.empty):nth-child(6){grid-area:4/1/5/3;font-weight:700}
-  #machine-browser .parts-table td:not(.empty):nth-child(7){grid-area:4/3/5/5;font-weight:700}
-  #machine-browser .parts-table td:not(.empty):nth-child(8){grid-area:4/5/5/7;font-weight:700}
+  .field-table td:has(input){grid-column:span 6;max-width:none}
+  #parts-rows td:first-child:not(.empty){grid-column:1/-1}
+  #parts-rows td:first-child::before{display:none}
+  #parts-rows td[data-label]{grid-column:span 2;font-weight:700}
   .field-table td input{width:100%}
   .machine-link{padding:0;text-align:start;font-size:1rem;min-height:38px}
   .machine-table td:nth-child(2){align-content:center}

@@ -9,7 +9,7 @@
     details.hidden=!data.table;
     if(!data.table){
       hints.textContent=data.reuse?"流用機台只有單品，無設備需求。":"此機型尚未建檔。";
-      emptyRow(body,8,"無設備料件");
+      emptyRow(body,4,"無設備料件");
       return;
     }
     const {rows,missing,note,other}=data.table;
@@ -35,22 +35,24 @@
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
     const statusText=data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
     hints.textContent=statusText+"同料號、同單位共用庫存。顯示 "+filtered.length+" 筆。";
-    if(!filtered.length){emptyRow(body,8,"無符合的料件");return;}
+    if(!filtered.length){emptyRow(body,4,"無符合的料件");return;}
     const fragment=document.createDocumentFragment();
     for(const p of filtered){
       const tr=element("tr");
-      const values=[p.category,p.item,p.partNumber,p.fabrication,p.tracking||"—",p.expected??"—",p.available??"未盤點"];
-      const names=["類別","品名／規格","料件編號","製番代號","追番","需求量","剩餘庫存","數量核對"];
-      for(const [i,v] of values.entries()){
+      const detail=element("details"),summary=element("summary"),info=element("span");
+      info.append(element("strong",p.partNumber),element("small",p.item),
+        element("small",(p.fabrication||"—")+" · 追番 "+(p.tracking||"未填")));
+      summary.append(info);
+      detail.append(summary,element("small","類別 · "+(p.category||"未填")));
+      if(p.source)detail.append(element("small","圖紙 · "+p.source));
+      tr.insertCell().append(detail);
+      for(const [label,value] of [["需求量",p.expected??"—"],["剩餘庫存",p.available??"未盤點"]]){
         const cell=tr.insertCell();
-        cell.dataset.label=names[i];
-        if(i===1 && p.source){
-          const d=element("details");
-          d.append(element("summary",v),element("small",p.source));cell.append(d);
-        }else cell.textContent=v;
+        cell.dataset.label=label;
+        cell.textContent=value;
       }
       const status=tr.insertCell();
-      status.dataset.label=names[7];
+      status.dataset.label="數量核對";
       status.append(element("span",labels[p.status],"parts-state "+p.status));
       fragment.append(tr);
     }

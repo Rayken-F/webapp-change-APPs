@@ -83,6 +83,8 @@ function render(){
             </div>
             <details id="field-drawing" hidden></details>
             <p id="parts-status"`);
+  html=change(html,segment(html,'<th scope="col">類別</th><th scope="col">品名／規格</th>','<th scope="col">需求量</th>'),
+    '<th scope="col">料件編號／品名規格</th>');
   const issueStart='    <main class="workspace machine-workspace issue-workspace"';
   html=change(html,segment(html,issueStart,'\n  </div>\n</body>'),
     segment(portal,issueStart,'    <main class="workspace machine-workspace" id="inventory-view"')+field("stock.html"));
