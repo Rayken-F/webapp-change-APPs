@@ -1093,6 +1093,21 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-table td:has(input){width:124px}
 .field-table td strong{font-weight:600}
 .field-table th{white-space:nowrap}
+.field-table summary{width:fit-content;color:var(--focus);cursor:pointer;padding:5px 0;font-size:.83rem}
+.field-table details small{overflow-wrap:anywhere}
+#history-count{margin-top:10px}
+@media(min-width:721px){
+  .field-table[data-view="stock-view"]{table-layout:fixed;min-width:0}
+  .field-table[data-view="stock-view"] :is(th,td){white-space:normal;padding-inline:8px}
+  .field-table[data-view="stock-view"] th:nth-child(1){width:20%}
+  .field-table[data-view="stock-view"] th:nth-child(2){width:17%}
+  .field-table[data-view="stock-view"] th:nth-child(3){width:12%}
+  .field-table[data-view="stock-view"] th:nth-child(4){width:11%}
+  .field-table[data-view="stock-view"] th:nth-child(6){width:11%}
+  .field-table[data-view="stock-view"] th:nth-child(7){width:8%}
+  .field-table[data-view="stock-view"] th:nth-child(8){width:11%}
+  .field-table[data-view="stock-count"] :is(th,td){white-space:normal;padding-inline:8px}
+}
 .field-controls,.field-switch,#count-bar {display:flex;align-items:center;gap:10px}
 .field-switch{margin-bottom:12px;flex-wrap:wrap}
 .field-switch [aria-pressed=true]{background:var(--violet-fill);color:#fff;border-color:#aa8be3}
@@ -1127,6 +1142,11 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-controls{display:grid;grid-template-columns:1fr}
   .field-switch{gap:6px}
   .field-switch button{padding:7px;flex:1;font-size:.86rem}
+  #inventory-view .field-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #inventory-view .field-switch button{padding-inline:2px;min-width:0}
+  @media(max-width:360px){
+    #inventory-view .field-switch{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   .warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:#292240;border-radius:0;box-shadow:none}
   #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
@@ -1164,6 +1184,8 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .machine-table td:nth-child(6)::before{content:"單品狀態"}
   .field-table tr{grid-template-columns:repeat(6,minmax(0,1fr))}
   .field-table td:first-child:not(.empty){grid-column:span 6}
+  .field-table[data-view="stock-view"] td:nth-child(2){grid-column:span 6}
+  .field-table[data-view="stock-count"] td:has(input){grid-column:span 3}
   #ship-form input,.field-controls :is(input,select),.field-table input{font-size:16px}
 }
 </style></head>
@@ -1657,13 +1679,14 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
       </header>
       <div class="field-switch">
         <button type="button" class="secondary-btn" id="stock-view" aria-pressed="true">庫存總覽</button>
+        <button type="button" class="secondary-btn" id="stock-count" aria-pressed="false">庫存盤點</button>
         <button type="button" class="secondary-btn" id="stock-history" aria-pressed="false">盤點紀錄</button>
         <button type="button" class="secondary-btn" id="stock-purchase" aria-pressed="false">料件資料庫</button>
       </div>
       <div class="card">
         <div class="field-stats" id="stock-stats"></div>
         <div class="machine-search">
-          <label for="inventory-search">搜尋料號、品名、製番、追番或採購單</label>
+          <label for="inventory-search">搜尋料號、品名、專案、製番、追番或採購單</label>
           <div class="field-controls">
             <input id="inventory-search" type="search" autocomplete="off" placeholder="可用空格組合搜尋">
             <select id="stock-filter" aria-label="庫存狀態">
@@ -1673,6 +1696,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
             </select>
           </div>
           <p id="stock-help" class="machine-note"></p>
+          <button type="button" class="secondary-btn" id="history-count" hidden>前往庫存盤點</button>
           <p class="machine-note" id="inventory-status" role="status"></p>
         </div>
         <div class="table-scroll" tabindex="0" role="region" aria-label="庫存 Parts 清冊">
@@ -2949,12 +2973,34 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
 window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
   const api=window.fieldWarehouse,account=api.getSessionContext().profile.user.account;
   const body=$("inventory-rows"),status=$("inventory-status"),search=$("inventory-search"),filter=$("stock-filter");
-  const dialog=$("count-dialog"),draft=new Map(),views=["stock-view","stock-history","stock-purchase"];
+  const dialog=$("count-dialog"),draft=new Map(),views=["stock-view","stock-count","stock-history","stock-purchase"];
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",dateStyle:"short",timeStyle:"short"});
   const fmt=n=>n==null?"—":n.toLocaleString("zh-TW");
   const stamp=at=>at?date.format(new Date(at)):"未盤點";
   const size=30;
   let data,page=0,mode=views[0],busy=false,work,reviewLines;
+  async function snapshotProject(items){
+    // The 0.9.0 copy omitted source column L. In this exact copy only, all
+    // 947 L values were verified equal to the spec of purchase row 906.
+    // Keep the name in the authorized response, not the public page.
+    if(items.length!==947 || !crypto.subtle || items.some(p=>p.projectName||p.project))return "";
+    const verifiedCopy="/6KVfi1kYvxMEizlnWJrl8WEkMURoFWOg/XvyuQYNCA=";
+    const fields=items.map(p=>[p.purchase,p.line,p.partNumber,p.fabrication,p.tracking,p.spec]);
+    const bytes=new TextEncoder().encode(JSON.stringify(fields));
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    return btoa(String.fromCharCode(...new Uint8Array(hash)))===verifiedCopy ? items[905].spec : "";
+  }
+  function references(row,terms){
+    // Show the matching order first, then collapse duplicate job/track pairs.
+    const score=p=>terms.filter(t=>[p.fabrication,p.tracking,p.purchase].join(" ").toUpperCase().includes(t)).length;
+    const orders=terms.length?[...row.orders].sort((a,b)=>score(b)-score(a)):row.orders;
+    const unique=new Map();
+    for(const p of orders){
+      const pair=JSON.stringify([p.fabrication,p.tracking]);
+      if(!unique.has(pair))unique.set(pair,p);
+    }
+    return [...unique.values()];
+  }
   const summary=() => {
     const {rows,pending}=data;
     const shortage=rows.filter(r=>r.gap>0), unknown=rows.filter(r=>r.available===null);
@@ -2967,25 +3013,30 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     }
   };
   function syncBar(){
-    $("count-bar").hidden=!draft.size || mode!==views[0];
+    $("count-bar").hidden=!draft.size || mode!=="stock-count";
     $("count-review").textContent="核對盤點（"+draft.size+"）";
   }
   function render(){
     if(!data)return;
     summary();
     syncBar();
-    const inventory=mode===views[0],history=mode===views[1];
+    const overview=mode==="stock-view",counting=mode==="stock-count",history=mode==="stock-history";
+    const inventory=overview||counting;
     filter.hidden=!inventory;
+    $("history-count").hidden=!history;
+    body.closest("table").dataset.view=mode;
     const terms=search.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
-    const columns=inventory?["料件編號／品名規格","單位","剩餘庫存","未出貨需求","短缺量","上次盤點","實盤數量"]:
+    const columns=overview?["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]:
+      counting?["料件編號／品名規格","製番／追番","單位","剩餘庫存","上次盤點","實盤數量","差異"]:
       history?["料件編號","原結餘","實盤數","差異","盤點時間","登錄人","備註"]:
         ["料件編號／品名規格","大類／類型","製番／追番","採購單號／項次","採購量"];
     $("stock-head").replaceChildren(...columns.map(label=>el("th",label)));
-    $("stock-help").textContent=inventory?
-      "待盤點表示尚無結餘。未出貨需求僅計入有確定用量的設備料。實盤填總數，空白略過，0 表示沒有庫存。":
-      history?"盤點以台灣時間顯示。":"採購量僅供核對，收貨後才透過入料 KEY IN 入帳。";
+    $("stock-help").textContent=overview?
+      "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
+      counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
+      history?"僅列出已確認的盤點，時間以台灣時區顯示。":"採購量僅供核對，收貨後才透過入料 KEY IN 入帳。";
     const list=inventory?data.rows:history?data.events.filter(e=>e.direction==="count").flatMap(e=>
-      e.lines.map(([key,value,original])=>({...e,key,partNumber:key.split("|")[0],value,original}))):data.purchases;
+      e.lines.map(([key,value,original])=>({...data.byKey.get(key),...e,key,partNumber:key.split("|")[0],value,original}))):data.purchases;
     const matches=list.filter(r=>{
       if(inventory){
         if(filter.value==="short" && !r.gap)return false;
@@ -2993,8 +3044,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         if(["due","late"].includes(filter.value)&&r.countedAt && Date.now()-Date.parse(r.countedAt)<
           (filter.value==="due"?7:14)*86400000)return false;
       }
-      const text=[r.partNumber,r.item,r.type,r.spec,r.category,r.tracking,r.fabrication,r.purchase,r.note,
-        ...(r.orders||[]).map(p=>[p.purchase,p.fabrication,p.tracking].join(" "))].join(" ").toUpperCase();
+      const text=[r.partNumber,r.item,r.type,r.spec,r.category,r.tracking,r.fabrication,r.purchase,r.note,r.by,r.projectName||r.project||data.project,
+        ...(r.orders||[]).map(p=>[p.item,p.purchase,p.fabrication,p.tracking,p.projectName||p.project].join(" "))].join(" ").toUpperCase();
       return terms.every(t=>text.includes(t));
     });
     if(inventory)matches.sort((a,b)=>Number(b.gap>0)-Number(a.gap>0)||a.partNumber.localeCompare(b.partNumber));
@@ -3024,22 +3075,48 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       }
       cell(r.partNumber,r.item);
       if(inventory){
-        cell(r.unit);
-        cell(r.available===null?"待盤點":fmt(r.available),r.available===null && r.net?"異動 "+fmt(r.net):"",
+        if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
+        const [first,...others]=references(r,terms);
+        const tracking=p=>"追番 "+(p.tracking||"—");
+        const job=cell(first.fabrication||"—",tracking(first));
+        if(others.length){
+          const more=el("details");
+          more.append(el("summary","另 "+others.length+" 組"));
+          for(const p of others)more.append(el("small",(p.fabrication||"—")+" · "+tracking(p)));
+          job.append(more);
+        }
+        if(overview){
+          const names=new Set(r.orders.map(p=>p.projectName||p.project||data.project||"未提供"));
+          cell([...names].join("、"));
+        }else cell(r.unit);
+        const note=r.available===null && r.net?"異動 "+fmt(r.net):"";
+        cell(r.available===null?"待盤點":fmt(r.available),[note,overview?r.unit:""].filter(Boolean).join(" "),
           r.available===null?"hold":r.gap?"short":"ok");
-        cell(r.need?fmt(r.need):"—");cell(fmt(r.gap),"",r.gap?"short":"");cell(stamp(r.countedAt));
+        if(overview){
+          cell(r.need?fmt(r.need):"—");cell(fmt(r.gap),"",r.gap?"short":"");
+        }
+        const [day,time]=stamp(r.countedAt).split(" ");
+        cell(day,time);
+        if(overview)continue;
         const input=el("input");
         input.type="text";input.inputMode="numeric";input.maxLength=9;input.autocomplete="off";
-        input.setAttribute("aria-label",r.partNumber+" 實盤數量");
+        input.setAttribute("aria-label",r.partNumber+" "+r.unit+" 實盤數量");
         input.value=draft.get(r.key)?.text||"";input.placeholder="未填";
+        const c=cell("");c.replaceChildren(input);
+        const difference=cell("");
+        function showDifference(){
+          const stale=draft.has(r.key)&&draft.get(r.key).row.revision!==r.revision;
+          difference.textContent=stale?"已異動，請重新輸入":!/^\d{1,9}$/.test(input.value)?"—":
+            r.available===null?"首次":fmt(Number(input.value)-r.available);
+          difference.classList.toggle("short",stale);
+        }
+        showDifference();
         input.oninput=()=>{
           work=null;
           if(input.value==="")draft.delete(r.key);
           else draft.set(r.key,{row:r,text:input.value});
-          syncBar();
+          showDifference();syncBar();
         };
-        const c=cell("");c.replaceChildren(input);
-        if(draft.has(r.key)&&draft.get(r.key).row.revision!==r.revision)c.append(el("small","已異動，請重新輸入","short"));
       }else{
         cell(r.category,r.type+" · "+r.spec);cell(r.fabrication,r.tracking?"追番 "+r.tracking:"");
         cell(r.purchase,"項次 "+r.line);cell(fmt(r.quantity),r.unit);
@@ -3050,7 +3127,12 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     if(busy)return;
     busy=true;$("inventory-refresh").disabled=true;
     status.textContent="正在讀取共用庫存…";
-    try{ data=await request("inventory",{force},new AbortController());render(); }
+    try{
+      const result=await request("inventory",{force},new AbortController());
+      const project=await snapshotProject(result.purchases);
+      data={...result,project,byKey:new Map(result.rows.map(r=>[r.key,r]))};
+      render();
+    }
     catch(error){status.textContent=error.message+"。請按「更新清冊」。";}
     finally{busy=false;$("inventory-refresh").disabled=false;}
   }
@@ -3059,6 +3141,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     for(const id of views)$(id).setAttribute("aria-pressed",String(id===view));
     render();
   };
+  $("history-count").onclick=()=>$("stock-count").click();
   search.oninput=filter.onchange=()=>{page=0;render();};
   $("inventory-prev").onclick=()=>{page--;render();};
   $("inventory-next").onclick=()=>{page++;render();};
@@ -3073,7 +3156,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     let error=draft.size>100?"一次最多盤點 100 個料號。":"";
     for(const [key,{row,text}] of draft){
       if(!/^\d{1,9}$/.test(text))error=row.partNumber+" 請填 0 或正整數。";
-      if(row.revision!==data.rows.find(x=>x.key===key)?.revision)error=row.partNumber+" 結餘已異動，請再盤點並重新輸入。";
+      if(row.revision!==data.byKey.get(key)?.revision)error=row.partNumber+" 結餘已異動，請再盤點並重新輸入。";
       lines.push({key,quantity:Number(text),revision:row.revision});
       list.append(el("li",row.partNumber+"　"+(row.available??"待盤點")+" → "+text+" "+row.unit));
     }
@@ -3099,7 +3182,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       }
       draft.clear();work=null;note.value="";dialog.close();syncBar();
       await load(false);
-      status.textContent="盤點已儲存。"+status.textContent;
+      status.textContent="盤點已儲存，可到「盤點紀錄」查看。"+status.textContent;
     }catch(error){$("count-message").textContent=error.message+" 請先更新清冊，核對盤點紀錄。";}
     finally{back.disabled=note.disabled=sending=false;}
   };
