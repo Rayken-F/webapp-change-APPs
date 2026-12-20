@@ -95,18 +95,46 @@ async function main(){
  assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
  await a.l("#back-to-machines").click();
  await a.l("#machine-search").fill("");
- for(const device of [a,b]){
-   await device.menu("issues");
-   await device.l("#issue-view").evaluate(()=>window.scrollTo(0,400));
-   const layout=await device.l("#issue-view .issue-tabs").evaluate(tabs=>{
+ async function checkPinned(tabs){
+   const layout=await tabs.evaluate(group=>{
+     window.scrollTo(0,650);
      const header=document.querySelector(".warehouse-header");
      const pinned=innerWidth<=720?document.getElementById("warehouse-menu"):header;
-     return [tabs.getBoundingClientRect().top-pinned.getBoundingClientRect().bottom,
-       getComputedStyle(header.parentElement).backgroundImage,getComputedStyle(header).backdropFilter];
+     const buttons=[...group.querySelectorAll("button")].filter(b=>b.offsetWidth);
+     const rect=group.getBoundingClientRect();
+     return {gap:rect.top-pinned.getBoundingClientRect().bottom,
+       endPadding:rect.right-buttons.at(-1).getBoundingClientRect().right,
+       fits:rect.left>=0&&rect.right<=innerWidth&&buttons.every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1),
+       background:getComputedStyle(header.parentElement).backgroundImage,blur:getComputedStyle(header).backdropFilter};
    });
-   assert.ok(Math.abs(layout[0])<1);
-   assert.equal(layout[1],"none");
-   assert.match(layout[2],/blur/);
+   assert.ok(Math.abs(layout.gap-8)<1,JSON.stringify(layout));
+   assert.ok(Math.abs(layout.endPadding-5)<1);
+   assert.ok(layout.fits);
+   assert.equal(layout.background,"none");
+   assert.match(layout.blur,/blur/);
+ }
+ for(const device of [a,b]){
+   await device.menu("issues");
+   const issues=device.l("#issue-view .issue-tabs");
+   await checkPinned(issues);
+   for(const id of ["issue-tab-records","issue-tab-workbench"]){
+     await device.l("#"+id).click();
+     const gap=await issues.evaluate(el=>{
+       const panel=el.parentNode.querySelector('[role="tabpanel"]:not([hidden])');
+       return panel.getBoundingClientRect().top-el.getBoundingClientRect().bottom;
+     });
+     assert.ok(Math.abs(gap-10)<1,id+" panel gap "+gap);
+   }
+   await device.menu("inventory");
+   await device.l("#inventory-rows strong").first().waitFor();
+   const group=device.l("#inventory-view .field-switch");
+   await checkPinned(group);
+   for(const id of ["stock-count","stock-history","stock-view"]){
+     await device.l("#"+id).click();
+     const gap=await group.evaluate(el=>el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);
+     assert.ok(Math.abs(gap-10)<1,id+" panel gap "+gap);
+     await checkPinned(group);
+   }
    await device.menu("machines");
  }
  await a.menu("inventory");

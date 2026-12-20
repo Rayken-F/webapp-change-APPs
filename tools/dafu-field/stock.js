@@ -158,10 +158,17 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     catch(error){status.textContent=error.message+"。請按「更新清冊」。";}
     finally{busy=false;$("inventory-refresh").disabled=false;}
   }
+  const tabs=$("stock-view").parentElement;
+  const panel=tabs.nextElementSibling;
+  if(window.ResizeObserver)new ResizeObserver(()=>{
+    if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
+  }).observe(tabs);
   for(const view of views)$(view).onclick=()=>{
+    const pinned=tabs.getBoundingClientRect().top<=parseFloat(getComputedStyle(tabs).top)+1;
     mode=view;page=0;
     for(const id of views)$(id).setAttribute("aria-pressed",String(id===view));
     render();
+    if(pinned)panel.scrollIntoView({block:"start"});
   };
   $("history-count").onclick=()=>$("stock-count").click();
   search.oninput=filter.onchange=()=>{page=0;render();};
