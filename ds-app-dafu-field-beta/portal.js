@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.9.0"; // Backend contract. Machine and parts queries are joined in memory.
+  const VERSION = "0.9.1"; // Backend contract. Machine and parts queries are joined in memory.
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbzdZFbOqZWQoS7k-ZIz0WMaeOyoAdMf6TI2OTT2SP83VsqdU2kT8OON3irqi5R-x342";
   const cfg = window.DS_PORTAL_CONFIG;
@@ -19,6 +19,10 @@
     COPY_HEADER:"測試副本的分頁或欄位已變更，請聯絡管理員。",
     COPY_DATA:"測試副本的筆數或資料格式不符，請聯絡管理員。",
     CAPACITY:"測試帳空間或單筆容量不足，請縮小批次或聯絡管理員。",
+    LEDGER:"庫存帳本資料未通過檢查，已暫停操作。請通知管理員。",
+    MIGRATION:"測試帳本與前一版的異動不同，請通知管理員。",
+    RECEIPT:"請核對機番、條碼、料號及數量。這批資料仍保留在本機。",
+    BARCODE:"條碼已綁定其他料號。這批資料仍保留在本機。",
     JOURNAL:"庫存紀錄不連續，請聯絡管理員。",
     NO_BOM:"此機台沒有可扣庫的設備用量。",
     COUNT:"請核對料號與實盤整數，零件可填 0。",
@@ -52,7 +56,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=090";
+  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -149,7 +153,7 @@
       if (!response.ok) throw failure("BACKEND");
       const data = await response.json();
       if (data?.version !== VERSION) throw failure("INVALID");
-      if (data.ok !== true) throw failure(data.code);
+      if (data.ok !== true) throw Object.assign(failure(data.code),{badRow:data.badRow});
       const user=data.user;
       if (!user || typeof user.account !== "string" || !user.account.trim() ||
           !["OPERATOR","MANAGER"].includes(user.role) || data.canReview !== (user.role==="MANAGER"))
@@ -159,7 +163,7 @@
       s.checkedAt=Date.now();
       return data;
     } catch (err) {
-      throw failure(controller.signal.aborted ? "TIMEOUT" : err?.code);
+      throw Object.assign(failure(controller.signal.aborted ? "TIMEOUT" : err?.code),{badRow:err?.badRow});
     } finally {
       clearTimeout(timeout);
       requests.delete(controller);
@@ -195,6 +199,7 @@
         (t.plan ? "權限與機台清單 " : "倉管驗證 ")+seconds(t.menu-t.verified),
       "到工作台 "+seconds(t.menu-t.start)
     ];
+    if (t.lastWrite) lines.push(t.lastWrite.kind+" · 雲端確認 "+wait(t.lastWrite.ms));
     if (t.machineAt) lines.push("進入倉儲到機台顯示 "+wait(t.machineAt-t.enter));
     if (t.catalogAt) {
       lines.push("點選料件到可查詢 "+wait(t.catalogAt-t.catalogClick));
@@ -247,6 +252,18 @@
     try { valid(session); } catch(err) { return logout(err.message); }
     void revalidate(session).catch(()=>{});
   }
+  function unpackPlan(data,previous) {
+    if(!Array.isArray(data.machines) || !Array.isArray(data.stock) || !Number.isSafeInteger(data.sequence) ||
+      (data.base!==null && data.base!==previous?.sequence))throw failure("INVALID");
+    const balances=data.base===null?{}:{...previous.balances};
+    for(const [part,unit,value,countedAt,revision] of data.stock){
+      if(!part || !unit || !Number.isSafeInteger(value) || !Number.isSafeInteger(revision))throw failure("INVALID");
+      balances[part+"|"+unit]={value,countedAt,revision,known:true};
+    }
+    if(Object.keys(balances).length!==412)throw failure("LEDGER");
+    const {stock,bundle,results,ack,...plan}=data;
+    return {...plan,balances};
+  }
   async function authenticate(mode) {
     if (waiting) return;
     if (session) {
@@ -296,8 +313,7 @@
       // must not prevent access to the other views or grant access on its own.
       let data;
       s.cache=new Map();
-      const plan=query(s,"plan");
-      if (mode==="login") preloadCatalog(s,epoch);
+      const plan=query(s,"plan",{bundle:!navigator.connection?.saveData});
       try { data=await plan; }
       catch(err) {
         if (epoch!==generation || !err.code.startsWith("COPY_")) throw err;
@@ -306,10 +322,13 @@
       if (epoch!==generation) return;
       const {user}=data;
       Object.assign(s,{account:user.account,role:user.role,displayName:user.displayName || user.account});
-      // A fast preload could have finished before the role was known.
-      const early=s.cache.get("catalog")?.value;
-      if (early) requireIdentity(s,early.user);
-      if (mode!=="login") preloadCatalog(s,epoch);
+      if(data.bundle){
+        const {fields,rows,equipment,distinct}=data.bundle;
+        if(!Array.isArray(fields)||!Array.isArray(rows)||!equipment)throw failure("COPY_DATA");
+        const items=rows.map(row=>Object.fromEntries(fields.map((key,i)=>[key,row[i]])));
+        s.cache.set("catalog",{value:{items,equipment,distinct,user},at:s.checkedAt});
+      }else preloadCatalog(s,epoch);
+      if(data.machines)data=unpackPlan(data,null);
       s.timing={start,verified,direct:mode==="login",plan:Array.isArray(data.machines),menu:performance.now()};
       session=s;
       if (s.timing.plan) {
@@ -348,8 +367,20 @@
     async function action(account,op,body) {
       if (!active() || account!==s.account) throw failure("SESSION");
       try {
-        const result=await query(s,op,{...body,account:s.account,role:s.role});
+        // Each reply is relative to its own immutable starting snapshot. An
+        // overlapping refresh may have advanced the session in the meantime.
+        const previous=s.latestPlan, started=performance.now();
+        const stock=["plan","move","receive"].includes(op);
+        const result=await query(s,op,{...body,account:s.account,role:s.role,since:stock?previous?.sequence:undefined});
         if (!active()) throw failure("SESSION");
+        if(stock){
+          const view=unpackPlan(result,previous);
+          if(op!=="plan"){
+            s.timing.lastWrite={kind:op==="receive"?"入料 "+body.rows.length+" 筆":body.work.action==="count"?"盤點":"出貨／提貨",ms:performance.now()-started};
+            showTimings(s.timing);
+          }
+          return {...view,ack:result.ack,results:result.results};
+        }
         return result;
       } catch(error) {
         if (active() && invalidSession(error)) logout(error.message);
@@ -405,6 +436,10 @@
       getSessionContext:()=>active() ? {token:true,version:VERSION,profile:{
         user:{account:s.account,displayName:s.displayName,role:s.role},permissions:{dafu_warehouse_enabled:true}
       }} : null,
+      async ledger(account,op,params) {
+        if(!["log","counts","barcode"].includes(op))throw failure("REQUEST");
+        return action(account,op,params);
+      },
       async readCopy(account,kind,force=false) {
         if (!["plan","catalog"].includes(kind)) throw failure("INVALID");
         return read(account,kind,force);
@@ -429,7 +464,10 @@
           return {results:data.results};
         } catch(error) {
           s.cache.delete("plan");
-          if(error.code==="CAPACITY") return {results:rows.map(row=>({id:row.id,state:"retry",message:error.message}))};
+          if(Number.isInteger(error.badRow) && error.badRow>=0 && error.badRow<rows.length)
+            return {results:rows.map((row,i)=>({id:row.id,state:i===error.badRow?"error":"retry",
+              message:i===error.badRow?error.message:"整批尚未入帳。請先核對異常列，再按「立即同步」送出其餘資料。"}))};
+          if(["CAPACITY","RECEIPT","BARCODE","CONFLICT","INPUT","LEDGER"].includes(error.code)) return {results:rows.map(row=>({id:row.id,state:"retry",message:error.message}))};
           throw error;
         }
       },
