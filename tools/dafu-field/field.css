@@ -24,6 +24,21 @@
 .field-table td:has(input){width:124px}
 .field-table td strong{font-weight:600}
 .field-table th{white-space:nowrap}
+.field-table summary{width:fit-content;color:var(--focus);cursor:pointer;padding:5px 0;font-size:.83rem}
+.field-table details small{overflow-wrap:anywhere}
+#history-count{margin-top:10px}
+@media(min-width:721px){
+  .field-table[data-view="stock-view"]{table-layout:fixed;min-width:0}
+  .field-table[data-view="stock-view"] :is(th,td){white-space:normal;padding-inline:8px}
+  .field-table[data-view="stock-view"] th:nth-child(1){width:20%}
+  .field-table[data-view="stock-view"] th:nth-child(2){width:17%}
+  .field-table[data-view="stock-view"] th:nth-child(3){width:12%}
+  .field-table[data-view="stock-view"] th:nth-child(4){width:11%}
+  .field-table[data-view="stock-view"] th:nth-child(6){width:11%}
+  .field-table[data-view="stock-view"] th:nth-child(7){width:8%}
+  .field-table[data-view="stock-view"] th:nth-child(8){width:11%}
+  .field-table[data-view="stock-count"] :is(th,td){white-space:normal;padding-inline:8px}
+}
 .field-controls,.field-switch,#count-bar {display:flex;align-items:center;gap:10px}
 .field-switch{margin-bottom:12px;flex-wrap:wrap}
 .field-switch [aria-pressed=true]{background:var(--violet-fill);color:#fff;border-color:#aa8be3}
@@ -58,6 +73,11 @@
   .field-controls{display:grid;grid-template-columns:1fr}
   .field-switch{gap:6px}
   .field-switch button{padding:7px;flex:1;font-size:.86rem}
+  #inventory-view .field-switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  #inventory-view .field-switch button{padding-inline:2px;min-width:0}
+  @media(max-width:360px){
+    #inventory-view .field-switch{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
   .warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:#292240;border-radius:0;box-shadow:none}
   #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
@@ -95,5 +115,7 @@
   .machine-table td:nth-child(6)::before{content:"單品狀態"}
   .field-table tr{grid-template-columns:repeat(6,minmax(0,1fr))}
   .field-table td:first-child:not(.empty){grid-column:span 6}
+  .field-table[data-view="stock-view"] td:nth-child(2){grid-column:span 6}
+  .field-table[data-view="stock-count"] td:has(input){grid-column:span 3}
   #ship-form input,.field-controls :is(input,select),.field-table input{font-size:16px}
 }
