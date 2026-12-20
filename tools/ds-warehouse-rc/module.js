@@ -1,4 +1,4 @@
-  const MODULE="./warehouse.html?v=091&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-ds&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -11,9 +11,10 @@
     if (!current(s)) throw failure("SESSION");
   }
   function visible() {
-    return !!frame && !$("moduleModule").classList.contains("hidden");
+    return !!frame && !frame.classList.contains("hidden") && !$("moduleModule").classList.contains("hidden");
   }
   function status(message,mode){
+    host.status?.(message,mode);
     $("fieldStatus").textContent=message;
     button.disabled=mode!=="ready";
     button.hidden=mode==="denied"||mode==="unavailable";
@@ -56,7 +57,12 @@
   }
   function failed(s,error) {
     if (s!==session) return;
-    if (error.code==="SESSION") return host.expired();
+    if (error.code==="SESSION" && host.expired) return host.expired();
+    if (error.code==="DENIED"||error.code==="ROLE") {
+      logout(error.message);
+      host.status?.(error.message,"unavailable");
+      return;
+    }
     if (invalidSession(error)) return logout(error.message);
     // A temporary outage keeps the active module, draft and local queue intact.
     s.checkedAt=0;

@@ -1,5 +1,5 @@
 "use strict";
-// Generate only the integration RC. Keep DS authentication, session renewal,
+// Generate the integration RC and the pinned warehouse module for DS. Keep DS authentication, session renewal,
 // layout and the warehouse data contract in sync with their shipped sources.
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
 const root=path.join(__dirname,".."), dest=path.join(root,"ds-app-warehouse-rc");
@@ -15,15 +15,15 @@ function change(s,from,to){
   assert(s.includes(from),from);
   return s.replace(from,()=>to);
 }
-function output(name,value){
-  const file=path.join(dest,name);
+function output(name,value,dir=dest){
+  const file=path.join(dir,name);
   if(process.argv.includes("--check")) assert(fs.readFileSync(file,"utf8")===value,name+" needs rebuilding");
   else fs.writeFileSync(file,value);
 }
 function shell(){
   // Preserve the original DS auth transport and lifecycle. Only home reads
   // are enabled here. No production edit controls, sync calls or service worker.
-  const app=ds("app.js");
+  const app=ds("app.js").replace(/^  .*\/\/ Warehouse 091\n/gm,"");
   let out=segment(app,'"use strict";',"const oqcPreparation=")
     + segment(app,"function showLoading(","function getToken(")
     + rc("session.js")
@@ -92,9 +92,9 @@ function page(){
     .replace(/(href|src)="(?:\.\/)?(icons\/|app\.css|shell-ux|rt-schedule-|config\.js|auth-)/g,'$1="../ds-app/$2');
   s=change(s, '  <title>鼎世工作台</title>',rc("head.html"));
   s=change(s,'</head>','  <link rel="stylesheet" href="./rc.css?v=091">\n</head>');
-  s=change(s,'<script src="app.js?v=20261004-rt-schedule-p2"></script>',`<script src="./warehouse.js?v=091"></script>
-  <script src="./app.js?v=091"></script>`);
-  s=change(s,'日報、Grinding WIP、戰情與現場需求，統一從這裡進入。','大福倉儲整合測試 · 0.9.1');
+  s=change(s,'<script src="app.js?v=20261004-rt-schedule-p2-wh091"></script>',`<script src="./warehouse.js?v=091-ds"></script>
+  <script src="./app.js?v=091-ds"></script>`);
+  s=change(s,'日報、Grinding WIP、戰情與現場需求，統一從這裡進入。','鼎世倉儲管理整合測試 · 0.9.1');
   s=change(s,'DING SHIH SYSTEM','DING SHIH　/　測試版');
   s=change(s,'工作台 AUTH-K10 / LAYOUT-K8 / OQC-K9 · 20260921','使用 DS 帳號。入料與盤點共用現場 BETA 測試帳。');
   s=change(s,'<button id="retrySessionBtn"', '<button type="button" class="secondary-btn hidden" id="reuseDS">沿用這台裝置的 DS 登入</button>\n      <button id="retrySessionBtn"');
@@ -104,7 +104,7 @@ function page(){
     '<span class="section-kicker">WAREHOUSE</span>\n            <h3>現場作業</h3>');
   s=change(s,segment(s,'        <details style="margin-top:20px">','      </section>\n    </main>'),"");
   s=change(s,segment(s,'        <section class="progress-strip"','        <section class="priority-section">'),"");
-  s=change(s,'依廠區與優先順序查看 RT 需求；長按小卡可查看備註。','公佈欄僅供查詢。請從下方「更多」進入大福倉儲。');
+  s=change(s,'依廠區與優先順序查看 RT 需求；長按小卡可查看備註。','公佈欄僅供查詢。請從下方「更多」進入鼎世倉儲管理。');
   return s;
 }
 fs.mkdirSync(dest,{recursive:true});
@@ -113,3 +113,24 @@ const modulePage=field("warehouse.html").replaceAll("ds-dafu-field09-","ds-dafu-
   .replace("獨立測試帳 · 設備 Ready 扣庫，取消回補","DS 測試版 · 共用現場 BETA 測試帳");
 assert(modulePage.includes("ds-dafu-integration091-receipts:"));
 output("warehouse.html",modulePage);
+
+// The live DS shell retains its own navigation and other business modules.
+// Ship reviewed files under its own path. No dependency on future RC releases.
+const station=path.join(root,"ds-app/warehouse-091");
+if(!process.argv.includes("--check"))fs.mkdirSync(station,{recursive:true});
+const card=segment(rc("card.html"),"<section",'        <div id="moreGrid"')
+  .replace('id="fieldBox"','id="fieldBox" hidden')
+  .replace('機台出貨、入料、庫存盤點與異常處理','RC 測試帳 · 入料、盤點與出貨會同步至現場 BETA');
+const styles=read("ds-app-warehouse-rc/rc.css");
+const scoped=segment(styles,"#fieldBox{",".rc-note{margin-top")
+  .replace(".field-info{","#fieldBox .field-info{").replace("#fieldTiming,.rc-note","#fieldTiming")
+  +"@media(max-width:530px){"+segment(styles,"#openField{gap:11px","  #moreGrid{grid-template-columns")+"}";
+const adapter=change(change(rc("station.js"),"<!-- ENTRY CARD -->",card),"/* ENTRY STYLES */",scoped);
+const stationClient=change(client(),'./warehouse.html?v=091-ds&ds_shell=1','./warehouse-091/warehouse.html?v=091-ds&ds_shell=1');
+output("warehouse.js",adapter+"\n"+stationClient,station);
+const stationPage=change(modulePage,"DS 測試版 · 共用現場 BETA 測試帳","與現場 BETA 共用測試庫存及紀錄")
+  .replaceAll("ds-dafu-integration091-","ds-dafu-station091-")
+  .replace('現場版 BETA</span>','RC 測試帳</span>')
+  .replace('現場版 · BETA 0.9.1','RC 測試帳 0.9.1')
+  .replace('鼎世倉儲管理 · 現場版','RC 測試帳 · 0.9.1');
+output("warehouse.html",stationPage,station);

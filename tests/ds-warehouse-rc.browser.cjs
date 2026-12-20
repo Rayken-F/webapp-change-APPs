@@ -5,7 +5,9 @@ const path=require("node:path"),fs=require("node:fs");
 const {chromium}=require("playwright");
 const {service}=require("../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/field091/service.cjs");
 const root=path.resolve(process.env.DAFU_ROOT||path.join(__dirname,".."));
-const origin="https://warehouse.test",dir="ds-app-warehouse-rc/",url=origin+"/"+dir;
+const production=process.env.DS_WAREHOUSE_PROD==="1";
+const origin="https://warehouse.test",dir=production?"ds-app/":"ds-app-warehouse-rc/",url=origin+"/"+dir;
+const assets=dir+(production?"warehouse-091/":"");
 const copy=process.env.DAFU_COPY?JSON.parse(fs.readFileSync(process.env.DAFU_COPY,"utf8")):undefined;
 const backend=service({},copy);
 const {post,env,token}=backend;
@@ -25,7 +27,7 @@ if(!copy)for(const p of items){
 }
 const fixtureDigest=require("node:crypto").createHash("sha256").update(JSON.stringify([...totals])).digest("hex");
 const format=n=>n.toLocaleString("zh-TW");
-const src=fs.readFileSync(path.join(root,dir,"warehouse.js"),"utf8");
+const src=fs.readFileSync(path.join(root,assets,"warehouse.js"),"utf8");
 const endpoint="https://script.google.com/macros/s/"+src.match(/const DEPLOYMENT = "(AKfy[\w-]+)"/)[1]+"/exec";
 const errors=[];
 async function main(){
@@ -47,8 +49,8 @@ async function main(){
      const request=route.request(),u=new URL(request.url());
      if(u.origin===origin){
        const file=u.pathname.slice(1).replace(/\/$/,"/index.html");
-       assert.ok([dir+"index.html",dir+"warehouse.js",dir+"warehouse.html",dir+"rc.css",dir+"app.js","ds-app/icons/icon-192.png","ds-app/shell-ux.js","ds-app/shell-ux.css","ds-app/app.css","ds-app/rt-schedule-board.js","ds-app/rt-schedule-model.js","ds-app/rt-schedule-board.css","ds-app/config.js","ds-app/auth-bridge.js","ds-app/auth-transport.js"].includes(file),file);
-       if(!copy && file===dir+"warehouse.html"){
+       assert.ok((production&&(file.startsWith(dir)||file.startsWith("ds-app-grinding-recovery-rc/")))||[dir+"index.html",dir+"warehouse.js",dir+"warehouse.html",dir+"rc.css",dir+"app.js","ds-app/icons/icon-192.png","ds-app/shell-ux.js","ds-app/shell-ux.css","ds-app/app.css","ds-app/rt-schedule-board.js","ds-app/rt-schedule-model.js","ds-app/rt-schedule-board.css","ds-app/config.js","ds-app/auth-bridge.js","ds-app/auth-transport.js"].includes(file),file);
+       if(!copy && file===assets+"warehouse.html"){
          const body=fs.readFileSync(path.join(root,file),"utf8").replace(/digest!=="[a-f0-9]{64}"/,'digest!=="'+fixtureDigest+'"');
          return route.fulfill({contentType:"text/html",body});
        }
@@ -88,20 +90,33 @@ async function main(){
      await shot(page,"login");
      const before=planReads;
      await page.fill("#loginAccount","DEMO");await page.fill("#loginPassword","fake-only");
-     await page.click("#loginBtn");await page.waitForSelector("#navMore");
-     assert.equal(planReads,before);assert.ok(await page.locator("#addPriorityBtn").isHidden());
+     await page.uncheck("#rememberLogin");await page.click("#loginBtn");await page.waitForSelector("#navMore");
+     assert.equal(planReads,before);assert.equal(await page.locator("#addPriorityBtn").isHidden(),!production);
      await page.click("#navMore");
    }else{
      await page.evaluate(t=>localStorage.setItem("ds_iqcc_session_v2",t),token);
-     await page.reload();await page.click("#reuseDS");
+     await page.reload();if(!production)await page.click("#reuseDS");
    }
    await page.waitForSelector("#openField:enabled");
    await page.waitForTimeout(260);
    await shot(page,"more"+width);
+   assert.equal(await page.locator("#openField strong").innerText(),"鼎世倉儲管理");
+   if(production){
+     assert.match(await page.locator("#openField").innerText(),/RC 測試帳/);
+     assert.ok(await page.locator("#moreGrid.no-other-tools").isHidden());
+   }
    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1));
    await page.click("#openField");
    const f=page.frameLocator("#moduleFrameHost iframe"),l=s=>f.locator(s);
    await l(".machine-link").first().waitFor();
+   assert.match(await l("h1").first().textContent(),/鼎世倉儲管理/);
+   if(production){
+     assert.match(await l("h1").first().textContent(),/RC 測試帳/);
+     await page.waitForTimeout(270);
+     const menuRect=await l("#warehouse-menu").boundingBox(),navRect=await page.locator("#appShell .bottom-nav").boundingBox();
+     assert.ok(menuRect.y+menuRect.height<=navRect.y,JSON.stringify({menuRect,navRect}));
+     await shot(page,"station"+width);
+   }
    const menu=async view=>{await l("#warehouse-menu").click();await l("#show-"+view).click();};
    const pick=async id=>{await l("#machine-search").fill(id);await f.getByRole("button",{name:id,exact:true}).click();};
    const fits=async()=>assert.ok(await l("body").evaluate(x=>x.scrollWidth<=innerWidth+1));
@@ -125,7 +140,7 @@ async function main(){
  await a.page.click("#navHome");await a.page.click("#navMore");await a.page.click("#openField");
  assert.equal(await a.l("#machine-search").inputValue(),machine);
  assert.equal(await a.page.locator("#moduleFrameHost iframe").count(),1);
- assert.equal(await a.page.locator("#loginPassword").inputValue(),"");
+ if(!production)assert.equal(await a.page.locator("#loginPassword").inputValue(),"");
  assert.equal(loginCalls,1);assert.equal(planReads,startReads);
  await a.l("#machine-search").fill("");
  assert.equal(await a.page.evaluate(()=>localStorage.getItem("ds_iqcc_session_v2")),null);
@@ -335,7 +350,7 @@ async function main(){
  assert.deepEqual(await a.l("#inventory-view .field-switch button").allTextContents(),tabs);
  assert.equal(await a.l("#stock-purchase").count(),0);
  assert.doesNotMatch(await a.l("#inventory-view").innerText(),/採購|料件資料庫/);
- assert.match(await a.page.title(),/倉儲整合測試 0\.9\.1/);
+ assert.match(await a.page.title(),production?/^鼎世工作台$/:/鼎世倉儲管理整合測試 0\.9\.1/);
  assert.deepEqual(await a.l("#stock-head th").allTextContents(),
    ["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]);
  assert.equal(await rows.locator("input").count(),0);
@@ -507,7 +522,7 @@ async function main(){
     await dev.page.waitForSelector("#loginView");
     assert.equal(await dev.page.locator("#moduleFrameHost iframe").count(),0);
  }
- assert.ok(await b.page.evaluate(t=>localStorage.getItem("ds_iqcc_session_v2")===t,token));
+ assert.equal(await b.page.evaluate(()=>localStorage.getItem("ds_iqcc_session_v2")),production?null:token);
  assert.ok(await a.page.evaluate(()=>!localStorage.getItem("ds-integration-091-session")));
  await a.page.close();await b.page.close();
  env.role="MANAGER";
@@ -661,7 +676,8 @@ async function main(){
  flag=false;
  const n=planReads;
  await page.reload();await page.waitForSelector("#moreModule");
- await page.locator("#fieldStatus").filter({hasText:"未開放"}).waitFor();
+ if(production)assert.equal(await page.locator("#openField").count(),0);
+ else await page.locator("#fieldStatus").filter({hasText:"未開放"}).waitFor();
  assert.equal(planReads,n);assert.equal(await page.locator("#moduleFrameHost iframe").count(),0);
  flag=true;spoof=true;
  await page.reload();await page.locator("#fieldStatus").filter({hasText:"帳號或倉管等級"}).waitFor();
