@@ -1195,6 +1195,29 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   scroll-margin-top:calc(var(--resume-pinned-height) + 10px)
 }
 #machine-resume .resume-tabs button{font-size:1rem}
+/* Keep the original table grid. Only these two tables scroll with the page. */
+#panel-parts .table-scroll,#inventory-view .table-scroll:has(>.field-table[data-view="stock-view"]){
+  overflow:visible;overflow:clip
+}
+#panel-parts .parts-table{--columns-top:calc(var(--resume-pinned-height) + 8px)}
+#inventory-view .field-table[data-view="stock-view"]{--columns-top:calc(var(--stock-pinned-height) + 8px)}
+#machine-resume .resume-content:has(>#panel-parts:not([hidden])) .resume-tabs::before,
+#inventory-view:has(.field-table[data-view="stock-view"]) .field-switch::before{
+  --fade:linear-gradient(transparent,#000 4px,#000 calc(100% - 3px),transparent)
+}
+@media(min-width:721px){
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) thead{
+    position:sticky;top:var(--columns-top);z-index:1;
+    background:linear-gradient(110deg,#493971,#37305a);
+    box-shadow:inset 0 1px #ffffff26,inset 0 -1px #d6c4ff38,0 3px 8px #100b251a
+  }
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) th{
+    background:transparent;color:#f1ebff;overflow-wrap:anywhere;white-space:normal
+  }
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody summary{
+    scroll-margin-top:calc(var(--columns-top) + var(--columns-height,42px) + 8px)
+  }
+}
 #machine-browser .machine-actions button{min-height:44px}
 @media(max-width:1024px) and (any-pointer:coarse){
   #dafu-module{--field-top:0px}
@@ -1229,7 +1252,20 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   }
   .field-table td:has(input){grid-column:span 6;max-width:none}
   #parts-rows td:first-child:not(.empty){grid-column:1/-1}
-  #parts-rows td:first-child::before{display:none}
+  /* Each phone card has its own headings. Pin the label of the visible field. */
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody:has(>tr:first-child>td:not(.empty))::before{
+    content:"";display:block;position:sticky;top:var(--columns-top);z-index:1;
+    height:1.65rem;margin-bottom:-1.65rem;pointer-events:none;
+    background:linear-gradient(#30284a 84%,transparent)
+  }
+  #parts-rows td:first-child:not(.empty)::before{content:"料件編號／品名規格";padding-inline-start:24px}
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) td:not(.empty)::before{
+    position:sticky;top:var(--columns-top);z-index:1;
+    padding-block:2px;color:#dccff6;font-weight:600;pointer-events:none
+  }
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody summary{
+    scroll-margin-top:calc(var(--columns-top) + 2rem)
+  }
   #parts-rows td[data-label]{grid-column:span 2;font-weight:700}
   .field-table td input{width:100%}
   .machine-link{padding:0;text-align:start;font-size:1rem;min-height:38px}
@@ -3214,9 +3250,15 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
   }
   const tabs=$("stock-view").parentElement;
   const panel=tabs.nextElementSibling;
-  if(window.ResizeObserver)new ResizeObserver(()=>{
-    if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
-  }).observe(tabs);
+  if(window.ResizeObserver){
+    const head=body.closest("table").tHead;
+    const sizes=new ResizeObserver(()=>{
+      if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
+      if(head.offsetHeight)head.parentElement.style.setProperty("--columns-height",head.offsetHeight+"px");
+    });
+    sizes.observe(tabs);
+    sizes.observe(head);
+  }
   for(const view of views)$(view).onclick=()=>{
     const pinned=tabs.getBoundingClientRect().top<=parseFloat(getComputedStyle(tabs).top)+1;
     mode=view;page=0;
@@ -4346,9 +4388,15 @@ start();
   }
 
   const resumeTabs=byId("tab-parts").parentElement;
-  if(window.ResizeObserver)new ResizeObserver(()=>{
-    if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
-  }).observe(resumeTabs);
+  if(window.ResizeObserver){
+    const head=byId("parts-rows").closest("table").tHead;
+    const sizes=new ResizeObserver(()=>{
+      if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
+      if(head.offsetHeight)head.parentElement.style.setProperty("--columns-height",head.offsetHeight+"px");
+    });
+    sizes.observe(resumeTabs);
+    sizes.observe(head);
+  }
   function alignResumePanel(event){
     if(event.type==="keydown"&&!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
     if(!event.target.closest('[role="tab"]')||resumeTabs.getBoundingClientRect().top>parseFloat(getComputedStyle(resumeTabs).top)+1)return;
