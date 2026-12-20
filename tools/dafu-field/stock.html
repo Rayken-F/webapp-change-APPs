@@ -1,0 +1,53 @@
+    <main class="workspace machine-workspace" id="inventory-view" aria-labelledby="inventory-title" hidden>
+      <header class="machine-heading">
+        <h1 id="inventory-title">庫存管理</h1>
+        <button class="secondary-btn" type="button" id="inventory-refresh">更新清冊</button>
+      </header>
+      <div class="field-switch">
+        <button type="button" class="secondary-btn" id="stock-view" aria-pressed="true">庫存總覽</button>
+        <button type="button" class="secondary-btn" id="stock-history" aria-pressed="false">盤點紀錄</button>
+        <button type="button" class="secondary-btn" id="stock-purchase" aria-pressed="false">料件資料庫</button>
+      </div>
+      <div class="card">
+        <div class="field-stats" id="stock-stats"></div>
+        <div class="machine-search">
+          <label for="inventory-search">搜尋料號、品名、製番、追番或採購單</label>
+          <div class="field-controls">
+            <input id="inventory-search" type="search" autocomplete="off" placeholder="可用空格組合搜尋">
+            <select id="stock-filter" aria-label="庫存狀態">
+              <option value="all">全部庫存</option><option value="short">短缺</option>
+              <option value="unknown">待盤點</option><option value="due">超過 7 天未盤</option>
+              <option value="late">超過 14 天未盤</option>
+            </select>
+          </div>
+          <p id="stock-help" class="machine-note"></p>
+          <p class="machine-note" id="inventory-status" role="status"></p>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="庫存 Parts 清冊">
+          <table class="field-table">
+            <thead><tr id="stock-head"></tr></thead>
+            <tbody id="inventory-rows"></tbody>
+          </table>
+        </div>
+        <div class="inventory-pagination" id="inventory-pagination" hidden>
+          <button class="secondary-btn" type="button" id="inventory-prev">上一頁</button>
+          <span class="machine-note" id="inventory-page"></span>
+          <button class="secondary-btn" type="button" id="inventory-next">下一頁</button>
+        </div>
+      </div>
+      <div id="count-bar" hidden>
+        <button type="button" class="secondary-btn" id="count-clear">放棄試填</button>
+        <button type="button" class="primary-btn" id="count-review">核對盤點</button>
+      </div>
+      <dialog id="count-dialog" class="pickup-review" aria-labelledby="count-title">
+        <h2 id="count-title">核對盤點</h2>
+        <p class="machine-note">實盤數會取代原結餘，未填的料號不變。請確認本機入料已同步。</p>
+        <ol id="count-list" class="pickup-review-list"></ol>
+        <label>盤點備註（選填）<input id="count-note" maxlength="120" autocomplete="off"></label>
+        <p class="machine-note" id="count-message" role="status"></p>
+        <div class="pickup-review-actions">
+          <button type="button" class="secondary-btn" id="count-back">返回</button>
+          <button type="button" class="primary-btn" id="count-send">確認盤點</button>
+        </div>
+      </dialog>
+    </main>

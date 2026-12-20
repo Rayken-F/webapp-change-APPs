@@ -1,0 +1,95 @@
+.warehouse-header-wrap,#inventory-view,#machine-browser {width:100%;max-width:1190px}
+.warehouse-header-wrap:not(:has(~ #issue-view:not([hidden]))) {position:static}
+#warehouse-user{overflow-wrap:anywhere}
+#return-to-portal{font-size:.85rem;padding:6px 13px}
+#warehouse-preview-note{flex:1 1 300px}
+#inventory-view .table-scroll {overflow:auto}
+#machine-browser .parts-table {min-width:945px}
+.parts-table td:first-child:not(.empty){min-width:0;max-width:145px;font-family:inherit}
+.parts-table td:nth-child(2){max-width:220px}
+.parts-table td:nth-last-child(-n+3),.field-table td {font-variant-numeric:tabular-nums}
+#panel-parts summary {cursor:pointer}
+#panel-parts details small,.field-table td small {display:block;color:var(--muted);margin-top:4px;line-height:1.5}
+.field-table td:first-child:not(.empty){font-family:inherit;max-width:260px}
+.field-table td input {width:96px;min-height:42px;padding:8px 10px}
+.field-table td:has(input){width:124px}
+.field-table td strong{font-weight:600}
+.field-table th{white-space:nowrap}
+.field-controls,.field-switch,#count-bar {display:flex;align-items:center;gap:10px}
+.field-switch{margin-bottom:12px;flex-wrap:wrap}
+.field-switch [aria-pressed=true]{background:var(--violet-fill);color:#fff;border-color:#aa8be3}
+.field-controls input{flex:1;min-width:0}
+.field-controls select{min-height:44px;width:auto;max-width:100%}
+#field-parts-tools .field-controls{margin:2px 14px 10px}
+#field-drawing{margin:10px 14px 0;line-height:1.75;font-size:.88rem;color:var(--muted)}
+#field-drawing summary{color:var(--accent);width:fit-content}
+#stock-help,#inventory-status{margin-top:8px}
+.field-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px}
+.field-stats div{border:1px solid var(--glass-border);border-radius:15px;background:rgba(12,10,35,.23);padding:12px 16px}
+.field-stats span{display:block;font-size:.86rem;color:var(--muted)}
+.field-stats b{display:block;font-size:1.22rem;margin-top:5px;font-variant-numeric:tabular-nums}
+.field-stats .ok,.field-table .ok{color:#8fe5c6}
+.field-stats .hold,.field-table .hold,.parts-state.hold{color:#ffd48a}
+.field-stats .short,.field-table .short,#count-message{color:#ffabb5}
+.parts-state.unknown,.parts-state.unmapped{color:#c7c3dd;background:#ffffff10}
+.parts-state.hold{background:#fdb3391a}
+#count-bar{position:sticky;bottom:6px;justify-content:flex-end;padding:12px;border-radius:20px;background:#29223f;border:1px solid var(--glass-border);margin-top:8px;z-index:1}
+#count-dialog label{display:grid;gap:6px;margin-bottom:12px}
+#count-message{margin-bottom:8px}
+#field-ship-note{color:#ffd48a}
+#machine-browser:has(#machine-resume:not([hidden])) .resume-tabs{position:sticky;top:0;z-index:1;background:#30284a;border-radius:16px}
+#machine-resume :is(input,summary,button){scroll-margin-top:75px}
+#machine-browser .machine-actions button,.field-switch button{min-height:44px}
+@media(max-width:720px){
+  #machine-browser,#inventory-view{padding-inline:10px}
+  .field-stats{gap:5px;padding:10px}
+  .field-stats div{padding:10px 7px;border-radius:10px}
+  .field-stats span{font-size:.76rem}
+  .field-stats b{font-size:.94rem}
+  .field-controls{display:grid;grid-template-columns:1fr}
+  .field-switch{gap:6px}
+  .field-switch button{padding:7px;flex:1;font-size:.86rem}
+  .warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
+  #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:#292240;border-radius:0;box-shadow:none}
+  #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
+  #issue-view{--issue-header-height:48px}
+  #machine-browser:has(#machine-resume:not([hidden])) .resume-tabs{top:48px}
+  #machine-resume :is(input,summary,button){scroll-margin-top:125px}
+  #inventory-view :is(input,select,button){scroll-margin-block:58px 90px}
+  #count-bar{bottom:max(6px,env(safe-area-inset-bottom,0px))}
+  #machine-browser .parts-table,.field-table,.machine-table {min-width:0;width:100%;display:block}
+  :is(.parts-table,.field-table,.machine-table) thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+  :is(.parts-table,.field-table,.machine-table) tbody{display:block}
+  :is(.parts-table,.field-table,.machine-table) tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:12px 10px;row-gap:9px;border-top:1px solid var(--line)}
+  :is(.parts-table,.field-table,.machine-table) td:not(.empty),.machine-table td:first-child:not(.empty),.parts-table td:first-child:not(.empty),.field-table td:first-child:not(.empty){
+    display:block;grid-column:span 3;min-width:0;max-width:none;width:auto;padding:0 4px;border:0;white-space:normal;overflow-wrap:anywhere
+  }
+  :is(.parts-table,.field-table,.machine-table) td.empty{grid-column:1/-1}
+  :is(.parts-table,.field-table,.machine-table) td:not(.empty)::before{
+    display:block;content:attr(data-label);font-size:.75rem;color:var(--muted);margin-bottom:4px;font-weight:400
+  }
+  .parts-table td:nth-child(2),.field-table td:has(input){grid-column:span 6;max-width:none}
+  #machine-browser .parts-table td:not(.empty):nth-child(1){grid-area:2/1/3/4}
+  #machine-browser .parts-table td:not(.empty):nth-child(2){grid-area:3/1/4/7}
+  #machine-browser .parts-table td:not(.empty):nth-child(3){grid-area:1/1/2/5;font-weight:700}
+  #machine-browser .parts-table td:not(.empty):nth-child(4){grid-area:2/4/3/7}
+  #machine-browser .parts-table td:not(.empty):nth-child(5){grid-area:1/5/2/7}
+  #machine-browser .parts-table td:not(.empty):nth-child(6){grid-area:4/1/5/3;font-weight:700}
+  #machine-browser .parts-table td:not(.empty):nth-child(7){grid-area:4/3/5/5;font-weight:700}
+  #machine-browser .parts-table td:not(.empty):nth-child(8){grid-area:4/5/5/7;font-weight:700}
+  .field-table td input{width:100%}
+  .machine-link{padding:0;text-align:start;font-size:1rem;min-height:38px}
+  .machine-table td:nth-child(2){align-content:center}
+  .machine-table .machine-status-cell{align-content:center}
+  .machine-table .machine-check{gap:3px}
+  .machine-table .machine-check input{margin-right:2px}
+  .machine-table td:first-child:not(.empty)::before{content:"機番"}
+  .machine-table td:nth-child(2)::before{content:"機型"}
+  .machine-table td:nth-child(3)::before{content:"生產起始日期"}
+  .machine-table td:nth-child(4)::before{content:"交機日期"}
+  .machine-table td:nth-child(5)::before{content:"設備狀態"}
+  .machine-table td:nth-child(6)::before{content:"單品狀態"}
+  .field-table tr{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .field-table td:first-child:not(.empty){grid-column:span 6}
+  #ship-form input,.field-controls :is(input,select),.field-table input{font-size:16px}
+}

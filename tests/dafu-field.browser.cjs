@@ -1,0 +1,163 @@
+"use strict";
+// Use a private in-memory service only. Optional pinned native copy stays outside Git.
+const assert=require("node:assert/strict");
+const path=require("node:path"),fs=require("node:fs");
+const {chromium}=require("playwright");
+const {service}=require("../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/field/test.cjs");
+const root=path.resolve(process.env.DAFU_ROOT||path.join(__dirname,".."));
+const origin="https://warehouse.test",dir="ds-app-dafu-field-beta/",url=origin+"/"+dir;
+const copy=process.env.DAFU_COPY?JSON.parse(fs.readFileSync(process.env.DAFU_COPY,"utf8")):undefined;
+const backend=service({},copy);
+const {post,env,token}=backend;
+const plan=post({action:"plan"}).machines;
+const machine=plan.find(m=>m.model==="1482").machine;
+const reused=plan.find(m=>m.model==="流用").machine;
+const items=post({action:"catalog"}).items;
+const part=items.find(p=>p.partNumber===post({action:"catalog"}).equipment.models["1482"].rows.find(r=>r[3]===81&&!r[5])[0]);
+const src=fs.readFileSync(path.join(root,dir,"portal.js"),"utf8");
+const endpoint="https://script.google.com/macros/s/"+src.match(/const DEPLOYMENT = "(AKfy[\w-]+)"/)[1]+"/exec";
+const errors=[];
+async function main(){
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
+ const shot=async(page,name)=>{
+   if(process.env.DAFU_PREVIEWS)await page.screenshot({path:path.join(process.env.DAFU_PREVIEWS,name+".png")});
+ };
+ let pc,mobile;
+ try{
+ async function visit(width,height){
+   const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block"});
+   page.setDefaultTimeout(4800);
+   page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
+   await page.route("**/*",async route=>{
+     const request=route.request(),u=new URL(request.url());
+     if(u.origin===origin){
+       const file=u.pathname.slice(1).replace(/\/$/,"/index.html");
+       assert.ok([dir+"index.html",dir+"portal.js",dir+"warehouse.html",dir+"portal.css","ds-app/config.js","ds-app/auth-bridge.js","ds-app/auth-transport.js"].includes(file));
+       return route.fulfill({path:path.join(root,file)});
+     }
+     if(request.method()==="GET" && u.searchParams.get("api")==="workstation_bridge")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
+     assert.equal(request.url(),endpoint);
+     const body=request.postDataJSON();
+     assert.equal(body.session_token,token);assert.equal(body.version,"0.9.0");
+     if(["move","receive","review","report"].includes(body.action))assert.equal(body.account,"DEMO");
+     const data=post(body);
+     if(!data.ok)console.log("service error",body.action,data.code);
+     return route.fulfill({json:data});
+   });
+   await page.goto(url);
+   await page.evaluate(t=>localStorage.setItem("ds_iqcc_session_v2",t),token);
+   await page.reload();await page.click("#reuse");await page.click("#enter");
+   const f=page.frameLocator("#module iframe"),l=s=>f.locator(s);
+   await l(".machine-link").first().waitFor();
+   const menu=async view=>{await l("#warehouse-menu").click();await l("#show-"+view).click();};
+   const pick=async id=>{await l("#machine-search").fill(id);await f.getByRole("button",{name:id,exact:true}).click();};
+   const fits=async()=>assert.ok(await l("body").evaluate(x=>x.scrollWidth<=innerWidth+1));
+   return {page,f,l,menu,pick,fits};
+ }
+ const a=pc=await visit(1440,960),b=mobile=await visit(390,844);
+ await a.fits();await b.fits();
+ assert.equal(await a.l(".machine-link").count(),plan.length);
+ assert.ok(await a.l("#complete-pickup").isDisabled());
+ await shot(a.page,"list");await shot(b.page,"list-phone");
+ await a.menu("inventory");
+ await a.l("#inventory-search").fill(part.partNumber);
+ const count=a.l("#inventory-rows input").first();
+ await count.fill("100");await a.l("#count-review").click();await a.l("#count-note").fill("週盤");
+ await a.l("#count-send").click();await a.l("#count-dialog").waitFor({state:"hidden"});
+ await a.l("#inventory-status").filter({hasText:"盤點已儲存"}).waitFor();
+ await shot(a.page,"count");await a.l("#stock-history").click();
+ assert.match(await a.l("#inventory-rows").innerText(),/週盤/);
+ await a.l("#stock-purchase").click();
+ if(copy)assert.match(await a.l("#inventory-status").innerText(),/947/);
+ await a.menu("machines");await a.pick(machine);
+ await a.l("#field-part-filter").selectOption("hold");
+ assert.equal(await a.l("#parts-rows tr").count(),33);
+ await a.l("#field-part-filter").selectOption("drawing");
+ await a.l("#field-part-search").fill(part.partNumber);
+ assert.match(await a.l("#parts-rows").innerText(),/100\s+充足/);
+ await shot(a.page,"parts");
+ const ship=async(client,kind,pallet)=>{
+   await client.l("#ship-"+kind).click();
+   await client.l("#ship-pallet").fill(pallet);
+   await client.l("#ship-boxes").fill(pallet+"-B1,"+pallet+"-B2");
+   await client.l("#ship-save").click();
+   await client.l("#resume-"+kind+"-orders").filter({hasText:pallet}).waitFor();
+ };
+ await ship(a,"equipment","P-09");
+ await a.l("#parts-rows").filter({hasText:"短缺"}).waitFor();
+ assert.match(await a.l("#parts-rows").innerText(),/19\s+短缺/);
+ await b.l("#refresh-machines").click();
+ await b.l("#machine-rows").filter({hasText:"Ready"}).waitFor();
+ await b.l("#machine-search").fill("P-09-B1");
+ assert.equal(await b.l(".machine-link").count(),1);
+ await b.l(".machine-link").click();await b.l("#field-part-search").fill(part.partNumber);
+ await b.l("#parts-rows").filter({hasText:"短缺"}).waitFor();
+ await b.fits();
+ await b.l("#tab-parts").evaluate(el=>el.scrollIntoView({block:"start"}));
+ const columns=await b.l("#parts-rows tr:first-child td:nth-last-child(-n+3)").evaluateAll(cells=>cells.map(cell=>cell.getBoundingClientRect().top));
+ assert.equal(columns.length,3);assert.equal(new Set(columns).size,1);
+ await shot(b.page,"parts-phone");
+ await b.l("#ship-equipment").click();await b.l("#ship-cancel").click();await b.l("#ship-cancel-confirm").click();
+ await b.l("#parts-rows").filter({hasText:"充足"}).waitFor();
+ await b.l("#ship-close").click();
+ await ship(b,"equipment","P-10");await ship(b,"parts","P-20");
+ await b.l("#ship-close").click();await b.l("#tab-issues").click();
+ await b.l("#report-from-resume").click();
+ assert.equal(await b.l("#issue-machine").inputValue(),machine);
+ await b.l("#issue-type").selectOption("單號異常");
+ await b.l("#issue-reference").fill("P-20");
+ await b.l("#issue-description").fill("請核對 P 單");
+ await b.l("#issue-submit").click();
+ await b.l("#issue-report-status").filter({hasText:"已建立"}).waitFor();
+ await b.menu("machines");
+ await b.l("#resume-issues").filter({hasText:"請核對 P 單"}).waitFor();
+ assert.match(await b.l("#resume-issues").innerText(),/P-20/);
+ await b.l("#tab-log").click();
+ await b.l("#machine-events").filter({hasText:"回補"}).waitFor();
+ assert.match(await b.l("#machine-events").innerText(),/提報異常/);
+ await b.menu("inventory");await b.l("#inventory-search").fill(part.partNumber);await b.l("#inventory-rows input").first().waitFor();
+ await b.fits();await shot(b.page,"count-phone");
+ const staleCount=b.l("#inventory-rows input").first();
+ await staleCount.fill("15");
+ await a.menu("intake");await a.l("#barcode").fill("DSP123456");await a.l("#barcode").press("Enter");
+ await a.l("#part-category").selectOption({label:part.category});
+ await a.l("#part-type").selectOption({label:part.type});
+ const value=await a.l("#part-specification").evaluate((el,num)=>[...el.options].find(o=>o.text.includes(num)).value,part.partNumber);
+ await a.l("#part-specification").selectOption(value);
+ await a.l("#machine").fill(machine);await a.l("#quantity").fill("5");
+ await a.l("#save").click();
+ await a.l("#sync-message").filter({hasText:"已同步"}).waitFor();
+ await shot(a.page,"intake");
+ await a.menu("machines");await a.l("#refresh-resume").click();
+ await a.l("#parts-rows").filter({hasText:"24"}).waitFor();
+ assert.equal(post({action:"plan"}).balances[part.partNumber+"|PCS"].value,24);
+ await b.l("#count-review").click();await b.l("#count-send").click();
+ await b.l("#count-message").filter({hasText:"其他人已更新"}).waitFor();
+ await b.l("#count-back").click();await b.l("#inventory-refresh").click();
+ await b.l("#inventory-rows").filter({hasText:"已異動"}).waitFor();
+ assert.equal(post({action:"plan"}).balances[part.partNumber+"|PCS"].value,24);
+ await a.l("#back-to-machines").click();await a.pick(reused);
+ assert.ok(await a.l("#ship-equipment").isHidden());
+ await a.page.close();await b.page.close();
+ env.role="MANAGER";
+ const c=pc=await visit(1366,900);
+ await c.l("#machine-search").fill(machine);
+ await c.l("#complete-pickup").click();await c.l("#machine-rows input").first().check();
+ await shot(c.page,"pickup");
+ await c.l("#review-pickup").click();await c.l("#confirm-pickup").click();
+ await c.l("#machine-rows").filter({hasText:"Delivery"}).waitFor();
+ assert.match(await c.l("#machine-rows").innerText(),/Ready/);
+ assert.equal(post({action:"plan"}).balances[part.partNumber+"|PCS"].value,24);
+ await c.menu("issues");await c.l("#issue-tab-review").click();await c.f.getByRole("button",{name:"退回",exact:true}).click();
+ await c.l("#issue-tab-records").click();await c.l("#issue-record-list").filter({hasText:"已退回"}).waitFor();
+ assert.deepEqual(errors,[]);
+ console.log("PASS two browser contexts, plan",plan.length,"catalog",items.length,"count 100, Ready 19, cancel 100, re-prepare 19, KEY IN 24, Delivery 24, P/B, log, review, holds, reuse");
+ }catch(error){
+   for(const p of [pc,mobile])if(p && !p.page.isClosed()){
+     await shot(p.page,"failed-"+p.page.viewportSize().width);
+     console.log((await p.l("body").innerText().catch(()=>"")).slice(0,450));
+   }
+   throw error;
+ }finally{await browser.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});
