@@ -95,9 +95,9 @@ async function main(){
  assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
  await a.l("#back-to-machines").click();
  await a.l("#machine-search").fill("");
- async function checkPinned(tabs){
-   const layout=await tabs.evaluate(group=>{
-     window.scrollTo(0,650);
+ async function checkPinned(tabs,scrollTop=650){
+   const layout=await tabs.evaluate((group,y)=>{
+     window.scrollTo(0,y);
      const header=document.querySelector(".warehouse-header");
      const pinned=innerWidth<=720?document.getElementById("warehouse-menu"):header;
      const buttons=[...group.querySelectorAll("button")].filter(b=>b.offsetWidth);
@@ -106,7 +106,7 @@ async function main(){
        endPadding:rect.right-buttons.at(-1).getBoundingClientRect().right,
        fits:rect.left>=0&&rect.right<=innerWidth&&buttons.every(b=>b.offsetHeight>=44&&b.scrollWidth<=b.clientWidth+1),
        background:getComputedStyle(header.parentElement).backgroundImage,blur:getComputedStyle(header).backdropFilter};
-   });
+   },scrollTop);
    assert.ok(Math.abs(layout.gap-8)<1,JSON.stringify(layout));
    assert.ok(Math.abs(layout.endPadding-5)<1);
    assert.ok(layout.fits);
@@ -114,6 +114,25 @@ async function main(){
    assert.match(layout.blur,/blur/);
  }
  for(const device of [a,b]){
+   await device.pick(machine);
+   await device.l("#parts-rows summary").first().waitFor();
+   const resume=device.l("#machine-resume .resume-tabs");
+   assert.deepEqual(await resume.locator("button").allTextContents(),["設備 Parts 清單","異常單","設備日誌"]);
+   await checkPinned(resume,1500);
+   await shot(device.page,device===a?"resume-pinned":"resume-pinned-phone");
+   for(const [tab,key] of [["issues",null],["log","ArrowRight"],["parts","Home"]]){
+     if(key)await resume.locator('[aria-selected="true"]').press(key);
+     else await device.l("#tab-"+tab).click();
+     await device.l("#panel-"+tab).waitFor();
+     const box=await resume.evaluate(group=>{
+       const panel=group.parentNode.querySelector('[role="tabpanel"]:not([hidden])');
+       const rect=group.getBoundingClientRect();
+       return [rect.top-parseFloat(getComputedStyle(group).top),panel.getBoundingClientRect().top-rect.bottom];
+     });
+     assert.ok(Math.abs(box[0])<1&&Math.abs(box[1]-10)<1,tab+" offsets "+box);
+   }
+   await device.l("#back-to-machines").click();
+   await device.l("#machine-search").fill("");
    await device.menu("issues");
    const issues=device.l("#issue-view .issue-tabs");
    await checkPinned(issues);
@@ -200,8 +219,11 @@ async function main(){
  await a.l("#field-part-filter").selectOption("drawing");
  assert.deepEqual(await a.l(".parts-table th").allTextContents(),["料件編號／品名規格","需求量","剩餘庫存","數量核對"]);
  await a.l("#parts-rows summary").first().evaluate(el=>el.scrollIntoView({block:"start"}));
- assert.ok(await a.l(".resume-tabs").evaluate(el=>Math.abs(el.getBoundingClientRect().top-
-   document.querySelector(".warehouse-header").getBoundingClientRect().bottom)<1));
+ assert.ok(await a.l(".resume-tabs").evaluate(el=>{
+   const tabs=el.getBoundingClientRect(),header=document.querySelector(".warehouse-header").getBoundingClientRect();
+   const part=document.querySelector("#parts-rows summary").getBoundingClientRect();
+   return Math.abs(tabs.top-header.bottom-8)<1&&Math.abs(part.top-tabs.bottom-10)<1;
+ }));
  await shot(a.page,"parts-list");
  await a.l("#field-part-search").fill("no-such-part-number");
  assert.equal(await a.l("#parts-rows td.empty").getAttribute("colspan"),"4");

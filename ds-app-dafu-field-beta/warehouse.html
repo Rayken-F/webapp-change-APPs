@@ -1070,7 +1070,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .warehouse-header-wrap,#inventory-view,#machine-browser {width:100%;max-width:1190px}
 #dafu-module{--field-top:var(--warehouse-height,0px);--tabs-top:calc(var(--field-top) + 8px)}
 .warehouse-header-wrap:has(~ #issue-view:not([hidden])){background:transparent}
-.warehouse-header,#machine-resume .resume-tabs{
+.warehouse-header{
   background:linear-gradient(116deg,rgba(69,50,115,.70),rgba(34,28,65,.68) 58%,rgba(44,48,84,.72));
   -webkit-backdrop-filter:blur(3px) saturate(140%);
   backdrop-filter:blur(3px) saturate(140%);
@@ -1078,7 +1078,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 14px rgba(13,8,34,.1)
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  .warehouse-header,#machine-resume .resume-tabs{background-color:#261f43}
+  .warehouse-header{background-color:#261f43}
 }
 #dafu-module :where(input,select,button,summary,textarea){scroll-margin-top:calc(var(--field-top) + 10px)}
 #warehouse-user{overflow-wrap:anywhere}
@@ -1128,13 +1128,13 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #inventory-view>.card,#inventory-view>.card :is(input,select,button,summary,.table-scroll){
   scroll-margin-block:calc(var(--stock-pinned-height) + 10px) 90px
 }
-#inventory-view .field-switch,#issue-view .issue-tabs{
+#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs{
   position:sticky;top:var(--tabs-top);z-index:2;
   display:flex;flex-wrap:nowrap;align-items:stretch;gap:3px;
   width:fit-content;max-width:100%;margin:0 0 12px;padding:5px;
   border:0;border-radius:999px;background:transparent
 }
-:is(#inventory-view .field-switch,#issue-view .issue-tabs)::after{
+:is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs)::after{
   content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
   border:1px solid rgba(219,201,255,.24);border-radius:inherit;
   background:linear-gradient(115deg,rgba(118,91,173,.22),rgba(83,84,147,.09)) #211c39;
@@ -1144,24 +1144,25 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 @supports (width:1cqi) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
   /* Preserve the scroll position while one panel hides and the next opens. */
   #inventory-view,#issue-view{container-type:inline-size;min-height:100dvh}
-  :is(#inventory-view .field-switch,#issue-view .issue-tabs)::before{
+  #machine-resume .resume-content{container-type:inline-size}
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs)::before{
     content:"";position:absolute;z-index:-2;inset:-12px auto -12px 0;width:100cqi;
     -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);
     --fade:linear-gradient(transparent,#000 4px,#000 calc(100% - 14px),transparent);
     -webkit-mask-image:var(--fade);mask-image:var(--fade)
   }
-  :is(#inventory-view .field-switch,#issue-view .issue-tabs)::after{
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs)::after{
     background-color:rgba(32,26,56,.76)
   }
 }
-:is(#inventory-view .field-switch,#issue-view .issue-tabs) button{
+:is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs) button{
   padding:7px 18px;min-height:44px;min-width:0;border:1px solid transparent;border-radius:999px;
   color:#d9d3ed;background:transparent;box-shadow:none;font-weight:650
 }
 @media(hover:hover){
-  :is(#inventory-view .field-switch,#issue-view .issue-tabs) button:hover{color:#fff;background:rgba(224,210,255,.09)}
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs) button:hover{color:#fff;background:rgba(224,210,255,.09)}
 }
-:is(#inventory-view .field-switch,#issue-view .issue-tabs) button:is([aria-selected=true],[aria-pressed=true]){
+:is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs) button:is([aria-selected=true],[aria-pressed=true]){
   color:#fff;border-color:rgba(213,184,255,.54);background:var(--violet-fill);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16)
 }
@@ -1185,8 +1186,15 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #count-dialog label{display:grid;gap:6px;margin-bottom:12px}
 #count-message{margin-bottom:8px}
 #field-ship-note{color:#ffd48a}
-#machine-resume .resume-tabs{position:sticky;top:var(--field-top);z-index:1;border-radius:16px}
-#machine-resume :is(input,select,summary,button){scroll-margin-top:calc(var(--field-top) + 75px)}
+/* Leave space to align even an empty log below the tabs and above the menu. */
+#machine-resume .resume-content{
+  --resume-pinned-height:calc(var(--tabs-top) + var(--resume-tabs-height,54px));
+  min-height:calc(100dvh - var(--tabs-top) - 90px)
+}
+#machine-resume [role="tabpanel"],#machine-resume [role="tabpanel"] :is(input,select,summary,button,a,.table-scroll){
+  scroll-margin-top:calc(var(--resume-pinned-height) + 10px)
+}
+#machine-resume .resume-tabs button{font-size:1rem}
 #machine-browser .machine-actions button{min-height:44px}
 @media(max-width:1024px) and (any-pointer:coarse){
   #dafu-module{--field-top:0px}
@@ -1198,10 +1206,11 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-stats span{font-size:.76rem}
   .field-stats b{font-size:.94rem}
   .field-controls{display:grid;grid-template-columns:1fr}
-  #inventory-view .field-switch,#issue-view .issue-tabs{width:min(100%,380px)}
-  :is(#inventory-view .field-switch,#issue-view .issue-tabs) button{
+  #inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs{width:min(100%,380px)}
+  :is(#inventory-view .field-switch,#issue-view .issue-tabs,#machine-resume .resume-tabs) button{
     flex:1 1 0;padding-inline:2px;font-size:clamp(.875rem,4vw,1rem);white-space:normal
   }
+  #machine-resume .resume-tabs button{flex-basis:auto}
   #dafu-module{--field-top:48px}
   .warehouse-header-wrap,.warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:rgba(41,34,64,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:0;box-shadow:none}
@@ -1383,13 +1392,13 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           </div>
         </div>
 
-        <div class="card resume-content">
+        <div class="resume-content">
           <div class="resume-tabs" role="tablist" aria-label="機台履歷">
             <button type="button" id="tab-parts" role="tab" aria-controls="panel-parts" aria-selected="true">設備 Parts 清單</button>
             <button type="button" id="tab-issues" role="tab" aria-controls="panel-issues" aria-selected="false" tabindex="-1">異常單</button>
             <button type="button" id="tab-log" role="tab" aria-controls="panel-log" aria-selected="false" tabindex="-1">設備日誌</button>
           </div>
-          <section id="panel-parts" role="tabpanel" aria-labelledby="tab-parts">
+          <section class="card" id="panel-parts" role="tabpanel" aria-labelledby="tab-parts">
             <div id="field-parts-tools" hidden>
               <div id="field-part-stats" class="field-stats"></div>
               <div class="field-controls">
@@ -1410,7 +1419,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
               </table>
             </div>
           </section>
-          <section id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
+          <section class="card" id="panel-issues" role="tabpanel" aria-labelledby="tab-issues" hidden>
             <div class="issue-card">
               <div class="machine-heading">
                 <h2>此機台的異常單</h2>
@@ -1419,7 +1428,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
               <div id="resume-issues"></div>
             </div>
           </section>
-          <section id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
+          <section class="card" id="panel-log" role="tabpanel" aria-labelledby="tab-log" hidden>
             <p id="log-status" class="machine-note panel-status" role="status"></p>
             <ol id="machine-events" class="machine-events"></ol>
             <button type="button" class="secondary-btn log-more" id="log-more" hidden>載入更多</button>
@@ -4335,6 +4344,19 @@ start();
     if (tab === "issues") issueWorkbench.showResume(selected.machine.machine);
     if (tab === "log") void loadLog(selected, false);
   }
+
+  const resumeTabs=byId("tab-parts").parentElement;
+  if(window.ResizeObserver)new ResizeObserver(()=>{
+    if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
+  }).observe(resumeTabs);
+  function alignResumePanel(event){
+    if(event.type==="keydown"&&!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+    if(!event.target.closest('[role="tab"]')||resumeTabs.getBoundingClientRect().top>parseFloat(getComputedStyle(resumeTabs).top)+1)return;
+    const active=resumeTabs.querySelector('[aria-selected="true"]');
+    byId(active.getAttribute("aria-controls")).scrollIntoView({block:"start"});
+  }
+  resumeTabs.addEventListener("click",alignResumePanel);
+  resumeTabs.addEventListener("keydown",alignResumePanel);
 
   let visibleParts;
   const rowParts=new WeakMap();

@@ -1,3 +1,16 @@
+  const resumeTabs=byId("tab-parts").parentElement;
+  if(window.ResizeObserver)new ResizeObserver(()=>{
+    if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
+  }).observe(resumeTabs);
+  function alignResumePanel(event){
+    if(event.type==="keydown"&&!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
+    if(!event.target.closest('[role="tab"]')||resumeTabs.getBoundingClientRect().top>parseFloat(getComputedStyle(resumeTabs).top)+1)return;
+    const active=resumeTabs.querySelector('[aria-selected="true"]');
+    byId(active.getAttribute("aria-controls")).scrollIntoView({block:"start"});
+  }
+  resumeTabs.addEventListener("click",alignResumePanel);
+  resumeTabs.addEventListener("keydown",alignResumePanel);
+
   let visibleParts;
   const rowParts=new WeakMap();
   const partSearch=byId("field-part-search"), partFilter=byId("field-part-filter");

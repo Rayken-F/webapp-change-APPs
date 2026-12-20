@@ -83,6 +83,11 @@ function render(){
             </div>
             <details id="field-drawing" hidden></details>
             <p id="parts-status"`);
+  // Keep the compact tab group outside the card surface, like the issue workbench.
+  html=change(html,'class="card resume-content"','class="resume-content"');
+  for(const tab of ["parts","issues","log"]){
+    html=change(html,`<section id="panel-${tab}"`,`<section class="card" id="panel-${tab}"`);
+  }
   html=change(html,segment(html,'<th scope="col">類別</th><th scope="col">品名／規格</th>','<th scope="col">需求量</th>'),
     '<th scope="col">料件編號／品名規格</th>');
   const issueStart='    <main class="workspace machine-workspace issue-workspace"';
