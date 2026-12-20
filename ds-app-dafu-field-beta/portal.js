@@ -56,7 +56,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091";
+  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-ds";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -218,7 +218,7 @@
     saveTab();
     if (frame) return;
     frame=document.createElement("iframe");
-    frame.title="大福倉儲管理測試版";
+    frame.title="鼎世倉儲管理測試版";
     frame.src=MODULE;
     $("module").replaceChildren(frame);
   }
@@ -246,7 +246,7 @@
           // Keep access stale and let each cloud request verify the operator.
           if (!intakeOpen()) {
             showPortal();
-            status("連線暫時中斷，已保留畫面。請按「大福倉儲管理」重試。",true);
+            status("連線暫時中斷，已保留畫面。請按「鼎世倉儲管理」重試。",true);
           }
         }
       }

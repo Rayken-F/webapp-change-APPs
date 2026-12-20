@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>大福倉儲現場版 · BETA 0.9.1</title>
+  <title>鼎世倉儲管理 · 現場版 · BETA 0.9.1</title>
 
 
 
@@ -1282,7 +1282,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   #dafu-module{--field-top:48px}
   .warehouse-header-wrap,.warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
   #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:rgba(41,34,64,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:0;box-shadow:none}
-  #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
+  #warehouse-menu::after{content:"鼎世倉儲管理 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
   #count-bar{bottom:max(6px,env(safe-area-inset-bottom,0px))}
   #machine-browser .parts-table,.field-table,.machine-table {min-width:0;width:100%;display:block}
   :is(.parts-table,.field-table,.machine-table) thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
@@ -1332,13 +1332,13 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 }
 </style></head>
 <body>
-  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
+  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 鼎世倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <div class="warehouse-header-wrap">
       <header class="card warehouse-header">
         <div class="warehouse-brand">
           <span class="warehouse-mark" aria-hidden="true">DS</span>
-          <h1>大福倉儲 <span class="beta-tag">現場版 BETA</span></h1>
+          <h1>鼎世倉儲管理 <span class="beta-tag">現場版 BETA</span></h1>
         </div>
         <div class="warehouse-meta">
           <span id="warehouse-version"><span>前端 0.9.1</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true">✓ 一致</span></span>
@@ -1365,7 +1365,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         <h2 id="warehouse-sidebar-title">功能選單</h2>
         <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
       </div>
-      <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+      <nav class="dafu-view-switch" aria-label="鼎世倉儲管理">
         <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
         <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
         <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
@@ -3519,7 +3519,7 @@ function openDatabase(account) {
     request.onerror = () => reject(request.error);
     request.onblocked = () => {
       $("warehouse").hidden = false;
-      setSyncMessage("請關閉其他正在開啟大福入料的分頁，讓本機資料更新完成", "waiting");
+      setSyncMessage("請關閉其他「鼎世倉儲管理」入料分頁，讓本機資料完成更新", "waiting");
     };
   });
 }
@@ -3663,7 +3663,7 @@ async function loadCatalog(force = false) {
       }
     }
     const session = workstationAccess();
-    if (session?.account !== operator) throw new Error("請先確認 DS 大福倉儲權限");
+    if (session?.account !== operator) throw new Error("請先在 DS 確認「鼎世倉儲管理」權限");
     if (!navigator.onLine) throw new Error("目前離線，還沒有可用的本機料件資料");
     const data = await session.bridge.readDafuWarehouse(operator, "catalog", {force}, controller.signal);
     if (!Array.isArray(data.items) || typeof data.canLink !== "boolean") throw new Error("料件資料回應不完整");
@@ -3921,7 +3921,7 @@ function syncNow() {
 async function postBatch(records) {
   const session = workstationAccess();
   if (!session || session.account !== operator) {
-    const error = new Error("大福倉儲授權已失效");
+    const error = new Error("鼎世倉儲管理授權已失效");
     error.code = "DAFU_PERMISSION_DENIED";
     throw error;
   }
@@ -3971,9 +3971,9 @@ async function syncQueue() {
   } catch (error) {
     retries += 1;
     if (error.code === "DAFU_PERMISSION_DENIED" || error.code === "DAFU_AUTH_REQUIRED") {
-      syncProblem = "請回工作台確認登入及大福倉儲權限，待同步資料已保留";
+      syncProblem = "請回工作台確認登入及鼎世倉儲管理權限，待同步資料已保留";
     } else if (error.code === "DAFU_NOT_CONFIGURED") {
-      syncProblem = "大福入料後台尚未設定，待同步資料已保留";
+      syncProblem = "鼎世倉儲管理的入料後台尚未設定，待同步資料已保留";
     } else if (error.code === "DAFU_CATALOG_REVIEW") {
       syncProblem = error.message;
     } else {
@@ -4097,7 +4097,7 @@ entry.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!formReady || saving) return;
   if (!operator || workstationAccess()?.account !== operator) {
-    setEntryMessage("請回 DS 工作台確認登入及大福倉儲權限", true);
+    setEntryMessage("請回 DS 工作台確認登入及鼎世倉儲管理權限", true);
     return;
   }
   if (!barcode.readOnly) {
@@ -4261,7 +4261,7 @@ start();
 
   async function request(action, payload, controller) {
     const access = session();
-    if (access?.active !== account) throw new Error("請回 DS 工作台確認大福倉儲權限");
+    if (access?.active !== account) throw new Error("請回 DS 工作台確認鼎世倉儲管理權限");
     if (typeof access.bridge.readDafuWarehouse !== "function") throw new Error("請重開 DS 工作台以載入機台查詢");
     const timer = setTimeout(() => controller.abort(), 18000);
     try {

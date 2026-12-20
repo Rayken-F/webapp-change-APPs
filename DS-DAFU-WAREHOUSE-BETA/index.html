@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>倉儲管理系統 BETA 0.7.5 · UI 2</title>
+  <title>鼎世倉儲管理 BETA 0.7.5 · UI 2</title>
 
 
 
@@ -1071,13 +1071,13 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 </style>
 </head>
 <body>
-  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 大福倉儲管理」開啟。</p>
+  <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 鼎世倉儲管理」開啟。</p>
   <div id="dafu-module" hidden>
     <div class="warehouse-header-wrap">
       <header class="card warehouse-header">
         <div class="warehouse-brand">
           <span class="warehouse-mark" aria-hidden="true">DS</span>
-          <h1>倉儲管理系統 <small class="beta-tag">BETA</small></h1>
+          <h1>鼎世倉儲管理 <small class="beta-tag">BETA</small></h1>
         </div>
         <div class="warehouse-meta">
           <span id="warehouse-version" role="status" aria-atomic="true">
@@ -1102,7 +1102,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
         <h2 id="warehouse-sidebar-title">功能選單</h2>
         <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
       </div>
-      <nav class="dafu-view-switch" aria-label="倉儲管理系統">
+      <nav class="dafu-view-switch" aria-label="鼎世倉儲管理">
         <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
         <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
         <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
@@ -1606,7 +1606,7 @@ function finishDafuPhotoLogin() {
   const channel = new BroadcastChannel(state);
   channel.postMessage({ state, code: params.get("code"), error: params.get("error") });
   channel.close();
-  document.body.textContent = "請回到倉儲 BETA 確認登入結果，可關閉此視窗。";
+  document.body.textContent = "請回到鼎世倉儲管理 BETA 確認登入結果，可關閉此視窗。";
   window.close();
   return true;
 }
@@ -1687,7 +1687,7 @@ function createDafuBetaOneDrive() {
       throw new Error("請填入個人版 OneDrive 的資料夾 ID，包含驚嘆號前後兩段。");
     }
     if (!window.isSecureContext || !window.BroadcastChannel || window.top !== window) {
-      throw new Error("請使用新版瀏覽器，直接開啟倉儲 BETA 的 HTTPS 網址。");
+      throw new Error("請使用新版瀏覽器，直接開啟鼎世倉儲管理 BETA 的 HTTPS 網址。");
     }
     const verifier = random();
     const code = await authorize(clientId, verifier, signal);
@@ -2497,7 +2497,7 @@ if (finishDafuPhotoLogin()) return;
       return { results };
     }),
   };
-})({"inventory":[{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鈑金件","type":"支架","spec":"A","partNumber":"DEMO-C002","item":"鈑金支架 A","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0292"},{"category":"螺絲","type":"六角螺絲","spec":"M6","partNumber":"DEMO-C003","item":"六角螺絲 M6","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""},{"category":"鋁擠","type":"矩形鋁擠","spec":"40×80","partNumber":"DEMO-C004","item":"鋁擠 40×80","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""}],"list":{"project":"大福倉儲範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"流用","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}}, "0.7.5");
+})({"inventory":[{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鋁擠","type":"矩形鋁擠","spec":"30×60","partNumber":"DEMO-C001","item":"鋁擠 30×60","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0291"},{"category":"鈑金件","type":"支架","spec":"A","partNumber":"DEMO-C002","item":"鈑金支架 A","fabrication":"DEMO-製番-01","project":"範例專案","tracking":"0292"},{"category":"螺絲","type":"六角螺絲","spec":"M6","partNumber":"DEMO-C003","item":"六角螺絲 M6","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""},{"category":"鋁擠","type":"矩形鋁擠","spec":"40×80","partNumber":"DEMO-C004","item":"鋁擠 40×80","fabrication":"DEMO-製番-01","project":"範例專案","tracking":""}],"list":{"project":"鼎世倉儲管理範例專案","machines":[{"machine":"BETA-M01","model":"範例機型 A","startDate":"2026-01-05","deliveryDate":"2026-01-16","orders":[{"pallet":"P-DEMO-001","box":"B-DEMO-041","item":"鋁擠 30×60"},{"pallet":"P-DEMO-001","box":"B-DEMO-042","item":"鈑金支架 A"}]},{"machine":"BETA-M02","model":"範例機型 B","startDate":"2026-01-07","deliveryDate":"2026-01-20","orders":[]},{"machine":"BETA-M03","model":"流用","startDate":"2026-01-15","deliveryDate":"2026-01-29","orders":[]}]},"catalog":{"canLink":true,"items":[{"orderNo":"PO-DEMO-001","lineNo":"01","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":10,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"04","partNumber":"DEMO-C001","item":"鋁擠 30×60","category":"鋁擠","orderedQuantity":5,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"30×60","unit":"PCS"},{"orderNo":"PO-DEMO-001","lineNo":"02","partNumber":"DEMO-C002","item":"鈑金支架 A","category":"鈑金件","orderedQuantity":4,"fabrication":"DEMO-製番-01","type":"支架","spec":"A","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"05","partNumber":"DEMO-C003","item":"六角螺絲 M6","category":"螺絲","orderedQuantity":120,"fabrication":"DEMO-製番-01","type":"六角螺絲","spec":"M6","unit":"PCS"},{"orderNo":"PO-DEMO-002","lineNo":"06","partNumber":"DEMO-C004","item":"鋁擠 40×80","category":"鋁擠","orderedQuantity":12,"fabrication":"DEMO-製番-01","type":"矩形鋁擠","spec":"40×80","unit":"PCS"}]},"initialStock":{"DEMO-C001":10,"DEMO-C002":2,"DEMO-C003":120},"parts":{"BETA-M01":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-01","tracking":"0291","expected":10},{"category":"鈑金件","item":"鈑金支架 A","partNumber":"DEMO-C002","fabrication":"JOB-DEMO-01","tracking":"0292","expected":4},{"category":"螺絲","item":"六角螺絲 M6","partNumber":"DEMO-C003","fabrication":"","tracking":"","expected":100}],"BETA-M02":[{"category":"鋁擠","item":"鋁擠 30×60","partNumber":"DEMO-C001","fabrication":"JOB-DEMO-02","tracking":"0293","expected":8}]},"log":{"BETA-M01":{"ledgerAvailable":true,"hasPickup":true,"nextBefore":null,"events":[{"id":"DEMO-OUT-1","direction":"pickup","at":"2026-01-09T05:30:00.000Z","item":"鋁擠 30×60","quantity":4,"takenBy":"範例領料人","releasedBy":"範例放行人","partNumber":"DEMO-C001","pallet":"P-DEMO-001","box":"B-DEMO-041"},{"id":"DEMO-IN-1","direction":"inbound","at":"2026-01-06T01:00:00.000Z","item":"鋁擠 30×60","partNumber":"DEMO-C001","quantity":14,"enteredBy":"範例倉管","note":"範例資料"}]}}}, "0.7.5");
 "use strict";
 
 const BATCH_SIZE = 50;
@@ -2573,7 +2573,7 @@ function openDatabase(account) {
     request.onerror = () => reject(request.error);
     request.onblocked = () => {
       $("warehouse").hidden = false;
-      setSyncMessage("請關閉其他正在開啟大福入料的分頁，讓本機資料更新完成", "waiting");
+      setSyncMessage("請關閉其他「鼎世倉儲管理」入料分頁，讓本機資料完成更新", "waiting");
     };
   });
 }
@@ -2717,7 +2717,7 @@ async function loadCatalog(force = false) {
       }
     }
     const session = workstationAccess();
-    if (session?.account !== operator) throw new Error("請先確認 DS 大福倉儲權限");
+    if (session?.account !== operator) throw new Error("請先在 DS 確認「鼎世倉儲管理」權限");
     if (!navigator.onLine) throw new Error("目前離線，還沒有可用的本機料件資料");
     const data = await session.bridge.readDafuWarehouse(operator, "catalog", {}, controller.signal);
     if (!Array.isArray(data.items) || typeof data.canLink !== "boolean") throw new Error("料件資料回應不完整");
@@ -2975,7 +2975,7 @@ function syncNow() {
 async function postBatch(records) {
   const session = workstationAccess();
   if (!session || session.account !== operator) {
-    const error = new Error("大福倉儲授權已失效");
+    const error = new Error("鼎世倉儲管理授權已失效");
     error.code = "DAFU_PERMISSION_DENIED";
     throw error;
   }
@@ -3025,9 +3025,9 @@ async function syncQueue() {
   } catch (error) {
     retries += 1;
     if (error.code === "DAFU_PERMISSION_DENIED" || error.code === "DAFU_AUTH_REQUIRED") {
-      syncProblem = "請回工作台確認登入及大福倉儲權限，待同步資料已保留";
+      syncProblem = "請回工作台確認登入及鼎世倉儲管理權限，待同步資料已保留";
     } else if (error.code === "DAFU_NOT_CONFIGURED") {
-      syncProblem = "大福入料後台尚未設定，待同步資料已保留";
+      syncProblem = "鼎世倉儲管理的入料後台尚未設定，待同步資料已保留";
     } else if (error.code === "DAFU_CATALOG_REVIEW") {
       syncProblem = error.message;
     } else {
@@ -3151,7 +3151,7 @@ entry.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!formReady || saving) return;
   if (!operator || workstationAccess()?.account !== operator) {
-    setEntryMessage("請回 DS 工作台確認登入及大福倉儲權限", true);
+    setEntryMessage("請回 DS 工作台確認登入及鼎世倉儲管理權限", true);
     return;
   }
   if (!barcode.readOnly) {
@@ -3828,9 +3828,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         if (!syncPermissionIcon()) break;
         const status = notice.status === "pending" && notice.scopes.includes("records") ? "已建立，待審核" : labels[notice.status];
         const options = { body: notice.issueId + " " + status, tag: "ds-dafu:" + notice.key };
-        const showDirectly = () => new window.Notification("倉儲管理系統", options);
+        const showDirectly = () => new window.Notification("鼎世倉儲管理", options);
         try {
-          if (registration?.active) await registration.showNotification("倉儲管理系統", options).catch(showDirectly);
+          if (registration?.active) await registration.showNotification("鼎世倉儲管理", options).catch(showDirectly);
           else showDirectly();
           current.add(deliveredKey(notice));
         } catch {
@@ -4850,7 +4850,7 @@ window.createDafuInventory = function ({ byId, element, emptyRow, request }) {
 
   async function request(action, payload, controller) {
     const access = session();
-    if (access?.active !== account) throw new Error("請回 DS 工作台確認大福倉儲權限");
+    if (access?.active !== account) throw new Error("請回 DS 工作台確認鼎世倉儲管理權限");
     if (typeof access.bridge.readDafuWarehouse !== "function") throw new Error("請重開 DS 工作台以載入機台查詢");
     const timer = setTimeout(() => controller.abort(), 18000);
     try {

@@ -224,6 +224,7 @@ function syncShellPermissions(){
   renderMore();
 }
 function showLogin(){
+  stationWarehouse.reset(); // Warehouse 091
   $("appShell").classList.add("hidden");
   $("loginView").classList.remove("hidden");
   $("retrySessionBtn").classList.toggle("hidden",!getToken());
@@ -451,6 +452,7 @@ function applyAuthentication(result,preserveView){
   state.authUser=result.user||null;
   state.profile={user:result.user||null,permissions:result.permissions||{}};
   rememberVerifiedSession(result);
+  stationWarehouse.authenticate(); // Warehouse 091
   hydrateUser();syncShellPermissions();showApp();hideLoading();
   // Remove frames whose permission was revoked while the app was suspended.
   const modulePermissions={daily:"daily_report_enabled",grinding:"grinding_enabled",iqc:"iqc_correction_enabled",oqc:"stamp_shipping_enabled",iqcImage:"iqc_image_enabled"};
@@ -526,6 +528,7 @@ function switchView(view){
   $("homeModule").classList.toggle("hidden",view!=="home");
   $("moreModule").classList.toggle("hidden",view!=="more");
   setActiveNav(view);
+  if(view==="more") stationWarehouse.openMore(); // Warehouse 091
   if(view==="home"){
     $("pageEyebrow").textContent="OPERATIONS HOME";
     $("pageTitle").textContent="公佈欄";
@@ -559,6 +562,7 @@ function renderMore(){
   if(permission("stamp_shipping_enabled")) tools.push({key:"oqc",title:"OQC 庫存掃描／裝框",desc:"CTN 收錄、RT 更改與裝框歷史",url:CFG.OQC_SHIPPING_URL,nav:"more"});
   if(permission("inventory_enabled")) tools.push({title:"庫存盤點",desc:"中長期模組：現場實體庫存與盤點",disabled:true});
   if(permission("hr_enabled")) tools.push({title:"人事系統",desc:"已保留權限欄位，URL於整併時接入",disabled:true});
+  $("moreGrid").classList.toggle("no-other-tools",!tools.length);
   if(!tools.length) tools.push({title:"尚無其他功能",desc:"System_Access_Master 勾選權限後會自動出現。",disabled:true});
   $("moreGrid").innerHTML=tools.map((t,i)=>`<button class="tool-card" type="button" data-tool-index="${i}" ${t.disabled?"disabled":""}><strong>${escapeHtml(t.title)}</strong><span>${escapeHtml(t.desc)}</span></button>`).join("");
   $("moreGrid").querySelectorAll("[data-tool-index]").forEach(btn=>{
@@ -574,6 +578,45 @@ function renderMore(){
     });
   });
 }
+// Load the warehouse adapter on demand. DS owns the login, the warehouse
+// service checks its own access and role before the module can open.
+const stationWarehouse=(()=>{
+  let token="",client=null,loading=null;
+  function identity(){
+    const account=state.authUser?.account, rights=state.profile?.permissions;
+    if(!account||!rights||!token||token!==getToken())return null;
+    if(Object.hasOwn(rights,"dafu_warehouse_enabled")&&rights.dafu_warehouse_enabled!==true)return null;
+    return {account:String(account).trim().toUpperCase(),token,expires:verifiedSession?.expiresAt||0};
+  }
+  function reset(){
+    token="";
+    client?.clear();
+  }
+  function authenticate(){
+    const changed=token!==getToken();
+    const active=changed&&!!document.querySelector?.('#moduleFrameHost [data-module-key="dafu"]:not(.hidden)')&&!$("moduleModule").classList.contains("hidden");
+    if(changed)reset();
+    token=getToken();
+    if(active)switchView("more");
+    client?.syncIdentity();
+  }
+  function openMore(){
+    if(!identity()||!$("moreGrid")?.insertAdjacentHTML)return;
+    if(client)return client.view("more");
+    if(loading)return;
+    loading=import("./warehouse-091/warehouse.js?v=091-ds").then(({install})=>{
+      client=install({
+        identity,
+        enter:()=>openModule("dafu","./warehouse-091/warehouse.html?v=091-ds","鼎世倉儲管理","more"),
+        back:()=>switchView("more")
+      });
+      if(identity()&&!$("moreModule").classList.contains("hidden"))client.view("more");
+    }).catch(()=>{
+      if(identity()&&!$("moreModule").classList.contains("hidden"))toast("倉儲入口暫時無法載入，請重按「更多」。",true);
+    }).finally(()=>{loading=null;});
+  }
+  return {reset,authenticate,openMore};
+})();
 let homeTask=null;
 function resetHomeData(){
   window.__DS_RT_SCHEDULE_BOARD?.reset();
