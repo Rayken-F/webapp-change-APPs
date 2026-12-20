@@ -160,9 +160,15 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
   }
   const tabs=$("stock-view").parentElement;
   const panel=tabs.nextElementSibling;
-  if(window.ResizeObserver)new ResizeObserver(()=>{
-    if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
-  }).observe(tabs);
+  if(window.ResizeObserver){
+    const head=body.closest("table").tHead;
+    const sizes=new ResizeObserver(()=>{
+      if(tabs.offsetHeight)tabs.parentElement.style.setProperty("--stock-tabs-height",tabs.offsetHeight+"px");
+      if(head.offsetHeight)head.parentElement.style.setProperty("--columns-height",head.offsetHeight+"px");
+    });
+    sizes.observe(tabs);
+    sizes.observe(head);
+  }
   for(const view of views)$(view).onclick=()=>{
     const pinned=tabs.getBoundingClientRect().top<=parseFloat(getComputedStyle(tabs).top)+1;
     mode=view;page=0;

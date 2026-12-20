@@ -1,7 +1,13 @@
   const resumeTabs=byId("tab-parts").parentElement;
-  if(window.ResizeObserver)new ResizeObserver(()=>{
-    if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
-  }).observe(resumeTabs);
+  if(window.ResizeObserver){
+    const head=byId("parts-rows").closest("table").tHead;
+    const sizes=new ResizeObserver(()=>{
+      if(resumeTabs.offsetHeight)resumeTabs.parentElement.style.setProperty("--resume-tabs-height",resumeTabs.offsetHeight+"px");
+      if(head.offsetHeight)head.parentElement.style.setProperty("--columns-height",head.offsetHeight+"px");
+    });
+    sizes.observe(resumeTabs);
+    sizes.observe(head);
+  }
   function alignResumePanel(event){
     if(event.type==="keydown"&&!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
     if(!event.target.closest('[role="tab"]')||resumeTabs.getBoundingClientRect().top>parseFloat(getComputedStyle(resumeTabs).top)+1)return;

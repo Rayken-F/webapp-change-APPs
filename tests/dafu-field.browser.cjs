@@ -113,12 +113,33 @@ async function main(){
    assert.equal(layout.background,"none");
    assert.match(layout.blur,/blur/);
  }
+ async function checkColumns(table,tabs){
+   const bar=await tabs.boundingBox();
+   const result=await table.evaluate(el=>{
+     const head=el.tHead, row=el.tBodies[0].rows[1];
+     const labels=[...row.cells].map(cell=>getComputedStyle(cell,"::before"));
+     const rect=node=>node.getBoundingClientRect();
+     if(innerWidth<=720)return {
+       pinned:labels.every(s=>s.position==="sticky"&&s.content!=="none"),
+       top:parseFloat(labels[0].top)
+     };
+     const aligned=[...head.rows[0].cells].every((th,i)=>{
+       const h=rect(th),cell=rect(row.cells[i]);
+       return Math.abs(h.left-cell.left)<1&&Math.abs(h.width-cell.width)<1&&
+         document.elementFromPoint(h.left+h.width/2,h.top+h.height/2)===th;
+     });
+     return {top:rect(head).top,pinned:aligned&&getComputedStyle(head).position==="sticky"};
+   });
+   assert.ok(result.pinned);
+   assert.ok(Math.abs(result.top-bar.y-bar.height-8)<1,JSON.stringify({bar,result}));
+ }
  for(const device of [a,b]){
    await device.pick(machine);
    await device.l("#parts-rows summary").first().waitFor();
    const resume=device.l("#machine-resume .resume-tabs");
    assert.deepEqual(await resume.locator("button").allTextContents(),["設備 Parts 清單","異常單","設備日誌"]);
    await checkPinned(resume,1500);
+   await checkColumns(device.l(".parts-table"),resume);
    await shot(device.page,device===a?"resume-pinned":"resume-pinned-phone");
    for(const [tab,key] of [["issues",null],["log","ArrowRight"],["parts","Home"]]){
      if(key)await resume.locator('[aria-selected="true"]').press(key);
@@ -147,9 +168,11 @@ async function main(){
    await device.menu("inventory");
    await device.l("#inventory-rows strong").first().waitFor();
    const group=device.l("#inventory-view .field-switch");
-   await checkPinned(group);
+   await checkPinned(group,1500);
+   await checkColumns(device.l(".field-table"),group);
    for(const id of ["stock-count","stock-history","stock-view"]){
      await device.l("#"+id).click();
+     if(id!=="stock-view")assert.notEqual(await device.l(".field-table thead").evaluate(el=>getComputedStyle(el).position),"sticky");
      const gap=await group.evaluate(el=>el.nextElementSibling.getBoundingClientRect().top-el.getBoundingClientRect().bottom);
      assert.ok(Math.abs(gap-10)<1,id+" panel gap "+gap);
      await checkPinned(group);
@@ -222,7 +245,8 @@ async function main(){
  assert.ok(await a.l(".resume-tabs").evaluate(el=>{
    const tabs=el.getBoundingClientRect(),header=document.querySelector(".warehouse-header").getBoundingClientRect();
    const part=document.querySelector("#parts-rows summary").getBoundingClientRect();
-   return Math.abs(tabs.top-header.bottom-8)<1&&Math.abs(part.top-tabs.bottom-10)<1;
+   const columns=document.querySelector(".parts-table thead").getBoundingClientRect();
+   return Math.abs(tabs.top-header.bottom-8)<1&&Math.abs(columns.top-tabs.bottom-8)<1&&part.top>=columns.bottom;
  }));
  await shot(a.page,"parts-list");
  await a.l("#field-part-search").fill("no-such-part-number");
