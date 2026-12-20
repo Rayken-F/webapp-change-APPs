@@ -6,6 +6,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
   const fmt=n=>n==null?"—":n.toLocaleString("zh-TW");
   const stamp=at=>at?date.format(new Date(at)):"未盤點";
   const size=30;
+  let historyEpoch=0,historyBusy=false;
   let data,page=0,mode=views[0],busy=false,work,reviewLines;
   async function snapshotProject(items){
     // The 0.9.0 copy omitted source column L. In this exact copy only, all
@@ -52,6 +53,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     const inventory=overview||counting;
     filter.hidden=!inventory;
     $("history-count").hidden=!history;
+    $("older-counts").hidden=!history || !data.before;
+    $("older-counts").disabled=historyBusy;
     body.closest("table").dataset.view=mode;
     const terms=search.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
     const columns=overview?["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]:
@@ -83,6 +86,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     $("inventory-prev").disabled=page===0;
     $("inventory-next").disabled=page===pages-1;
     status.textContent="共 "+list.length+" 筆 · 符合 "+matches.length+" 筆"+(inventory?" · 同料號、同單位共用":"");
+    if(history && data.before)status.textContent+=" · 搜尋範圍為已載入紀錄，還有較早盤點";
+    if(history && historyBusy)status.textContent="正在讀取盤點紀錄…";
     body.replaceChildren();
     if(!matches.length)emptyRow(body,columns.length,history?"沒有符合的盤點紀錄":"找不到符合的料件");
     for(const r of matches.slice(page*size,(page+1)*size)){
@@ -146,6 +151,25 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       }
     }
   }
+  async function fetchHistory(older=false){
+    if(!data || (older && (historyBusy || !data.before)))return;
+    const epoch=++historyEpoch,target=data;
+    historyBusy=true;
+    render();
+    try {
+      const block=await request("counts",{before:older?data.before:null},new AbortController());
+      if(epoch!==historyEpoch || target!==data)return;
+      if(!Array.isArray(block.events))throw Error("盤點紀錄不完整");
+      target.events=older?target.events.concat(block.events):block.events;
+      target.before=block.nextBefore;
+      historyBusy=false;render();
+    }catch(error){
+      if(epoch!==historyEpoch || target!==data)return;
+      historyBusy=false;render();
+      if(mode==="stock-history")status.textContent=error.message+"。請按「更新清冊」重試。";
+    }
+  }
+  $("older-counts").onclick=()=>fetchHistory(true);
   async function load(force){
     if(busy)return;
     busy=true;$("inventory-refresh").disabled=true;
@@ -153,8 +177,10 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     try{
       const {purchases,...result}=await request("inventory",{force},new AbortController());
       const project=await snapshotProject(purchases);
+      ++historyEpoch;historyBusy=false;
       data={...result,project,byKey:new Map(result.rows.map(r=>[r.key,r]))};
       render();
+      if(mode==="stock-history")void fetchHistory();
     }
     catch(error){status.textContent=error.message+"。請按「更新清冊」。";}
     finally{busy=false;$("inventory-refresh").disabled=false;}
@@ -175,6 +201,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     mode=view;page=0;
     for(const id of views)$(id).setAttribute("aria-pressed",String(id===view));
     render();
+    if(mode==="stock-history")void fetchHistory();
     if(pinned)panel.scrollIntoView({block:"start"});
   };
   $("history-count").onclick=()=>$("stock-count").click();

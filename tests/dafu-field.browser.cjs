@@ -3,7 +3,7 @@
 const assert=require("node:assert/strict");
 const path=require("node:path"),fs=require("node:fs");
 const {chromium}=require("playwright");
-const {service}=require("../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/field/test.cjs");
+const {service}=require("../../DS-Backend-Private/DS-Portal/DafuWarehouse/Portal080/field091/service.cjs");
 const root=path.resolve(process.env.DAFU_ROOT||path.join(__dirname,".."));
 const origin="https://warehouse.test",dir="ds-app-dafu-field-beta/",url=origin+"/"+dir;
 const copy=process.env.DAFU_COPY?JSON.parse(fs.readFileSync(process.env.DAFU_COPY,"utf8")):undefined;
@@ -14,8 +14,16 @@ const machine=plan.find(m=>m.model==="1482").machine;
 const reused=plan.find(m=>m.model==="流用").machine;
 const items=post({action:"catalog"}).items;
 const part=items.find(p=>p.partNumber===post({action:"catalog"}).equipment.models["1482"].rows.find(r=>r[3]===81&&!r[5])[0]);
-const opening=copy?items.filter(p=>p.partNumber===part.partNumber&&p.unit===part.unit)
-  .reduce((sum,p)=>sum+p.quantity,0):null;
+const opening=items.filter(p=>p.partNumber===part.partNumber&&p.unit===part.unit)
+  .reduce((sum,p)=>sum+p.quantity,0);
+// Only the offline fixture uses a different catalog. Pin its own expected
+// opening in the intercepted response, leaving the published asset intact.
+const totals=new Map();
+if(!copy)for(const p of items){
+  const key=p.partNumber+"|"+p.unit;
+  totals.set(key,(totals.get(key)||0)+p.quantity);
+}
+const fixtureDigest=require("node:crypto").createHash("sha256").update(JSON.stringify([...totals])).digest("hex");
 const format=n=>n.toLocaleString("zh-TW");
 const src=fs.readFileSync(path.join(root,dir,"portal.js"),"utf8");
 const endpoint="https://script.google.com/macros/s/"+src.match(/const DEPLOYMENT = "(AKfy[\w-]+)"/)[1]+"/exec";
@@ -36,12 +44,16 @@ async function main(){
      if(u.origin===origin){
        const file=u.pathname.slice(1).replace(/\/$/,"/index.html");
        assert.ok([dir+"index.html",dir+"portal.js",dir+"warehouse.html",dir+"portal.css","ds-app/config.js","ds-app/auth-bridge.js","ds-app/auth-transport.js"].includes(file));
+       if(!copy && file===dir+"warehouse.html"){
+         const body=fs.readFileSync(path.join(root,file),"utf8").replace(/digest!=="[a-f0-9]{64}"/,'digest!=="'+fixtureDigest+'"');
+         return route.fulfill({contentType:"text/html",body});
+       }
        return route.fulfill({path:path.join(root,file)});
      }
      if(request.method()==="GET" && u.searchParams.get("api")==="workstation_bridge")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
      assert.equal(request.url(),endpoint);
      const body=request.postDataJSON();
-     assert.equal(body.session_token,token);assert.equal(body.version,"0.9.0");
+     assert.equal(body.session_token,token);assert.equal(body.version,"0.9.1");
      if(body.action==="plan"){
        planReads++;
        if(await holdPlan==="fail")return route.fulfill({status:503,body:""});
@@ -106,7 +118,7 @@ async function main(){
  await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
  assert.equal(await a.l("#resume-machine").innerText(),machine);
  assert.equal(await a.l("#parts-rows details[open]").count(),1);
- assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),copy?format(opening):"未盤點");
+ assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),format(opening));
  holdPlan=new Promise(resolve=>release=resolve);
  await a.l("#refresh-resume").click();
  await a.l("#parts-rows .pending").waitFor();
@@ -116,7 +128,7 @@ async function main(){
  holdPlan=null;
  await a.l("#refresh-resume").click();
  await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
- assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),copy?format(opening):"未盤點");
+ assert.equal(await a.l("#parts-rows td:nth-child(3)").innerText(),format(opening));
  if(copy){
    // No physical counts yet. Compare the equipment and inventory views
    // across two sessions on the first Ready movement and its reversal.
@@ -273,7 +285,7 @@ async function main(){
  assert.deepEqual(await a.l("#inventory-view .field-switch button").allTextContents(),tabs);
  assert.equal(await a.l("#stock-purchase").count(),0);
  assert.doesNotMatch(await a.l("#inventory-view").innerText(),/採購|料件資料庫/);
- assert.match(await a.page.title(),/現場版 BETA 0\.9\.0/);
+ assert.match(await a.page.title(),/現場版 BETA 0\.9\.1/);
  assert.deepEqual(await a.l("#stock-head th").allTextContents(),
    ["料件編號／品名規格","大類／類型與規格分組","製番／追番","專案名稱","剩餘庫存","未出貨需求","短缺量","上次盤點"]);
  assert.equal(await rows.locator("input").count(),0);
@@ -304,7 +316,7 @@ async function main(){
    await a.l("#inventory-status").filter({hasText:"符合 1 筆"}).waitFor();
    assert.equal(await rows.locator("td:nth-child(5) strong").innerText(),format(opening));
  }
- await a.l("#stock-history").click();
+ await a.l("#stock-history").click();await a.l("#inventory-rows").filter({hasText:"首次盤點"}).waitFor();
  assert.equal(await rows.locator("input").count(),0);
  if(copy){
    assert.equal(await rows.locator("tr").count(),1);
@@ -321,14 +333,14 @@ async function main(){
  assert.equal(await rows.locator("input").count(),0);
  await a.l("#stock-count").click();
  assert.equal(await count.inputValue(),"100");
- assert.equal(await rows.locator("td:last-child").innerText(),copy?format(100-opening):"首次");
+ assert.equal(await rows.locator("td:last-child").innerText(),format(100-opening));
  await shot(a.page,"count-input");
  await a.l("#count-review").click();await a.l("#count-note").fill("週盤");
  await a.l("#count-send").click();await a.l("#count-dialog").waitFor({state:"hidden"});
  await a.l("#inventory-status").filter({hasText:"盤點已儲存"}).waitFor();
- await shot(a.page,"count");await a.l("#stock-history").click();
+ await shot(a.page,"count");await a.l("#stock-history").click();await a.l("#inventory-rows").filter({hasText:"首次盤點"}).waitFor();
  assert.match(await a.l("#inventory-rows").innerText(),/週盤/);
- assert.equal(await rows.locator("tr").count(),copy?2:1);
+ assert.equal(await rows.locator("tr").count(),2);
  assert.equal(await rows.locator("td:nth-child(3)").first().innerText(),"100");
  if(copy){
    assert.equal(await rows.locator("td:nth-child(2)").first().innerText(),format(opening));
@@ -414,7 +426,7 @@ async function main(){
  assert.equal(await b.l("#inventory-rows input").count(),0);
  assert.equal(await b.l("#inventory-rows td:nth-child(5) strong").innerText(),"19");
  await b.fits();await shot(b.page,"overview-phone");
- await b.l("#stock-history").click();assert.match(await b.l("#inventory-rows").innerText(),/週盤/);
+ await b.l("#stock-history").click();await b.l("#inventory-rows").filter({hasText:"週盤"}).waitFor();assert.match(await b.l("#inventory-rows").innerText(),/週盤/);
  await b.l("#stock-count").click();await b.l("#inventory-rows input").first().waitFor();
  await b.fits();await shot(b.page,"count-phone");
  const staleCount=b.l("#inventory-rows input").first();

@@ -7,7 +7,7 @@ function fieldBridge() {
   try { if(parent.location.origin===location.origin) api=parent.getDafuFieldBridge?.(window); }
   catch {return null;}
   const identity=api?.getSessionContext();
-  if(!identity?.profile.permissions?.dafu_warehouse_enabled || identity.version!=="0.9.0" || !api.move) return null;
+  if(!identity?.profile.permissions?.dafu_warehouse_enabled || identity.version!=="0.9.1" || !api.move) return null;
   window.DS_PORTAL_CONTEXT={embedded:true};
   denied.hidden=true;
   $("warehouse-backend").textContent="後端 "+identity.version;
@@ -57,48 +57,6 @@ function fieldBridge() {
       lines:[...totals].map(([id,n])=>[id,n,null])};
     openings.set(items,event);
     return event;
-  }
-  async function stockState(plan,copy,history=false){
-    if(plan.events.some(e=>e.opening)||!copy.items.some(p=>p.quantity!=null))return plan;
-    const opening=await openingFor(copy.items);
-    // Before the first physical count V9 reports net movements, even when
-    // known=false. After a count it reports the absolute balance. Preserve
-    // revision numbers so a stale physical count cannot overwrite a movement.
-    const balances={...plan.balances};
-    for(const [id,n] of opening.lines){
-      const b=balances[id];
-      if(!b?.countedAt)balances[id]={...b,value:n+(b?.value??0),known:true,countedAt:opening.at};
-    }
-    return {...plan,balances,events:history?countHistory(plan,copy,opening):plan.events};
-  }
-  function countHistory(plan,copy,opening){
-    // Only a first physical count needs its original balance rebased. V9
-    // stores null for that original when only equipment has moved. Recover
-    // those movements from the pinned model, excluding holds and pickup.
-    const before=new Map(opening.lines.map(([id,n])=>[id,n]));
-    const models=new Map(plan.machines.map(row=>[row.machine,row.model]));
-    const history=[opening];
-    for(const e of plan.events.slice().reverse()){
-      if(e.direction==="count"){
-        const lines=e.lines.map(([id,n,old])=>{
-          const original=before.has(id)?before.get(id):old;
-          before.delete(id);
-          return [id,n,original];
-        });
-        history.push({...e,lines});
-      }else if(e.direction==="inbound"){
-        const id=key(e);
-        if(before.has(id))before.set(id,before.get(id)+e.quantity);
-      }else if(e.kind==="equipment"&&e.quantity&&["prepare","cancel"].includes(e.direction)){
-        const rows=tableFor(models.get(e.machine),copy.equipment).rows;
-        const sign=e.direction==="prepare"?-1:1;
-        for(const [part,,unit,n,,flag] of rows){
-          const id=part+"|"+unit;
-          if(flag!=="hold"&&before.has(id))before.set(id,before.get(id)+sign*n);
-        }
-      }
-    }
-    return history.reverse();
   }
   // Only the drawing and catalog join is shared. A refreshed catalog supplies
   // new table objects, and a machine's shipment and balances never enter here.
@@ -163,7 +121,7 @@ function fieldBridge() {
     });
     const index=new Map(rows.map(r=>[r.key,r]));
     for(const p of catalog.items)if(candidate(p))index.get(key(p)).orders.push(p);
-    return {rows,purchases:catalog.items,pending:pending.length,events:plan.events};
+    return {rows,purchases:catalog.items,pending:pending.length,events:[]};
   }
   async function readDafuWarehouse(account,action,payload={}) {
     const plan=()=>api.readCopy(account,"plan",!!payload.force);
@@ -171,14 +129,13 @@ function fieldBridge() {
     if(action==="list")return plan();
     if(action==="catalog")return {items:[...partsMap((await catalog()).items).values()],canLink:false,canBind:true};
     if(action==="log"){
-      const [state,issues]=await Promise.all([plan(),api.listDafuIssues(account,true)]);
-      const events=state.events.filter(e=>e.machine===payload.machine);
-      for(const r of issues.items.filter(r=>r.machine===payload.machine)){
+      const {events,issues=[],nextBefore}=await api.ledger(account,"log",{machine:payload.machine,before:payload.before});
+      for(const r of issues){
         const common={direction:"issue",issueId:r.id,issueType:r.type};
         events.push({...common,issueAction:"提報異常",actor:r.reportedBy,at:r.at});
         if(r.reviewedAt)events.push({...common,issueAction:r.status==="approved"?"核准異常":"退回異常",actor:r.reviewedBy,at:r.reviewedAt});
       }
-      return {events:events.sort((a,b)=>b.at.localeCompare(a.at)),ledgerAvailable:true};
+      return {events:events.sort((a,b)=>b.at.localeCompare(a.at)),ledgerAvailable:true,nextBefore};
     }
     if(action==="parts"){
       let waiting=true;
@@ -188,12 +145,19 @@ function fieldBridge() {
         return copy;
       });
       const [state,copy]=await Promise.all([stateRead,copyRead]);
-      return byMachine(await stockState(state,copy),copy,payload);
+      return byMachine(state,copy,payload);
     }
-    const [state,copy]=await Promise.all([plan(),catalog()]);
-    if(action==="inventory")return inventory(await stockState(state,copy,true),copy);
+    if(action==="inventory"){
+      const [state,copy]=await Promise.all([plan(),catalog()]);
+      return inventory(state,copy);
+    }
+    if(action==="counts"){
+      const [page,copy]=await Promise.all([api.ledger(account,"counts",{before:payload.before}),catalog()]);
+      if(!page.nextBefore)page.events.push(await openingFor(copy.items));
+      return page;
+    }
     if(action==="barcode"){
-      const id=state.barcodes[payload.barcode];
+      const [{partKey:id},copy]=await Promise.all([api.ledger(account,"barcode",{barcode:payload.barcode}),catalog()]);
       const part=partsMap(copy.items).get(id);
       const refs=new Map(copy.items.filter(p=>key(p)===id).map(({fabrication,tracking})=>
         [JSON.stringify([fabrication,tracking]),{fabrication,tracking}]));

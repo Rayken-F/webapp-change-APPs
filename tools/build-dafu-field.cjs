@@ -59,11 +59,11 @@ function render(){
   const css=[read("ds-app/app.css"),...["style","machines","issues","glass"].map(s=>base(s+".css")),
     read("tools/dafu-beta-version.css"),field("field.css")].join("\n");
   let html=base("index.html").replace(/^\s*<(?:link|script)\b.*$/gm,"")
-    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲現場版 · BETA 0.9.0</title>')
+    .replace("<title>倉儲管理系統｜DS 工作台</title>",'<title>大福倉儲現場版 · BETA 0.9.1</title>')
     .replace("</head>",()=>`<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <style>${css}</style></head>`)
     .replace('<span class="warehouse-pill" id="warehouse-version" hidden></span>',
-      '<span id="warehouse-version"><span>前端 0.9.0</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true">✓ 一致</span></span>')
+      '<span id="warehouse-version"><span>前端 0.9.1</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true">✓ 一致</span></span>')
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">現場版 BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note">獨立測試帳 · 設備 Ready 扣庫，取消回補</p><button id="return-to-portal" type="button" class="secondary-btn">回工作台</button>')
