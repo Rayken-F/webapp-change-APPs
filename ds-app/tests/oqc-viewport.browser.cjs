@@ -12,7 +12,11 @@ const server=http.createServer((req,res)=>{let rel=decodeURIComponent(new URL(re
 const check=(name,pass,detail)=>{results.push({name,pass:!!pass,detail});console.log((pass?'PASS ':'FAIL ')+name);};
 (async()=>{await new Promise(r=>server.listen(8778,'127.0.0.1',r));const browser=await(process.env.DS_WEBKIT?webkit:chromium).launch({headless:true,...(!process.env.DS_WEBKIT&&process.env.DS_BROWSER_EXECUTABLE?{executablePath:process.env.DS_BROWSER_EXECUTABLE}:{})});try{
  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:!!process.env.DS_WEBKIT,hasTouch:!!process.env.DS_WEBKIT,serviceWorkers:'block'}),page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.hostname==='127.0.0.1')return route.continue();if(url.hostname!=='script.google.com'||req.method()!=='POST')return route.abort();const b=req.postDataJSON();requests.push(b.api);let data;
+ await page.route('**/*',async route=>{const req=route.request(),url=new URL(req.url());if(url.hostname==='127.0.0.1')return route.continue();if(url.hostname!=='script.google.com'||req.method()!=='POST')return route.abort();const b=req.postDataJSON();
+ // Opening More also checks warehouse access. Keep this OQC fixture unprivileged there.
+ if(!b.api&&b.action==='plan'&&b.version==='0.9.1'&&url.pathname.endsWith('T8OON3irqi5R-x342/exec'))
+   return route.fulfill({json:{ok:false,version:b.version,code:'DENIED'}});
+ requests.push(b.api);let data;
  if(b.api==='workstation_login'||b.api==='workstation_bootstrap')data={ok:true,sessionToken:'fixture-only',user:{account:'FIXTURE',displayName:'測試',role:'ADMIN'},permissions:{home_enabled:true,daily_report_enabled:true,stamp_shipping_enabled:true}};
  else if(b.api==='workstation_home_data'){homeReceived=true;await homeReady;data={ok:true,priorities:[],rtMaster:[]};}
  else {data={ok:true,environment:D.VERSION};if(['health','profile','bootstrap'].includes(b.api)){await connectionReady;Object.assign(data,{productionEnabled:true,productionBuild:'OQC-PROD-20260918-01',backendVersion:'0.2.3',rtMasterPatch:D.RT_PATCH,batchRemovalPatch:'RM1-20260916',rtGatePatch:'RT-G1-20260916',bootstrapPatch:'OQC-BOOTSTRAP-K9-20260920',actor:'測試',docs:Object.values(docs)});}

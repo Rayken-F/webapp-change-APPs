@@ -451,7 +451,7 @@ function switchView(view){
 }
 function handleNav(view){
   if(view==="more"||view==="home"&&permission("home_enabled"))switchView(view);
-  else toast("測試版開放公佈欄查詢與大福倉儲，其他功能請使用正式工作台。");
+  else toast("測試版開放公佈欄查詢與鼎世倉儲管理，其他功能請使用正式工作台。");
 }
 function renderMore(){
   for(const id of ["navDaily","navDashboard","navGrinding"]){
@@ -577,7 +577,7 @@ function warehouseIdentity(){
 window.DS_PORTAL_BRIDGE=Object.freeze({getProfile:()=>state.profile});
 const warehouse=createWarehouse({
   identity:warehouseIdentity,
-  enter:()=>openModule("dafu","./warehouse.html?v=091","大福倉儲管理","more"),
+  enter:()=>openModule("dafu","./warehouse.html?v=091-ds","鼎世倉儲管理","more"),
   back:()=>switchView("more"),
   expired:()=>endSession("登入已失效，請重新登入。")
 });

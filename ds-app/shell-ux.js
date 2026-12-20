@@ -128,7 +128,9 @@
   }
 
   function installChildKeyboardHooks(frame,doc){
-    if(!doc||doc.documentElement.dataset.dsShellKeyboardHooks==="1") return;
+    // During iframe navigation the next document may not have a root yet.
+    // The frame load handler runs this again after the module is ready.
+    if(!doc?.documentElement||doc.documentElement.dataset.dsShellKeyboardHooks==="1") return;
     doc.documentElement.dataset.dsShellKeyboardHooks="1";
     doc.addEventListener("focusin",function(){setTimeout(syncShellUxViewport,40);setTimeout(syncShellUxViewport,180);},true);
     doc.addEventListener("focusout",function(){setTimeout(syncShellUxViewport,60);setTimeout(syncShellUxViewport,260);setTimeout(syncShellUxViewport,600);},true);
