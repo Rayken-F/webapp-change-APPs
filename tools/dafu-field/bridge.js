@@ -12,6 +12,18 @@ function fieldBridge() {
   denied.hidden=true;
   $("warehouse-backend").textContent="後端 "+identity.version;
   $("return-to-portal").onclick=api.back;
+  const toTop=$("field-to-top");
+  function syncToTop(){
+    const hide=window.scrollY<160;
+    if(toTop.hidden!==hide)toTop.hidden=hide;
+  }
+  window.addEventListener("scroll",syncToTop,{passive:true});
+  syncToTop();
+  toTop.onclick=event=>{
+    if(event.detail===0)$("warehouse-menu").focus({preventScroll:true});
+    window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+  };
+
   const key=p=>p.partNumber+"|"+p.unit;
   const candidate=p=>p.unit && !["費用與配給","加工與運務"].includes(p.category);
   const partsMap=items=>{

@@ -70,6 +70,7 @@ async function main(){
    await client.l("#resume-"+kind+"-orders").filter({hasText:pallet}).waitFor();
  };
  await a.fits();await b.fits();
+ for(const device of [a,b])assert.ok(await device.l("#field-to-top").isHidden());
  assert.equal(await a.l(".machine-link").count(),plan.length);
  assert.ok(await a.l("#complete-pickup").isDisabled());
  await shot(a.page,"list");await shot(b.page,"list-phone");
@@ -166,6 +167,22 @@ async function main(){
    assert.ok(result.pinned);
    assert.ok(Math.abs(result.top-bar.y-bar.height-8)<1,JSON.stringify({bar,result}));
  }
+ async function backToTop(device,keyboard=false){
+   const button=device.f.getByRole("button",{name:"回到頂端",exact:true});
+   await button.waitFor();
+   const frame=await (await button.elementHandle()).ownerFrame();
+   const reads=planReads;
+   assert.ok(await button.evaluate(el=>{
+     const r=el.getBoundingClientRect();
+     return getComputedStyle(el).position==="fixed"&&r.width>=44&&r.height>=44&&
+       innerWidth-r.right<=32&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.x+22,r.y+22));
+   }));
+   if(keyboard)await button.press("Enter");else await button.click();
+   await frame.waitForFunction(()=>window.scrollY===0);
+   assert.ok(await device.l("#field-to-top").isHidden());
+   if(keyboard)assert.equal(await frame.evaluate(()=>document.activeElement.id),"warehouse-menu");
+   assert.equal(planReads,reads);
+ }
  for(const device of [a,b]){
    await device.pick(machine);
    await device.l("#parts-rows summary").first().waitFor();
@@ -174,6 +191,9 @@ async function main(){
    await checkPinned(resume,1500);
    await checkColumns(device.l(".parts-table"),resume);
    await shot(device.page,device===a?"resume-pinned":"resume-pinned-phone");
+   await backToTop(device);
+   assert.equal(await device.l("#resume-machine").innerText(),machine);
+   await checkPinned(resume,1500);
    for(const [tab,key] of [["issues",null],["log","ArrowRight"],["parts","Home"]]){
      if(key)await resume.locator('[aria-selected="true"]').press(key);
      else await device.l("#tab-"+tab).click();
@@ -215,6 +235,20 @@ async function main(){
          return el.getBoundingClientRect().top-el.closest("table").tHead.getBoundingClientRect().bottom;
        });
        assert.ok(Math.abs(offset-8)<1,"count input offset "+offset);
+     }
+     if(id==="stock-count"){
+       const input=device.l("#inventory-rows input").nth(10);
+       await input.fill("17");
+       await checkPinned(group,1500);
+       assert.ok(await device.l("#field-to-top").evaluate(el=>{
+         const button=el.getBoundingClientRect(),bar=document.getElementById("count-bar").getBoundingClientRect();
+         return button.left>=bar.right||button.bottom<=bar.top;
+       }));
+       await backToTop(device,device===a);
+       assert.equal(await input.inputValue(),"17");
+       assert.equal(await device.l("#stock-count").getAttribute("aria-pressed"),"true");
+       await input.fill("");
+       await checkPinned(group,1500);
      }
    }
    await device.menu("machines");

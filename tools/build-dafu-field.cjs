@@ -65,6 +65,13 @@ function render(){
     .replace('<h1>倉儲管理系統</h1>','<h1>大福倉儲 <span class="beta-tag">現場版 BETA</span></h1>')
     .replace('<p id="warehouse-preview-note" class="machine-note" hidden></p>',
       '<p id="warehouse-preview-note" class="machine-note">獨立測試帳 · 設備 Ready 扣庫，取消回補</p><button id="return-to-portal" type="button" class="secondary-btn">回工作台</button>')
+    .replace('<dialog class="warehouse-sidebar"',`<button id="field-to-top" type="button" aria-label="回到頂端" title="回到頂端" hidden>
+      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <path d="M6 13.5 13 6.5 20 13.5M13 7v13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M21 1q.4 3.6 4 4-3.6.4-4 4-.4-3.6-4-4 3.6-.4 4-4Z" fill="#ddceff"/>
+      </svg>
+    </button>
+    <dialog class="warehouse-sidebar"`)
     .replace('>庫存管理</button>','>庫存管理與盤點</button>')
     .replace('<p id="ship-pending-stock"', '<p id="field-ship-note" class="machine-note shipment-full"></p><p id="ship-pending-stock"')
     .replace('id="machine" name="machine"', 'id="machine" list="issue-machines" name="machine"')

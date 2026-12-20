@@ -14,6 +14,29 @@
 #dafu-module :where(input,select,button,summary,textarea){scroll-margin-top:calc(var(--field-top) + 10px)}
 #warehouse-user{overflow-wrap:anywhere}
 #return-to-portal{font-size:.85rem;padding:6px 13px}
+#field-to-top{
+  --edge:max(14px,env(safe-area-inset-bottom,0px));
+  position:fixed;z-index:3;bottom:var(--edge);right:max(14px,env(safe-area-inset-right,0px));
+  display:grid;place-items:center;width:46px;height:46px;padding:0;border-radius:50%;
+  color:#fff;border:1px solid #dbbfff91;
+  background:radial-gradient(ellipse at 30% 0%,#e6d4ff40,transparent 65%),
+    linear-gradient(150deg,#7954bded,#442f79ee);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 1px #fff5,inset 0 0 0 3px #f1e5ff12,0 3px 10px #10092938;
+  touch-action:manipulation
+}
+#field-to-top:active{background-color:#322459}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  #field-to-top svg{transition:transform .16s ease-out}
+  #field-to-top:hover svg{transform:translateY(-2px)}
+}
+/* Leave the sticky count and pickup controls clear on narrow screens. */
+@media(max-width:1320px){
+  #dafu-module:has(#inventory-view:not([hidden]) #count-bar:not([hidden]),
+    #machine-browser:not([hidden]) #machine-list:not([hidden]) #pickup-actions:not([hidden])) #field-to-top{
+    bottom:calc(var(--edge) + 80px)
+  }
+}
 #warehouse-preview-note{flex:1 1 300px}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
