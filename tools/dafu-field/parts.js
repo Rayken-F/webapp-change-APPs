@@ -53,7 +53,7 @@
     const info=byId("field-part-stats");
     info.replaceChildren();
     for(const [label,value,cls] of [
-      ["圖面需求",sum(rows)+" PCS",""],[data.updating?"可扣用量":data.deducted?"已扣庫":"出貨將扣",sum(ready)+" PCS","ok"],
+      ["圖面需求",sum(rows)+" PCS",""],[delivered||data.deducted?"已扣庫":data.updating?"可扣用量":"出貨將扣",sum(ready)+" PCS","ok"],
       ["不扣庫"+(reviewCount?" · 含 "+reviewCount+" 項待覆核":""),held.length+" 項 / "+sum(held)+" PCS","hold"]]){
       const box=element("div");
       box.append(element("span",label),element("b",value,cls));info.append(box);
@@ -63,7 +63,7 @@
     details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",drawingNote));
     for(const [id,q,page] of missing)details.append(element("div",id+" × "+q+"（p."+page+"）"));
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
-    const statusText=delivered?"設備已提貨完成，保留原需求量，提貨時不再扣庫。":
+    const statusText=delivered?"設備已提貨。需求量保留原值，剩餘庫存顯示最新帳面結餘。":
       data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
     hints.textContent=data.failed || (data.updating?"圖面需求已載入，庫存更新中。":statusText+"同料號、同單位共用庫存。")+"顯示 "+filtered.length+" 筆。";
     if(!filtered.length){emptyRow(body,4,data.updating?"庫存"+pending:"無符合的料件");return;}
@@ -107,7 +107,9 @@
     try{
       const {machine,model}=detail.machine;
       const preview=data=>{if(active() && data.table)renderParts(data);};
-      const data=await request("parts",{machine,model,preview},controller);
+      // Keep the drawing preview fast, but never reuse a cached plan balance
+      // when revisiting a delivered machine after another device changed stock.
+      const data=await request("parts",{machine,model,preview,force:equipmentDelivered(detail.machine)},controller);
       if(!active())return;
       // A parts-only refresh can observe a pickup before the machine list does.
       if(data.current && equipmentDelivered(data.current) && !equipmentDelivered(detail.machine)){

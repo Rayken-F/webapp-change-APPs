@@ -468,6 +468,7 @@ async function main(){
    assert.equal(await l("#resume-machine").innerText(),machine);
    await l("#field-part-search").fill(part.partNumber);
    await l("#parts-rows .delivery").waitFor();
+   await l("#parts-status").filter({hasText:"同料號"}).waitFor();
    assert.deepEqual(await l("#parts-rows td[data-label]").allTextContents(),["81","24","Delivery"]);
    assert.equal(await l("#field-part-filter").inputValue(),"drawing");
    assert.doesNotMatch(await l("#parts-status").innerText(),/再組一台/);
@@ -487,6 +488,45 @@ async function main(){
    assert.ok(await l('#field-part-filter option[value="short"]').isEnabled());
  }
  assert.deepEqual(post({action:"plan"}).balances,beforePickup);
+ // Another session changes the shared balance immediately after pickup.
+ // Opening the delivered resume must not reuse the previous plan's balance.
+ const stockKey=part.partNumber+"|"+part.unit;
+ const receipt=post({action:"receive",rows:[{id:crypto.randomUUID(),barcode:"DSP123457",
+   partChoice:{partNumber:part.partNumber,unit:part.unit},machine:other,quantity:7}]});
+ assert.equal(receipt.results[0].state,"synced");
+ const checkDelivered=async quantity=>{
+   await d.l("#parts-status").filter({hasText:"同料號"}).waitFor();
+   assert.deepEqual(await d.l("#parts-rows td[data-label]").allTextContents(),["81",String(quantity),"Delivery"]);
+   assert.ok(await d.l("#field-taken").isVisible());
+   assert.equal(post({action:"plan"}).balances[stockKey].value,quantity);
+ };
+ await d.l("#back-to-machines").click();
+ await d.pick(machine);
+ await d.l("#field-part-search").fill(part.partNumber);
+ await checkDelivered(31);
+ const recount=quantity=>{
+   const revision=post({action:"plan"}).balances[stockKey].revision;
+   assert.ok(backend.move({id:crypto.randomUUID(),action:"count",lines:[{key:stockKey,quantity,revision}]}).ok);
+ };
+ await d.l("#tab-log").click();
+ recount(100);
+ await d.l("#tab-parts").click();
+ await checkDelivered(100);
+ await ship(c,"equipment","P-40");
+ await d.l("#refresh-resume").click();
+ await checkDelivered(6);
+ await c.l("#ship-cancel").click();await c.l("#ship-cancel-confirm").click();
+ await c.l("#resume-equipment-orders").filter({hasText:"尚未建檔"}).waitFor();
+ await d.l("#refresh-resume").click();
+ await checkDelivered(100);
+ recount(0);
+ await d.l("#refresh-resume").click();
+ await checkDelivered(0);
+ await d.menu("inventory");
+ await d.l("#inventory-rows strong").first().waitFor();
+ await d.l("#inventory-search").fill(part.partNumber+" "+part.tracking);
+ assert.equal(await d.l("#inventory-rows td:nth-child(5) strong").innerText(),"0");
+ console.log("PASS Delivery demand 81, shared balance 24 -> 31 -> 100 -> 6 -> 100 -> 0");
  await c.menu("issues");await c.l("#issue-tab-review").click();await c.f.getByRole("button",{name:"退回",exact:true}).click();
  await c.l("#issue-tab-records").click();await c.l("#issue-record-list").filter({hasText:"已退回"}).waitFor();
  assert.deepEqual(errors,[]);
