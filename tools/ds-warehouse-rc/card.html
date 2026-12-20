@@ -1,0 +1,14 @@
+        <section id="fieldBox" aria-label="大福倉儲">
+          <button class="tool-card" type="button" id="openField" disabled>
+            <svg viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"><path d="M5 40V16L24 6l19 10v24H5zM14 40V21h20v19M14 27h20m-20 7h20"/></svg>
+            <span><strong>大福倉儲管理</strong><span>機台出貨、入料、庫存盤點與異常處理</span></span>
+            <span class="field-arrow" aria-hidden="true">›</span>
+          </button>
+          <div class="field-info">
+            <span id="fieldStatus" role="status"></span>
+            <button id="retryField" type="button" class="text-btn" hidden>重新確認權限</button>
+          </div>
+          <div id="fieldTiming" aria-live="polite"></div>
+        </section>
+        <div id="moreGrid" class="tool-grid"></div>
+        <p class="rc-note">整合測試 0.9.1 · 倉儲與現場 BETA 共用測試庫存，其他模組未開放寫入。</p>
