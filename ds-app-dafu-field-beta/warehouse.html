@@ -1068,7 +1068,19 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 }
 
 .warehouse-header-wrap,#inventory-view,#machine-browser {width:100%;max-width:1190px}
-.warehouse-header-wrap:not(:has(~ #issue-view:not([hidden]))) {position:static}
+#dafu-module{--field-top:var(--warehouse-height,0px)}
+.warehouse-header-wrap:has(~ #issue-view:not([hidden])){background:transparent}
+.warehouse-header,#issue-view .issue-tabs,#machine-resume .resume-tabs{
+  background:linear-gradient(116deg,rgba(69,50,115,.70),rgba(34,28,65,.68) 58%,rgba(44,48,84,.72));
+  -webkit-backdrop-filter:blur(3px) saturate(140%);
+  backdrop-filter:blur(3px) saturate(140%);
+  border-color:rgba(227,213,255,.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 4px 14px rgba(13,8,34,.1)
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .warehouse-header,#issue-view .issue-tabs,#machine-resume .resume-tabs{background-color:#261f43}
+}
+#dafu-module :where(input,select,button,summary,textarea){scroll-margin-top:calc(var(--field-top) + 10px)}
 #warehouse-user{overflow-wrap:anywhere}
 #return-to-portal{font-size:.85rem;padding:6px 13px}
 #warehouse-preview-note{flex:1 1 300px}
@@ -1125,14 +1137,18 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-stats .hold,.field-table .hold,.parts-state.hold{color:#ffd48a}
 .field-stats .short,.field-table .short,#count-message{color:#ffabb5}
 .parts-state.unknown,.parts-state.unmapped{color:#c7c3dd;background:#ffffff10}
+.parts-state.pending{color:var(--focus);background:rgba(121,214,228,.09)}
 .parts-state.hold{background:#fdb3391a}
 #count-bar{position:sticky;bottom:6px;justify-content:flex-end;padding:12px;border-radius:20px;background:#29223f;border:1px solid var(--glass-border);margin-top:8px;z-index:1}
 #count-dialog label{display:grid;gap:6px;margin-bottom:12px}
 #count-message{margin-bottom:8px}
 #field-ship-note{color:#ffd48a}
-#machine-browser:has(#machine-resume:not([hidden])) .resume-tabs{position:sticky;top:0;z-index:1;background:#30284a;border-radius:16px}
-#machine-resume :is(input,summary,button){scroll-margin-top:75px}
+#machine-resume .resume-tabs{position:sticky;top:var(--field-top);z-index:1;border-radius:16px}
+#machine-resume :is(input,select,summary,button){scroll-margin-top:calc(var(--field-top) + 75px)}
 #machine-browser .machine-actions button,.field-switch button{min-height:44px}
+@media(max-width:1024px) and (any-pointer:coarse){
+  #dafu-module{--field-top:0px}
+}
 @media(max-width:720px){
   #machine-browser,#inventory-view{padding-inline:10px}
   .field-stats{gap:5px;padding:10px}
@@ -1144,12 +1160,11 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-switch button{padding:7px;flex:1;font-size:.86rem}
   #inventory-view .field-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   #inventory-view .field-switch button{padding-inline:2px;min-width:0}
-  .warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
-  #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:#292240;border-radius:0;box-shadow:none}
+  #dafu-module{--field-top:48px}
+  .warehouse-header-wrap,.warehouse-header-wrap:has(~ #issue-view:not([hidden])){position:static;min-width:0}
+  #warehouse-menu{display:flex;align-items:center;justify-content:flex-start;position:sticky;inset:0 auto auto;z-index:4;width:100%;height:48px;padding-inline:16px;background:rgba(41,34,64,.86);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:0;box-shadow:none}
   #warehouse-menu::after{content:"大福倉儲 · 現場版";margin-inline-start:auto;color:var(--muted);font-size:.82rem}
   #issue-view{--issue-header-height:48px}
-  #machine-browser:has(#machine-resume:not([hidden])) .resume-tabs{top:48px}
-  #machine-resume :is(input,summary,button){scroll-margin-top:125px}
   #inventory-view :is(input,select,button){scroll-margin-block:58px 90px}
   #count-bar{bottom:max(6px,env(safe-area-inset-bottom,0px))}
   #machine-browser .parts-table,.field-table,.machine-table {min-width:0;width:100%;display:block}
@@ -1751,11 +1766,11 @@ function fieldBridge() {
     const table=equipment.models[model];
     return table?.use?equipment.models[table.use]:table;
   }
-  function byMachine(plan,catalog,machine) {
-    const current=plan.machines.find(m=>m.machine===machine);
-    const {equipment,items}=catalog;
-    const table=tableFor(current.model,equipment);
-    if(!table)return {parts:[],reuse:current.model==="流用"};
+  // Only the drawing and catalog join is shared. A refreshed catalog supplies
+  // new table objects, and a machine's shipment and balances never enter here.
+  const templates=new WeakMap();
+  function templateFor({equipment,items},table) {
+    if(templates.has(table))return templates.get(table);
     const seen=new Set(),parts=[];
     const lookup=new Map(items.filter(r=>candidate(r)&&r.fabrication===equipment.fabrication)
       .map(r=>[JSON.stringify([r.partNumber,r.tracking,r.unit]),r]));
@@ -1764,17 +1779,30 @@ function fieldBridge() {
       const match=lookup.get(id);
       if(!match) throw Error("圖面與料件清冊不一致，請更新清單");
       seen.add(id);
-      const balance=plan.balances[key(match)];
-      const available=balance?.known?balance.value:null;
-      const status=flag==="hold"?"hold":available===null?"unknown":available>=expected?"sufficient":"short";
-      parts.push({...match,expected,source,status,available});
+      parts.push({...match,expected,source,flag});
     }
     for(const [id,match] of lookup) {
       if(seen.has(id))continue;
-      const balance=plan.balances[key(match)];
-      parts.push({...match,available:balance?.known?balance.value:null,status:"unmapped"});
+      parts.push({...match});
     }
-    return {parts,table,deducted:current.shipping.equipment?.deducted};
+    for(const p of parts)p.search=[p.partNumber,p.category,p.item,p.spec,p.tracking,p.fabrication].join(" ").toUpperCase();
+    templates.set(table,parts);
+    return parts;
+  }
+  function byMachine(plan,catalog,{machine,model}) {
+    const current=plan?.machines.find(m=>m.machine===machine);
+    if(plan&&!current)throw Error("找不到此機番，請更新機台清單");
+    const type=current?.model??model;
+    const table=tableFor(type,catalog.equipment);
+    if(!table)return {parts:[],reuse:type==="流用"};
+    const parts=templateFor(catalog,table).map(part=>{
+      const balance=plan?.balances[key(part)];
+      const available=balance?.known?balance.value:null;
+      const status=part.expected==null?"unmapped":part.flag==="hold"?"hold":!plan?"pending":
+        available===null?"unknown":available>=part.expected?"sufficient":"short";
+      return {part,available,status};
+    });
+    return {parts,table,deducted:current?.shipping.equipment?.deducted,updating:!plan};
   }
   function inventory(plan,catalog) {
     const remaining=new Map(),parts=partsMap(catalog.items);
@@ -1813,8 +1841,17 @@ function fieldBridge() {
       }
       return {events:events.sort((a,b)=>b.at.localeCompare(a.at)),ledgerAvailable:true};
     }
+    if(action==="parts"){
+      let waiting=true;
+      const stateRead=plan().finally(()=>{waiting=false;});
+      const copyRead=catalog().then(copy=>{
+        if(waiting && payload.preview)payload.preview(byMachine(null,copy,payload));
+        return copy;
+      });
+      const [state,copy]=await Promise.all([stateRead,copyRead]);
+      return byMachine(state,copy,payload);
+    }
     const [state,copy]=await Promise.all([plan(),catalog()]);
-    if(action==="parts")return byMachine(state,copy,payload.machine);
     if(action==="inventory")return inventory(state,copy);
     if(action==="barcode"){
       const id=state.barcodes[payload.barcode];
@@ -1833,7 +1870,7 @@ window.fieldWarehouse=fieldBridge();if(!window.fieldWarehouse)return;
   const header = document.querySelector(".warehouse-header-wrap");
   if (window.ResizeObserver) {
     const sizes = new ResizeObserver(() => {
-      const style = issueTabs.parentElement.style;
+      const style = header.parentElement.style;
       style.setProperty("--warehouse-height", header.getBoundingClientRect().height + "px");
       if (issueTabs.offsetHeight) style.setProperty("--issue-tabs-height", issueTabs.getBoundingClientRect().height + "px");
     });
@@ -4253,6 +4290,7 @@ start();
   }
 
   let visibleParts;
+  const rowParts=new WeakMap();
   const partSearch=byId("field-part-search"), partFilter=byId("field-part-filter");
   function renderParts(data) {
     visibleParts=data;
@@ -4269,17 +4307,16 @@ start();
     const {rows,missing,note,other}=data.table;
     const ready=rows.filter(r=>!r[5]), held=rows.filter(r=>r[5]);
     const sum=list=>list.reduce((n,r)=>n+r[3],0).toLocaleString("zh-TW");
-    const labels={hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺"};
+    const pending=data.failed?"待更新":"更新中";
+    const labels={hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
     const terms=code(partSearch.value).split(/\s+/).filter(Boolean);
-    const filtered=data.parts.filter(p=>{
-      const haystack=code([p.partNumber,p.category,p.item,p.spec,p.tracking,p.fabrication].join(" "));
-      return (partFilter.value==="all" || (partFilter.value==="drawing"?p.expected:p.status===partFilter.value)) &&
-        terms.every(w=>haystack.includes(w));
-    });
+    const filtered=data.parts.filter(({part,status})=>
+      (partFilter.value==="all" || (partFilter.value==="drawing"?part.expected:status===partFilter.value)) &&
+        terms.every(w=>part.search.includes(w)));
     const info=byId("field-part-stats");
     info.replaceChildren();
     for(const [label,value,cls] of [
-      ["圖面需求",sum(rows)+" PCS",""],[data.deducted?"已扣庫":"出貨將扣",sum(ready)+" PCS","ok"],
+      ["圖面需求",sum(rows)+" PCS",""],[data.updating?"可扣用量":data.deducted?"已扣庫":"出貨將扣",sum(ready)+" PCS","ok"],
       ["待覆核 · 不扣庫",held.length+" 項 / "+sum(held)+" PCS","hold"]]){
       const box=element("div");
       box.append(element("span",label),element("b",value,cls));info.append(box);
@@ -4288,52 +4325,67 @@ start();
     for(const [id,q,page] of missing)details.append(element("div",id+" × "+q+"（p."+page+"）"));
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
     const statusText=data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
-    hints.textContent=statusText+"同料號、同單位共用庫存。顯示 "+filtered.length+" 筆。";
-    if(!filtered.length){emptyRow(body,4,"無符合的料件");return;}
-    const fragment=document.createDocumentFragment();
-    for(const p of filtered){
-      const tr=element("tr");
-      const detail=element("details"),summary=element("summary"),info=element("span");
-      info.append(element("strong",p.partNumber),element("small",p.item),
-        element("small",(p.fabrication||"—")+" · 追番 "+(p.tracking||"未填")));
-      summary.append(info);
-      detail.append(summary,element("small","類別 · "+(p.category||"未填")));
-      if(p.source)detail.append(element("small","圖紙 · "+p.source));
-      tr.insertCell().append(detail);
-      for(const [label,value] of [["需求量",p.expected??"—"],["剩餘庫存",p.available??"未盤點"]]){
-        const cell=tr.insertCell();
-        cell.dataset.label=label;
-        cell.textContent=value;
-      }
-      const status=tr.insertCell();
-      status.dataset.label="數量核對";
-      status.append(element("span",labels[p.status],"parts-state "+p.status));
-      fragment.append(tr);
+    hints.textContent=data.failed || (data.updating?"圖面需求已載入，庫存更新中。":statusText+"同料號、同單位共用庫存。")+"顯示 "+filtered.length+" 筆。";
+    if(!filtered.length){emptyRow(body,4,data.updating?"庫存"+pending:"無符合的料件");return;}
+    // Update only stock cells when the balances arrive. Keep expanded drawings
+    // and keyboard focus in place even if the user searched during the read.
+    const sameRows=filtered.length===body.rows.length &&
+      filtered.every(({part},i)=>rowParts.get(body.rows[i])===part);
+    const fragment=sameRows?null:document.createDocumentFragment();
+    for(const [i,{part,available,status}] of filtered.entries()){
+      const tr=sameRows?body.rows[i]:partRow(part);
+      tr.cells[2].textContent=data.updating?pending:available??"未盤點";
+      tr.cells[3].replaceChildren(element("span",labels[status],"parts-state "+status));
+      fragment?.append(tr);
     }
-    body.replaceChildren(fragment);
+    if(fragment)body.replaceChildren(fragment);
+  }
+  function partRow(p){
+    const tr=element("tr");
+    rowParts.set(tr,p);
+    const detail=element("details"),summary=element("summary"),info=element("span");
+    info.append(element("strong",p.partNumber),element("small",p.item),
+      element("small",(p.fabrication||"—")+" · 追番 "+(p.tracking||"未填")));
+    summary.append(info);
+    detail.append(summary,element("small","類別 · "+(p.category||"未填")));
+    if(p.source)detail.append(element("small","圖紙 · "+p.source));
+    tr.insertCell().append(detail);
+    for(const label of ["需求量","剩餘庫存","數量核對"])tr.insertCell().dataset.label=label;
+    tr.cells[1].textContent=p.expected??"—";
+    return tr;
   }
   partSearch.oninput=partFilter.onchange=()=>{if(visibleParts)renderParts(visibleParts);};
-  async function loadParts(detail, refreshAfterShipment = false) {
-    if (detail.partsRequest && !refreshAfterShipment) return;
+
+  async function loadParts(detail,refresh=false){
+    if(detail.partsRequest&&!refresh)return;
     detail.partsRequest?.abort();
-    const controller = new AbortController();
-    detail.partsRequest = controller;
-    if (!detail.partsLoaded) byId("parts-status").textContent = "正在讀取設備 Parts 清單…";
-    try {
-      const data = await request("parts", { machine: detail.machine.machine }, controller);
-      if (selected !== detail || detail.partsRequest !== controller) return;
-      if (!Array.isArray(data.parts)) throw new Error("設備 Parts 清單回應不完整");
+    const controller=detail.partsRequest=new AbortController();
+    const active=()=>selected===detail && detail.partsRequest===controller;
+    const hints=byId("parts-status");
+    hints.textContent=detail.partsLoaded?"正在更新庫存…":"正在讀取設備 Parts 清單…";
+    try{
+      const {machine,model}=detail.machine;
+      const preview=data=>{if(active() && data.table)renderParts(data);};
+      const data=await request("parts",{machine,model,preview},controller);
+      if(!active())return;
       renderParts(data);
-      detail.partsLoaded = true;
-    } catch (error) {
-      if (selected !== detail || detail.partsRequest !== controller) return;
-      const problem = controller.signal.aborted ? "讀取逾時" : error.message;
-      byId("parts-status").textContent = problem + "。請按「更新履歷」重試。";
-    } finally {
-      if (detail.partsRequest === controller) detail.partsRequest = null;
+      detail.partsLoaded=true;
+    }catch(error){
+      if(!active())return;
+      const problem=controller.signal.aborted?"讀取逾時":error.message;
+      const failed=problem+"。請按「更新履歷」重試。";
+      if(visibleParts?.updating)renderParts({...visibleParts,failed});
+      else{
+        // A failed catalog refresh must not leave a previous balance visible.
+        visibleParts=null;
+        byId("field-parts-tools").hidden=byId("field-drawing").hidden=true;
+        byId("parts-rows").replaceChildren();
+        hints.textContent=failed;
+      }
+    }finally{
+      if(detail.partsRequest===controller)detail.partsRequest=null;
     }
   }
-
   function logItem(event) {
     const paragraph = element("li");
     const header = element("div", undefined, "event-header");

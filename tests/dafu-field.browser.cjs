@@ -22,7 +22,7 @@ async function main(){
  const shot=async(page,name)=>{
    if(process.env.DAFU_PREVIEWS)await page.screenshot({path:path.join(process.env.DAFU_PREVIEWS,name+".png")});
  };
- let pc,mobile;
+ let pc,mobile,holdPlan,planReads=0;
  try{
  async function visit(width,height){
    const page=await browser.newPage({viewport:{width,height},serviceWorkers:"block"});
@@ -39,6 +39,10 @@ async function main(){
      assert.equal(request.url(),endpoint);
      const body=request.postDataJSON();
      assert.equal(body.session_token,token);assert.equal(body.version,"0.9.0");
+     if(body.action==="plan"){
+       planReads++;
+       if(await holdPlan==="fail")return route.fulfill({status:503,body:""});
+     }
      if(["move","receive","review","report"].includes(body.action))assert.equal(body.account,"DEMO");
      const data=post(body);
      if(!data.ok)console.log("service error",body.action,data.code);
@@ -59,6 +63,52 @@ async function main(){
  assert.equal(await a.l(".machine-link").count(),plan.length);
  assert.ok(await a.l("#complete-pickup").isDisabled());
  await shot(a.page,"list");await shot(b.page,"list-phone");
+ // While a single refresh is blocked, switch models and open a drawing.
+ // The late response must update the selected machine without closing it.
+ let release;
+ const reads=planReads;
+ holdPlan=new Promise(resolve=>release=resolve);
+ await a.l("#refresh-machines").click();
+ await a.pick(plan.find(m=>m.model==="1378").machine);
+ await a.l("#parts-rows .pending").first().waitFor();
+ await a.l("#back-to-machines").click();
+ await a.pick(machine);
+ await a.l("#field-part-search").fill(part.partNumber);
+ await a.l("#parts-rows summary").click();
+ assert.match(await a.l("#parts-rows").innerText(),/81\s+更新中/);
+ assert.equal(planReads,reads+1);
+ await shot(a.page,"parts-pending");
+ release();
+ await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
+ assert.equal(await a.l("#resume-machine").innerText(),machine);
+ assert.equal(await a.l("#parts-rows details[open]").count(),1);
+ assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
+ holdPlan=new Promise(resolve=>release=resolve);
+ await a.l("#refresh-resume").click();
+ await a.l("#parts-rows .pending").waitFor();
+ release("fail");
+ await a.l("#parts-status").filter({hasText:"重試"}).waitFor();
+ assert.match(await a.l("#parts-rows").innerText(),/81\s+待更新/);
+ holdPlan=null;
+ await a.l("#refresh-resume").click();
+ await a.l("#parts-status").filter({hasText:"同料號"}).waitFor();
+ assert.match(await a.l("#parts-rows").innerText(),/81\s+未盤點/);
+ await a.l("#back-to-machines").click();
+ await a.l("#machine-search").fill("");
+ for(const device of [a,b]){
+   await device.menu("issues");
+   await device.l("#issue-view").evaluate(()=>window.scrollTo(0,400));
+   const layout=await device.l("#issue-view .issue-tabs").evaluate(tabs=>{
+     const header=document.querySelector(".warehouse-header");
+     const pinned=innerWidth<=720?document.getElementById("warehouse-menu"):header;
+     return [tabs.getBoundingClientRect().top-pinned.getBoundingClientRect().bottom,
+       getComputedStyle(header.parentElement).backgroundImage,getComputedStyle(header).backdropFilter];
+   });
+   assert.ok(Math.abs(layout[0])<1);
+   assert.equal(layout[1],"none");
+   assert.match(layout[2],/blur/);
+   await device.menu("machines");
+ }
  await a.menu("inventory");
  const search=a.l("#inventory-search"),rows=a.l("#inventory-rows");
  await rows.locator("strong").first().waitFor();
@@ -122,6 +172,8 @@ async function main(){
  await a.l("#field-part-filter").selectOption("drawing");
  assert.deepEqual(await a.l(".parts-table th").allTextContents(),["料件編號／品名規格","需求量","剩餘庫存","數量核對"]);
  await a.l("#parts-rows summary").first().evaluate(el=>el.scrollIntoView({block:"start"}));
+ assert.ok(await a.l(".resume-tabs").evaluate(el=>Math.abs(el.getBoundingClientRect().top-
+   document.querySelector(".warehouse-header").getBoundingClientRect().bottom)<1));
  await shot(a.page,"parts-list");
  await a.l("#field-part-search").fill("no-such-part-number");
  assert.equal(await a.l("#parts-rows td.empty").getAttribute("colspan"),"4");

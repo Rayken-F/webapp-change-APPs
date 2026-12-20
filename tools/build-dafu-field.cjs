@@ -19,7 +19,7 @@ function change(s,from,to){
 function machines(){
   let s=base("machines.js");
   s=change(s,'const hasBoxes = [...pallets.values()]','const hasBoxes = kind === "equipment" || [...pallets.values()]');
-  s=change(s,segment(s,"  function renderParts(data)", "  async function loadParts("),field("parts.js"));
+  s=change(s,segment(s,"  function renderParts(data)", "  function logItem(event)"),field("parts.js"));
   s=change(s,'request("list", {}, controller)','request("list", {force:force===true}, controller)');
   s=change(s,'addEventListener("click", loadMachines)','addEventListener("click", () => loadMachines(true))');
   s=change(s,'    selected = { machine, activeTab:',`    partSearch.value="";
@@ -92,6 +92,7 @@ function render(){
   html=change(html,'<option>其他</option>','<option>部品損傷</option><option>單號異常</option><option>缺料</option><option>其他</option>');
   html=change(html,'<label for="issue-description">','<label for="issue-reference">P 單或 B 單（選填）</label><input id="issue-reference" name="reference" maxlength="120"></div><div><label for="issue-description">');
   let issues=segment(portal,"  const issueTabs =", "// Pure equipment rules.")
+    .replace('const style = issueTabs.parentElement.style;', 'const style = header.parentElement.style;')
     .replace('!["部品NG", "其他"].includes','!["部品NG","部品損傷","單號異常","缺料","其他"].includes')
     .replace('if (record.type === "部品NG") article.append(portalPhotoControl(record));','')
     .replace('renderLists();\n      void refresh();','renderLists();\n      void refresh(true);')
