@@ -1084,7 +1084,6 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #warehouse-user{overflow-wrap:anywhere}
 #return-to-portal{font-size:.85rem;padding:6px 13px}
 #warehouse-preview-note{flex:1 1 300px}
-#inventory-view .table-scroll {overflow:auto}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
 .parts-table td:first-child:not(.empty){min-width:0;max-width:none;font-family:inherit}
@@ -1109,8 +1108,8 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-table details small{overflow-wrap:anywhere}
 #history-count{margin-top:10px}
 @media(min-width:721px){
-  .field-table[data-view="stock-view"]{table-layout:fixed;min-width:0}
-  .field-table[data-view="stock-view"] :is(th,td){white-space:normal;padding-inline:8px}
+  .field-table[data-view]{table-layout:fixed;min-width:0}
+  .field-table[data-view] :is(th,td){white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
   .field-table[data-view="stock-view"] th:nth-child(1){width:20%}
   .field-table[data-view="stock-view"] th:nth-child(2){width:17%}
   .field-table[data-view="stock-view"] th:nth-child(3){width:12%}
@@ -1118,7 +1117,17 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table[data-view="stock-view"] th:nth-child(6){width:11%}
   .field-table[data-view="stock-view"] th:nth-child(7){width:8%}
   .field-table[data-view="stock-view"] th:nth-child(8){width:11%}
-  .field-table[data-view="stock-count"] :is(th,td){white-space:normal;padding-inline:8px}
+  .field-table[data-view="stock-count"] th:nth-child(1){width:27%}
+  .field-table[data-view="stock-count"] th:nth-child(2){width:16%}
+  .field-table[data-view="stock-count"] th:nth-child(3){width:7%}
+  .field-table[data-view="stock-count"] th:nth-child(4){width:12%}
+  .field-table[data-view="stock-count"] th:nth-child(5){width:14%}
+  .field-table[data-view="stock-count"] th:nth-child(6){width:14%}
+  .field-table[data-view="stock-count"] input{width:100%;min-width:0}
+  .field-table[data-view="stock-history"] th:first-child{width:20%}
+  .field-table[data-view="stock-history"] th:is(:nth-child(2),:nth-child(3),:nth-child(4)){width:11%}
+  .field-table[data-view="stock-history"] th:nth-child(5){width:16%}
+  .field-table[data-view="stock-history"] th:nth-child(6){width:13%}
 }
 .field-controls,#count-bar {display:flex;align-items:center;gap:10px}
 /* Keep the glass close to the visible controls, including the two-tab operator view. */
@@ -1195,26 +1204,26 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   scroll-margin-top:calc(var(--resume-pinned-height) + 10px)
 }
 #machine-resume .resume-tabs button{font-size:1rem}
-/* Keep the original table grid. Only these two tables scroll with the page. */
-#panel-parts .table-scroll,#inventory-view .table-scroll:has(>.field-table[data-view="stock-view"]){
+/* Parts and all three inventory views scroll with the page. */
+#panel-parts .table-scroll,#inventory-view .table-scroll{
   overflow:visible;overflow:clip
 }
 #panel-parts .parts-table{--columns-top:calc(var(--resume-pinned-height) + 8px)}
-#inventory-view .field-table[data-view="stock-view"]{--columns-top:calc(var(--stock-pinned-height) + 8px)}
+#inventory-view .field-table{--columns-top:calc(var(--stock-pinned-height) + 8px)}
 #machine-resume .resume-content:has(>#panel-parts:not([hidden])) .resume-tabs::before,
-#inventory-view:has(.field-table[data-view="stock-view"]) .field-switch::before{
+#inventory-view .field-switch::before{
   --fade:linear-gradient(transparent,#000 4px,#000 calc(100% - 3px),transparent)
 }
 @media(min-width:721px){
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) thead{
+  :is(#panel-parts .parts-table,#inventory-view .field-table) thead{
     position:sticky;top:var(--columns-top);z-index:1;
     background:linear-gradient(110deg,#493971,#37305a);
     box-shadow:inset 0 1px #ffffff26,inset 0 -1px #d6c4ff38,0 3px 8px #100b251a
   }
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) th{
+  :is(#panel-parts .parts-table,#inventory-view .field-table) th{
     background:transparent;color:#f1ebff;overflow-wrap:anywhere;white-space:normal
   }
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody summary{
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view]) tbody :is(summary,input){
     scroll-margin-top:calc(var(--columns-top) + var(--columns-height,42px) + 8px)
   }
 }
@@ -1253,17 +1262,17 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table td:has(input){grid-column:span 6;max-width:none}
   #parts-rows td:first-child:not(.empty){grid-column:1/-1}
   /* Each phone card has its own headings. Pin the label of the visible field. */
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody:has(>tr:first-child>td:not(.empty))::before{
+  :is(#panel-parts .parts-table,#inventory-view .field-table) tbody:has(>tr:first-child>td:not(.empty))::before{
     content:"";display:block;position:sticky;top:var(--columns-top);z-index:1;
     height:1.65rem;margin-bottom:-1.65rem;pointer-events:none;
     background:linear-gradient(#30284a 84%,transparent)
   }
   #parts-rows td:first-child:not(.empty)::before{content:"料件編號／品名規格";padding-inline-start:24px}
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) td:not(.empty)::before{
+  :is(#panel-parts .parts-table,#inventory-view .field-table) td:not(.empty)::before{
     position:sticky;top:var(--columns-top);z-index:1;
     padding-block:2px;color:#dccff6;font-weight:600;pointer-events:none
   }
-  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view="stock-view"]) tbody summary{
+  :is(#panel-parts .parts-table,#inventory-view .field-table[data-view]) tbody :is(summary,input){
     scroll-margin-top:calc(var(--columns-top) + 2rem)
   }
   #parts-rows td[data-label]{grid-column:span 2;font-weight:700}
@@ -1851,6 +1860,71 @@ function fieldBridge() {
     const table=equipment.models[model];
     return table?.use?equipment.models[table.use]:table;
   }
+  // The DS-gated catalog is an immutable, server-verified copy. Use it as
+  // the opening ledger, never as another receipt on refresh or on login.
+  const openings=new WeakMap();
+  async function openingFor(items){
+    if(openings.has(items))return openings.get(items);
+    const totals=new Map();
+    for(const p of items){
+      if(!candidate(p))continue;
+      const id=key(p), n=(totals.get(id)??0)+p.quantity;
+      if(!Number.isSafeInteger(p.quantity)||p.quantity<0||!Number.isSafeInteger(n))throw Error("期初數量格式有誤");
+      totals.set(id,n);
+    }
+    // Never silently rebase stock on a future catalog or changed quantities.
+    const bytes=new TextEncoder().encode(JSON.stringify([...totals]));
+    const hash=await crypto.subtle.digest("SHA-256",bytes);
+    const digest=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+    if(digest!=="55e62492d09eaaea367f900d0f4a16389f7027de71e2139970c43b6ecf986d4a")
+      throw Error("期初清冊與確認的版本不符，請先核對資料");
+    const event={direction:"count",opening:true,at:"2026-12-20",by:"系統期初",note:"首次盤點 · 採購單入庫量",
+      lines:[...totals].map(([id,n])=>[id,n,null])};
+    openings.set(items,event);
+    return event;
+  }
+  async function stockState(plan,copy,history=false){
+    if(plan.events.some(e=>e.opening)||!copy.items.some(p=>p.quantity!=null))return plan;
+    const opening=await openingFor(copy.items);
+    // Before the first physical count V9 reports net movements, even when
+    // known=false. After a count it reports the absolute balance. Preserve
+    // revision numbers so a stale physical count cannot overwrite a movement.
+    const balances={...plan.balances};
+    for(const [id,n] of opening.lines){
+      const b=balances[id];
+      if(!b?.countedAt)balances[id]={...b,value:n+(b?.value??0),known:true,countedAt:opening.at};
+    }
+    return {...plan,balances,events:history?countHistory(plan,copy,opening):plan.events};
+  }
+  function countHistory(plan,copy,opening){
+    // Only a first physical count needs its original balance rebased. V9
+    // stores null for that original when only equipment has moved. Recover
+    // those movements from the pinned model, excluding holds and pickup.
+    const before=new Map(opening.lines.map(([id,n])=>[id,n]));
+    const models=new Map(plan.machines.map(row=>[row.machine,row.model]));
+    const history=[opening];
+    for(const e of plan.events.slice().reverse()){
+      if(e.direction==="count"){
+        const lines=e.lines.map(([id,n,old])=>{
+          const original=before.has(id)?before.get(id):old;
+          before.delete(id);
+          return [id,n,original];
+        });
+        history.push({...e,lines});
+      }else if(e.direction==="inbound"){
+        const id=key(e);
+        if(before.has(id))before.set(id,before.get(id)+e.quantity);
+      }else if(e.kind==="equipment"&&e.quantity&&["prepare","cancel"].includes(e.direction)){
+        const rows=tableFor(models.get(e.machine),copy.equipment).rows;
+        const sign=e.direction==="prepare"?-1:1;
+        for(const [part,,unit,n,,flag] of rows){
+          const id=part+"|"+unit;
+          if(flag!=="hold"&&before.has(id))before.set(id,before.get(id)+sign*n);
+        }
+      }
+    }
+    return history.reverse();
+  }
   // Only the drawing and catalog join is shared. A refreshed catalog supplies
   // new table objects, and a machine's shipment and balances never enter here.
   const templates=new WeakMap();
@@ -1934,10 +2008,10 @@ function fieldBridge() {
         return copy;
       });
       const [state,copy]=await Promise.all([stateRead,copyRead]);
-      return byMachine(state,copy,payload);
+      return byMachine(await stockState(state,copy),copy,payload);
     }
     const [state,copy]=await Promise.all([plan(),catalog()]);
-    if(action==="inventory")return inventory(state,copy);
+    if(action==="inventory")return inventory(await stockState(state,copy,true),copy);
     if(action==="barcode"){
       const id=state.barcodes[payload.barcode];
       const part=partsMap(copy.items).get(id);
@@ -3151,7 +3225,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     $("stock-help").textContent=overview?
       "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
       counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
-      "僅列出已確認的盤點，時間以台灣時區顯示。";
+      "首次盤點依已入庫的採購量建立，後續以實盤總量校正。時間以台灣時區顯示。";
     const list=inventory?data.rows:data.events.filter(e=>e.direction==="count").flatMap(e=>
       e.lines.map(([key,value,original])=>({...data.byKey.get(key),...e,key,partNumber:key.split("|")[0],value,original})));
     const matches=list.filter(r=>{
@@ -3187,7 +3261,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       }
       if(history){
         cell(r.partNumber,r.key.split("|")[1]);cell(fmt(r.original));cell(fmt(r.value));
-        cell(r.original===null?"首次":fmt(r.value-r.original));cell(stamp(r.at));cell(r.by);cell(r.note||"—");
+        cell(r.opening?"期初":r.original===null?"首次":fmt(r.value-r.original));
+        cell(r.opening?r.at:stamp(r.at));cell(r.by);cell(r.note||"—");
       }else{
         cell(r.partNumber,r.item);
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
@@ -3210,7 +3285,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         if(overview){
           cell(r.need?fmt(r.need):"—");cell(fmt(r.gap),"",r.gap?"short":"");
         }
-        const [day,time]=stamp(r.countedAt).split(" ");
+        const [day,time]=r.countedAt?.length===10?[r.countedAt,"期初"]:stamp(r.countedAt).split(" ");
         cell(day,time);
         if(overview)continue;
         const input=el("input");
@@ -4451,7 +4526,7 @@ start();
     const fragment=sameRows?null:document.createDocumentFragment();
     for(const [i,{part,available,status}] of filtered.entries()){
       const tr=sameRows?body.rows[i]:partRow(part);
-      tr.cells[2].textContent=data.updating?pending:available??"未盤點";
+      tr.cells[2].textContent=data.updating?pending:available?.toLocaleString("zh-TW")??"未盤點";
       tr.cells[3].replaceChildren(element("span",labels[status],"parts-state "+status));
       fragment?.append(tr);
     }
