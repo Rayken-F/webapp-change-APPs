@@ -11,7 +11,8 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
     t.after(()=>browser.close());
     const page = await browser.newPage({viewport:{width,height},isMobile:width<600,hasTouch:width<600,serviceWorkers:"block"});
     page.setDefaultTimeout(4000);
-    const code=crypto.randomUUID(), password=crypto.randomUUID();
+    const code=width===390?"🦉":width===360?"0075":" DS 邀請　🔑！#　"+crypto.randomUUID().repeat(3)+" ";
+    const password=crypto.randomUUID();
     const calls=[], errors=[], logs=[];
     page.on("pageerror", e=>errors.push(e.message));
     page.on("console", m=>logs.push(m.text()));
@@ -24,6 +25,7 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
         calls.push({url:req.url(),data});
         await new Promise(resolve=>setTimeout(resolve,70));
         const json=mode==="reject" ? {ok:false,code:"INVITE_INVALID",message:code+password}
+          : mode==="closed" ? {ok:false,code:"SIGNUP_CLOSED"}
           : mode==="legacy" ? {ok:false,code:"IQCC_ERROR",message:password}
           : mode==="unexpected" ? {ok:true,message:code+password}
           : {ok:true,signup:data.stage==="check"?"verified":"pending"};
@@ -64,6 +66,11 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
       await fields.nth(1).fill(" 驗收人員 ");
     }
     await open();assert.equal(calls.length,0);
+    assert.equal(await fields.first().getAttribute("maxlength"),null);
+    assert.equal(await fields.first().getAttribute("pattern"),null);
+    await fields.first().fill("　  ");await go.click();
+    await dialog.getByText("請輸入邀請碼。").waitFor();
+    assert.equal(calls.length,0);
     await fields.nth(0).fill(code);await go.click();await dialog.getByText(/邀請碼無效/).waitFor();
     assert.deepEqual(Object.keys(calls[0].data).sort(),["api","client_version","invite_code","request_id","stage"]);
     await verify();await fill();
@@ -75,6 +82,11 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
     mode="reject";await go.click();await dialog.getByText(/邀請碼無效/).waitFor();
     assert.equal(await fields.nth(1).isVisible(),false);
     await verify();await fill();
+    mode="closed";await go.click();await dialog.getByText(/目前未開放註冊/).waitFor();
+    assert.equal(await fields.nth(1).isVisible(),false);
+    assert.ok(await fields.evaluateAll(ns=>ns.every(n=>n.value==="")));
+    await verify();await fill();
+    assert.ok(calls.every(c=>c.data.invite_code===code));
     const prior=calls.length;
     await go.evaluate(btn=>{btn.click();btn.click();});
     await dialog.getByText("已送出註冊").waitFor();

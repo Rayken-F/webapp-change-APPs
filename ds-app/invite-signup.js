@@ -48,7 +48,7 @@
       <fieldset>
         <label>邀請碼
           <input type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
-                 required maxlength="64" placeholder="輸入管理員提供的邀請碼">
+                 required placeholder="輸入管理員提供的邀請碼">
         </label>
       </fieldset>
       <fieldset hidden disabled>
@@ -135,9 +135,9 @@
     if (request || !modal.open) return;
     if (stage === "pending") return dismiss();
     const registering = stage === "register";
-    const payload = {stage, invite_code:registering ? invitation : code.value.trim()};
-    if (!registering && !/^[A-Za-z0-9_-]{12,64}$/.test(payload.invite_code)) {
-      status.textContent = "請輸入 12 至 64 碼邀請碼，可用英文字母、數字、連字號及底線。";
+    const payload = {stage, invite_code:registering ? invitation : code.value};
+    if (!registering && !payload.invite_code.trim()) {
+      status.textContent = "請輸入邀請碼。";
       return code.focus();
     }
     if (registering) {
