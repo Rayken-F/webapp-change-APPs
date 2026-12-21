@@ -52,10 +52,16 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
       assert.equal(await fields.nth(0).inputValue(),"");
     }
     async function fill(){
-      for(const [i,v] of ["驗收人員","TEST.01",password,password+"x"].entries())await fields.nth(i+1).fill(v);
+      assert.deepEqual(await dialog.locator("label:visible").allTextContents(),["完整姓名","帳號","密碼"]);
+      assert.equal(await dialog.locator("input:visible,select:visible,textarea:visible").count(),3);
+      assert.equal(await fields.nth(3).getAttribute("type"),"password");
+      for(const [i,v] of ["驗收人員","TEST.01","      "].entries())await fields.nth(i+1).fill(v);
       const n=calls.length;
+      await go.click();await dialog.getByText("密碼不能全是空白。").waitFor();
+      await fields.nth(1).fill("   ");await fields.nth(3).fill(password);
       await go.click();assert.equal(calls.length,n);
-      await fields.nth(4).fill(password);
+      await dialog.getByText("請輸入完整姓名。").waitFor();
+      await fields.nth(1).fill(" 驗收人員 ");
     }
     await open();assert.equal(calls.length,0);
     await fields.nth(0).fill(code);await go.click();await dialog.getByText(/邀請碼無效/).waitFor();
@@ -75,6 +81,7 @@ for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[136
     assert.equal(calls.length,prior+1);
     const last=calls.at(-1);
     assert.equal(last.data.api,"workstation_signup");
+    assert.deepEqual(Object.keys(last.data).sort(),["api","client_version","display_name","invite_code","password","request_id","stage","user_id"]);
     assert.equal(last.data.password,password);assert.equal(last.data.invite_code,code);
     assert.equal(last.data.stage,"register");assert.equal(last.data.display_name,"驗收人員");
     assert.ok(await fields.evaluateAll(ns=>ns.every(n=>n.value==="")));
