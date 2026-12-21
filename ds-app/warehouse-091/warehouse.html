@@ -1144,6 +1144,15 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-table details small{overflow-wrap:anywhere}
 #history-count{margin-top:10px}
 @media(min-width:721px){
+  /* Share the first cell with the index so the sticky headings keep their column order. */
+  :is(.machine-table,.field-table[data-view]) [data-row-number]{
+    position:relative;padding-inline-start:2.5rem
+  }
+  [data-row-number]::before{
+    content:attr(data-row-number);position:absolute;inset-inline-start:4px;top:50%;transform:translateY(-50%);
+    width:1.875rem;border-inline-end:1px solid var(--line);text-align:center;white-space:nowrap;
+    font:500 .75rem/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)
+  }
   .field-table[data-view]{table-layout:fixed;min-width:0}
   .field-table[data-view] :is(th,td){white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
   .field-table[data-view="stock-view"] th:nth-child(1){width:20%}
@@ -1164,6 +1173,14 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table[data-view="stock-history"] th:is(:nth-child(2),:nth-child(3),:nth-child(4)){width:11%}
   .field-table[data-view="stock-history"] th:nth-child(5){width:16%}
   .field-table[data-view="stock-history"] th:nth-child(6){width:13%}
+}
+@media(min-width:721px) and (max-width:960px){
+  .field-table[data-view="stock-view"]{font-size:clamp(.8rem,1.7vw,.88rem)}
+  .field-table[data-view="stock-view"] :is(th,td){padding-inline:4px}
+  .field-table[data-view="stock-view"] th:nth-child(1){width:23%}
+  .field-table[data-view="stock-view"] th:nth-child(2){width:15%}
+  .field-table[data-view="stock-view"] th:nth-child(3){width:13%}
+  .field-table[data-view="stock-view"] th:nth-child(4){width:10%}
 }
 .field-controls,#count-bar {display:flex;align-items:center;gap:10px}
 /* Keep the glass close to the visible controls, including the two-tab operator view. */
@@ -1321,7 +1338,8 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .machine-table .machine-status-cell{align-content:center}
   .machine-table .machine-check{gap:3px}
   .machine-table .machine-check input{margin-right:2px}
-  .machine-table td:first-child:not(.empty)::before{content:"機番"}
+  .machine-table td[data-row-number]::before{content:"項次 " attr(data-row-number) " · 機番"}
+  .field-table td[data-row-number]::before{content:"項次 " attr(data-row-number) " · " attr(data-label)}
   .machine-table td:nth-child(2)::before{content:"機型"}
   .machine-table td:nth-child(3)::before{content:"生產起始日期"}
   .machine-table td:nth-child(4)::before{content:"交機日期"}
@@ -1396,7 +1414,7 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
           </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
             <table class="machine-table">
-              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
+              <thead><tr><th scope="col" data-row-number="項次">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
               <tbody id="machine-rows"></tbody>
             </table>
           </div>
@@ -3255,6 +3273,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       counting?["料件編號／品名規格","製番／追番","單位","剩餘庫存","上次盤點","實盤數量","差異"]:
       ["料件編號","原結餘","實盤數","差異","盤點時間","登錄人","備註"];
     $("stock-head").replaceChildren(...columns.map(label=>el("th",label)));
+    if(overview)$("stock-head").cells[0].dataset.rowNumber="項次";
     $("stock-help").textContent=overview?
       "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
       counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
@@ -3284,7 +3303,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     if(history && historyBusy)status.textContent="正在讀取盤點紀錄…";
     body.replaceChildren();
     if(!matches.length)emptyRow(body,columns.length,history?"沒有符合的盤點紀錄":"找不到符合的料件");
-    for(const r of matches.slice(page*size,(page+1)*size)){
+    for(const [index,r] of matches.slice(page*size,(page+1)*size).entries()){
       const row=body.insertRow();
       function cell(value,sub,cls){
         const c=row.insertCell();
@@ -3299,7 +3318,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         cell(r.opening?"期初":r.original===null?"首次":fmt(r.value-r.original));
         cell(r.opening?r.at:stamp(r.at));cell(r.by);cell(r.note||"—");
       }else{
-        cell(r.partNumber,r.item);
+        const part=cell(r.partNumber,r.item);
+        if(overview)part.dataset.rowNumber=page*size+index+1;
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
         const [first,...others]=references(r,terms);
         const tracking=p=>"追番 "+(p.tracking||"—");
@@ -4346,13 +4366,15 @@ start();
       return;
     }
     const fragment = document.createDocumentFragment();
-    for (const machine of candidates) {
+    for (const [index, machine] of candidates.entries()) {
       const row = element("tr");
       const trigger = element("button", machine.machine, "machine-link");
       trigger.type = "button";
       trigger.dataset.machine = machine.machine;
       trigger.addEventListener("click", () => openResume(machine));
-      row.insertCell().append(trigger);
+      const machineCell = row.insertCell();
+      machineCell.dataset.rowNumber = index + 1;
+      machineCell.append(trigger);
       renderMachineModel(row.insertCell(), machine.model);
       for (const value of [machine.startDate, machine.deliveryDate]) {
         row.insertCell().textContent = value || "未填";
