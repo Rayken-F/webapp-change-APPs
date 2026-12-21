@@ -59,7 +59,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-bom1";
+  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-tap1";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();

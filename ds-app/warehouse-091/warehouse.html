@@ -1155,6 +1155,16 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 .field-table th{white-space:nowrap}
 .field-table summary{width:fit-content;color:var(--focus);cursor:pointer;padding:5px 0;font-size:.83rem}
 .field-table details small{overflow-wrap:anywhere}
+.field-table .tap-ref{
+  display:flex;flex-wrap:wrap;align-items:baseline;column-gap:.25em;
+  font:.8rem/1.45 Arial,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)
+}
+.field-table .tap-ref strong{color:var(--text)}
+.field-table .tap-ref+.tap-ref{margin-top:3px}
+@media(min-width:721px) and (max-width:1150px){
+  .field-table .tap-ref{font-size:.75rem}
+  .field-table[data-view] td:has(>.tap-ref){padding-inline:4px}
+}
 #history-count{margin-top:10px}
 @media(min-width:721px){
   /* Share the first cell with the index so the sticky headings keep their column order. */
@@ -3365,7 +3375,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         const c=row.insertCell();
         c.dataset.label=columns[c.cellIndex];
         if(cls)c.className=cls;
-        c.append(el("strong",value));
+        if(value!==undefined)c.append(el("strong",value));
         if(sub)c.append(el("small",sub));
         return c;
       }
@@ -3377,14 +3387,24 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         const part=cell(r.partNumber,r.item);
         if(overview)part.dataset.rowNumber=page*size+index+1;
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
-        const [first,...others]=references(r,terms);
-        const tracking=p=>"追番 "+(p.tracking||"—");
-        const job=cell(first.fabrication||"—",tracking(first));
-        if(others.length){
-          const more=el("details");
-          more.append(el("summary","另 "+others.length+" 組"));
-          for(const p of others)more.append(el("small",(p.fabrication||"—")+" · "+tracking(p)));
-          job.append(more);
+        const refs=references(r,terms);
+        if(refs.length>1 && r.type==="攻牙板 TAP PLATE"){
+          const job=cell();
+          for(const p of refs){
+            const pair=el("span",undefined,"tap-ref");
+            pair.append(el("span",p.fabrication||"—"),el("strong"," / "+(p.tracking||"—")));
+            job.append(pair);
+          }
+        }else{
+          const [first,...others]=refs;
+          const tracking=p=>"追番 "+(p.tracking||"—");
+          const job=cell(first.fabrication||"—",tracking(first));
+          if(others.length){
+            const more=el("details");
+            more.append(el("summary","另 "+others.length+" 組"));
+            for(const p of others)more.append(el("small",(p.fabrication||"—")+" · "+tracking(p)));
+            job.append(more);
+          }
         }
         if(overview){
           const names=new Set(r.orders.map(p=>p.projectName||p.project||data.project||"未提供"));
