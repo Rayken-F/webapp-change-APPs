@@ -102,7 +102,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-bom1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-tap1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
