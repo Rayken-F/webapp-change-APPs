@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto");
 const root = path.resolve(__dirname, "../..");
 const origin = "https://ds.test";
-for (const [width, height, route] of [[390,844,"ds-app-signup-rc"],[360,640,"ds-app"],[1366,768,"ds-app"]]) {
+for (const [width, height, route] of [[390,844,"ds-app"],[360,640,"ds-app"],[1366,768,"ds-app"]]) {
   test("invite signup " + route + " at " + width, async t => {
     const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || "/usr/bin/chromium",args:["--no-sandbox"]});
     t.after(()=>browser.close());
@@ -24,19 +24,13 @@ for (const [width, height, route] of [[390,844,"ds-app-signup-rc"],[360,640,"ds-
         calls.push({url:req.url(),data});
         await new Promise(resolve=>setTimeout(resolve,70));
         const json=mode==="reject" ? {ok:false,code:"INVITE_INVALID",message:code+password}
+          : mode==="legacy" ? {ok:false,code:"IQCC_ERROR",message:password}
           : mode==="unexpected" ? {ok:true,message:code+password}
           : {ok:true,signup:data.stage==="check"?"verified":"pending"};
         return r.fulfill({json,headers:{"access-control-allow-origin":"*"}});
       }
       const file=path.join(root,url.pathname,url.pathname.endsWith("/")?"index.html":"");
       if(!file.startsWith(root+path.sep) || !fs.existsSync(file))return r.abort();
-      if(file===path.join(root,"ds-app/index.html")) {
-        let body=fs.readFileSync(file,"utf8");
-        // RC integration test against the unchanged shell until the entry is enabled.
-        if(!body.includes("invite-signup.js"))body=body.replace("</body>",
-          '<link rel="stylesheet" href="invite-signup.css?v=invite1"><script src="invite-signup.js?v=invite1"></script></body>');
-        return r.fulfill({body,contentType:"text/html"});
-      }
       return r.fulfill({path:file});
     });
     await page.goto(origin+"/"+route+"/");
@@ -86,6 +80,9 @@ for (const [width, height, route] of [[390,844,"ds-app-signup-rc"],[360,640,"ds-
     assert.ok(await fields.evaluateAll(ns=>ns.every(n=>n.value==="")));
     assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth),true);
     await go.click();await open();
+    mode="legacy";await fields.nth(0).fill(code);await go.click();
+    await dialog.getByText(/目前無法受理註冊/).waitFor();
+    assert.equal(await fields.nth(1).isVisible(),false);
     mode="unexpected";await fields.nth(0).fill(code);await go.click();
     await dialog.getByText(/暫時無法驗證/).waitFor();
     assert.equal(await fields.nth(1).isVisible(),false);

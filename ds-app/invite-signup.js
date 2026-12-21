@@ -77,7 +77,9 @@
     ["SIGNUP_BUSY","目前驗證次數較多，請稍候一分鐘再試。"],
     ["SIGNUP_CONFLICT","姓名或帳號已使用，請聯絡管理員確認。"],
     ["SIGNUP_INPUT","請檢查姓名、帳號格式和密碼長度。"],
-    ["SIGNUP_CLOSED","目前未開放註冊，請聯絡管理員。"]
+    ["SIGNUP_CLOSED","目前未開放註冊，請聯絡管理員。"],
+    ["API_ROUTE_NOT_FOUND","目前未開放註冊，請聯絡管理員。"],
+    ["IQCC_ERROR","目前無法受理註冊，請聯絡管理員。"]
   ]);
   function show(next) {
     stage = next;
@@ -137,7 +139,7 @@
     const registering = stage === "register";
     const payload = {stage, invite_code:registering ? invitation : code.value.trim()};
     if (!registering && !/^[A-Za-z0-9_-]{12,64}$/.test(payload.invite_code)) {
-      status.textContent = "請輸入管理員提供的完整邀請碼。";
+      status.textContent = "請輸入 12 至 64 碼邀請碼，可用英文字母、數字、連字號及底線。";
       return code.focus();
     }
     if (registering) {
@@ -173,7 +175,7 @@
       show(result.signup === "verified" ? "register" : "pending");
     } catch (error) {
       if (request !== active) return;
-      const message = messages.get(error.code);
+      const message = registering && error.code === "IQCC_ERROR" ? null : messages.get(error.code);
       if (!message || error.code === "INVITE_INVALID" || error.code === "SIGNUP_CLOSED") show("check");
       status.textContent = message || (registering ?
         "無法確認結果，請先洽管理員查詢帳號，避免重複送出。" : "暫時無法驗證邀請碼，請稍後再試。");
