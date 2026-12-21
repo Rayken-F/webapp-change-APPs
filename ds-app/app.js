@@ -118,7 +118,8 @@ function setActiveNav(key){
 function syncBottomNavHeight(){
   const nav=document.querySelector(".bottom-nav");
   if(!nav) return;
-  const h=Math.max(1,Math.ceil(nav.getBoundingClientRect().height));
+  const h=Math.ceil(nav.getBoundingClientRect().height);
+  if(!h) return; // Keep the measured height while warehouse navigation is hidden.
   document.documentElement.style.setProperty("--ds-nav-real-h",`${h}px`);
 }
 function syncShellViewport(){
@@ -195,6 +196,7 @@ function openModule(key,url,title,navKey){
   $("moduleModule").classList.remove("hidden");
   $("moduleFrameHost").querySelectorAll(".module-frame").forEach(f=>f.classList.toggle("hidden",f!==frame));
   syncShellViewport();
+  $("appShell").classList.toggle("warehouse-mode",key==="dafu");
   $("appShell").classList.add("module-mode");
   document.body.classList.add("ds-module-active");
   // iOS PWA 在切換 iframe 時偶爾會延後重算 safe-area；下一個 frame 再校正一次。
@@ -204,7 +206,7 @@ function openModule(key,url,title,navKey){
 }
 function leaveModuleMode(){
   $("moduleModule").classList.add("hidden");
-  $("appShell").classList.remove("module-mode");
+  $("appShell").classList.remove("module-mode","warehouse-mode");
   document.body.classList.remove("ds-module-active");
   requestAnimationFrame(syncShellViewport);
 }
@@ -578,15 +580,18 @@ function renderMore(){
     });
   });
 }
-// Load the warehouse adapter on demand. DS owns the login, the warehouse
-// service checks its own access and role before the module can open.
+// Use only this document's verified DS profile for the warehouse entry.
+// The warehouse service independently authorizes every data operation.
 const stationWarehouse=(()=>{
   let token="",client=null,loading=null;
   function identity(){
-    const account=state.authUser?.account, rights=state.profile?.permissions;
-    if(!account||!rights||!token||token!==getToken())return null;
-    if(Object.hasOwn(rights,"dafu_warehouse_enabled")&&rights.dafu_warehouse_enabled!==true)return null;
-    return {account:String(account).trim().toUpperCase(),token,expires:verifiedSession?.expiresAt||0};
+    const user=state.profile?.user, role=user?.dafu_warehouse_role;
+    if(!token || token!==getToken() || token!==verifiedSession?.token ||
+        !user?.account || user.account!==verifiedSession.account || verifiedSession.expiresAt<=Date.now() ||
+        state.profile.permissions?.dafu_warehouse_enabled!==true ||
+        !["OPERATOR","MANAGER"].includes(role))return null;
+    return {account:String(user.account).trim().toUpperCase(),token,role,
+      displayName:user.displayName||user.account,expires:verifiedSession.expiresAt};
   }
   function reset(){
     token="";
@@ -594,26 +599,32 @@ const stationWarehouse=(()=>{
   }
   function authenticate(){
     const changed=token!==getToken();
-    const active=changed&&!!document.querySelector?.('#moduleFrameHost [data-module-key="dafu"]:not(.hidden)')&&!$("moduleModule").classList.contains("hidden");
+    const active=changed&&$("appShell").classList.contains("warehouse-mode");
     if(changed)reset();
     token=getToken();
     if(active)switchView("more");
     client?.syncIdentity();
+    // Warm the static adapter, without requesting a warehouse session or data.
+    if(identity()&&!client)prepare();
   }
-  function openMore(){
-    if(!identity()||!$("moreGrid")?.insertAdjacentHTML)return;
-    if(client)return client.view("more");
-    if(loading)return;
-    loading=import("./warehouse-091/warehouse.js?v=091-ds").then(({install})=>{
+  function prepare(){
+    if(loading||!$("moreGrid")?.insertAdjacentHTML)return;
+    loading=import("./warehouse-091/warehouse.js?v=091-login1").then(({install})=>{
       client=install({
         identity,
-        enter:()=>openModule("dafu","./warehouse-091/warehouse.html?v=091-ds","鼎世倉儲管理","more"),
+        enter:()=>openModule("dafu","./warehouse-091/warehouse.html?v=091-login1","鼎世倉儲管理","more"),
+        onFrameError:()=>toast("倉儲頁面載入失敗，請重新點選「鼎世倉儲管理」。",true),
         back:()=>switchView("more")
       });
       if(identity()&&!$("moreModule").classList.contains("hidden"))client.view("more");
     }).catch(()=>{
       if(identity()&&!$("moreModule").classList.contains("hidden"))toast("倉儲入口暫時無法載入，請重按「更多」。",true);
     }).finally(()=>{loading=null;});
+  }
+  function openMore(){
+    if(!identity())return;
+    if(client)client.view("more");
+    else prepare();
   }
   return {reset,authenticate,openMore};
 })();
