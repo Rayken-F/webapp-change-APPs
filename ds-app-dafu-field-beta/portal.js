@@ -24,6 +24,9 @@
     RECEIPT:"請核對機番、條碼、料號及數量。這批資料仍保留在本機。",
     BARCODE:"條碼已綁定其他料號。這批資料仍保留在本機。",
     JOURNAL:"庫存紀錄不連續，請聯絡管理員。",
+    BOM_ROLE:"只有倉管主管可覆核或補扣。",
+    BOM_STALE:"用量、出貨或盤點紀錄已變更，請更新履歷後重新核對。",
+    BOM_INPUT:"請核對料號、單機用量與修改原因。",
     NO_BOM:"此機台沒有可扣庫的設備用量。",
     COUNT:"請核對料號與實盤整數，零件可填 0。",
     CONFLICT:"其他人已更新資料。請重新載入並核對數量或單號。",
@@ -56,7 +59,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-ds";
+  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-bom1";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -384,7 +387,7 @@
         if(stock){
           const view=unpackPlan(result,previous);
           if(op!=="plan"){
-            s.timing.lastWrite={kind:op==="receive"?"入料 "+body.rows.length+" 筆":body.work.action==="count"?"盤點":"出貨／提貨",ms:performance.now()-started};
+            s.timing.lastWrite={kind:op==="receive"?"入料 "+body.rows.length+" 筆":({count:"盤點",bomReview:"用量覆核",bomSupplement:"提貨補扣"})[body.work.action]||"出貨／提貨",ms:performance.now()-started};
             showTimings(s.timing);
           }
           return {...view,ack:result.ack,results:result.results};
@@ -445,7 +448,7 @@
         user:{account:s.account,displayName:s.displayName,role:s.role},permissions:{dafu_warehouse_enabled:true}
       }} : null,
       async ledger(account,op,params) {
-        if(!["log","counts","barcode"].includes(op))throw failure("REQUEST");
+        if(!["log","counts","barcode","bomAudit"].includes(op))throw failure("REQUEST");
         return action(account,op,params);
       },
       async readCopy(account,kind,force=false) {
@@ -460,7 +463,7 @@
           return data.ack;
         } catch(error) {
           s.cache.delete("plan");
-          if(["CAPACITY","CONFLICT","PALLET","INPUT","ORDER","PICKUP_ROLE","COUNT","NO_BOM"].includes(error.code))
+          if(["CAPACITY","CONFLICT","PALLET","INPUT","ORDER","PICKUP_ROLE","COUNT","NO_BOM","BOM_STALE","BOM_ROLE","BOM_INPUT"].includes(error.code))
             return {id:work.id,state:"error",message:error.message};
           throw error;
         }

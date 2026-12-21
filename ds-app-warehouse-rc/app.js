@@ -577,7 +577,7 @@ function warehouseIdentity(){
 window.DS_PORTAL_BRIDGE=Object.freeze({getProfile:()=>state.profile});
 const warehouse=createWarehouse({
   identity:warehouseIdentity,
-  enter:()=>openModule("dafu","./warehouse.html?v=091-ds","鼎世倉儲管理","more"),
+  enter:()=>openModule("dafu","./warehouse.html?v=091-bom1","鼎世倉儲管理","more"),
   back:()=>switchView("more"),
   expired:()=>endSession("登入已失效，請重新登入。")
 });
