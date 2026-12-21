@@ -52,20 +52,18 @@
         </label>
       </fieldset>
       <fieldset hidden disabled>
-        <label>姓名<input autocomplete="name" required maxlength="40" placeholder="請填寫真實姓名"></label>
+        <label>完整姓名<input autocomplete="name" required maxlength="40" placeholder="請輸入完整姓名"></label>
         <label>帳號<input autocomplete="username" required minlength="3" maxlength="40"
                autocapitalize="none" spellcheck="false" placeholder="3 至 40 碼，以英文或數字開頭"></label>
         <label>密碼<input type="password" required minlength="6" maxlength="64"
                autocomplete="new-password" placeholder="6 至 64 碼"></label>
-        <label>確認密碼<input type="password" required minlength="6" maxlength="64"
-               autocomplete="new-password" placeholder="再輸入一次密碼"></label>
       </fieldset>
       <div class="ds-signup-status" role="status" aria-live="polite"></div>
       <button class="primary-btn" type="submit"></button>
     </form>`;
   document.body.append(modal);
 
-  const [code, name, account, password, confirm] = modal.querySelectorAll("input");
+  const [code, name, account, password] = modal.querySelectorAll("input");
   const title = modal.querySelector("h2"), help = modal.querySelector("p");
   const status = modal.querySelector('[role="status"]');
   const form = modal.querySelector("form");
@@ -144,16 +142,16 @@
     }
     if (registering) {
       if (!name.value.trim()) {
-        status.textContent = "請輸入姓名。";
+        status.textContent = "請輸入完整姓名。";
         return name.focus();
       }
       if (!/^[A-Za-z0-9][A-Za-z0-9._-]{2,39}$/.test(account.value.trim())) {
         status.textContent = "帳號需以英文或數字開頭，其餘可用英文、數字、點、底線或連字號。";
         return account.focus();
       }
-      if (!password.value.trim() || password.value !== confirm.value) {
-        status.textContent = "請確認兩次密碼相同，且不能全是空白。";
-        return confirm.focus();
+      if (!password.value.trim()) {
+        status.textContent = "密碼不能全是空白。";
+        return password.focus();
       }
       Object.assign(payload, {user_id:account.value.trim(), display_name:name.value.trim(), password:password.value});
     }
@@ -179,7 +177,7 @@
       if (!message || error.code === "INVITE_INVALID" || error.code === "SIGNUP_CLOSED") show("check");
       status.textContent = message || (registering ?
         "無法確認結果，請先洽管理員查詢帳號，避免重複送出。" : "暫時無法驗證邀請碼，請稍後再試。");
-      code.value = password.value = confirm.value = "";
+      code.value = password.value = "";
     } finally {
       if (request === active) {
         request = null;
