@@ -1,0 +1,16 @@
+.ds-signup-trigger{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.ds-signup-trigger:focus-visible,.ds-signup-entry:focus-visible{outline:3px solid var(--accent2);outline-offset:4px}
+.ds-signup-entry{justify-self:center;font-weight:700;color:#c3d6ff;border:0;background:transparent;padding:8px 16px;min-height:44px}
+.ds-signup-entry:hover{text-decoration:underline}
+.ds-signup{width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 36px);padding:clamp(20px,5vw,30px);color:var(--text);background:linear-gradient(145deg,#1c2b63,#101942);border:1px solid rgba(191,208,255,.28);border-radius:26px;box-shadow:var(--shadow);overscroll-behavior:contain}
+.ds-signup::backdrop{background:rgba(3,8,28,.65);backdrop-filter:blur(6px)}
+.ds-signup-heading{display:flex;justify-content:space-between;align-items:center}
+.ds-signup-heading .icon-btn{width:44px;font-size:24px}
+.ds-signup h2{margin:5px 0 0;font-size:25px}
+.ds-signup p{margin:10px 0 20px;color:var(--muted);font-size:15px;line-height:1.6}
+.ds-signup form,.ds-signup fieldset:not([hidden]){display:grid;gap:16px;min-width:0;margin:0;border:0;padding:0}
+.ds-signup input{min-width:0;font-size:16px;font-weight:400}
+.ds-signup input::placeholder{color:#a5b5dc;font-size:14px}
+.ds-signup button:disabled{opacity:.6;cursor:wait}
+.ds-signup-status{color:#ffcfab;line-height:1.5;font-size:14px}
+.ds-signup-status:empty{display:none}
