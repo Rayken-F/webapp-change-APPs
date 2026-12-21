@@ -1119,6 +1119,19 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   content:"";width:9px;height:5px;border:solid currentColor;
   border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)
 }
+#bom-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 14px 10px}
+#bom-tools button,.bom-action{font-size:.83rem;padding:7px 12px;min-height:38px;border-radius:20px}
+.bom-action{display:block;margin-top:5px;color:var(--accent);padding:5px 10px;min-height:34px}
+#bom-dialog{width:min(540px,calc(100% - 24px));overflow-y:auto;overscroll-behavior:contain}
+#bom-dialog>*{flex-shrink:0}
+#bom-dialog :is(label,.bom-box){display:grid;gap:6px}
+#bom-dialog .bom-box{padding:12px;border:1px solid var(--line);border-radius:14px;background:#1c17354d;overflow-wrap:anywhere}
+#bom-dialog :is(input,textarea,select){width:100%;font-size:16px;min-height:44px}
+#bom-dialog h2{margin:0;font-size:1.2rem}
+#bom-dialog .bom-highlight{color:var(--focus);font-weight:650}
+#bom-dialog .bom-alert,#bom-message[data-error="true"]{color:#ffd48a}
+#bom-message:empty{display:none}
+#bom-dialog .machine-note{margin:0}
 .parts-state.delivery{background:#2b3650;color:#b9cfff}
 #machine-browser .parts-table {min-width:0;table-layout:fixed}
 .parts-table th:first-child{width:49%;padding-inline-start:36px}
@@ -1496,10 +1509,24 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
                 <select id="field-part-filter" aria-label="核對狀態">
                   <option value="drawing">有圖面用量</option><option value="short">短缺</option>
                   <option value="unknown">待盤點</option><option value="skip">不扣庫</option><option value="hold">待覆核</option>
+                  <option value="bom-pending" hidden>待主管覆核</option><option value="bom-done" hidden>已覆核</option>
                   <option value="unmapped">待核圖</option><option value="all">全部設備料件</option>
                 </select>
               </div>
             </div>
+            <div id="bom-tools" hidden>
+              <button type="button" id="bom-queue" class="secondary-btn">主管覆核</button>
+              <button type="button" id="bom-audit" class="secondary-btn" aria-haspopup="dialog">已提貨差額</button>
+              <span id="bom-message" role="status" class="machine-note"></span>
+            </div>
+            <dialog id="bom-dialog" class="pickup-review" aria-labelledby="bom-title">
+              <div class="machine-heading">
+                <h2 id="bom-title">主管覆核</h2>
+              <button type="button" id="bom-close" class="secondary-btn">關閉</button>
+              </div>
+              <p id="bom-status" role="status" class="machine-note"></p>
+              <div id="bom-content" class="issue-fields"></div>
+            </dialog>
             <details id="field-drawing" hidden></details>
             <p id="parts-status" class="machine-note panel-status" role="status"></p>
             <div class="table-scroll" tabindex="0" role="region" aria-label="設備 Parts 清單">
@@ -1969,26 +1996,55 @@ function fieldBridge() {
     templates.set(table,parts);
     return parts;
   }
+  // Keep cached drawings immutable. The shipped view uses its frozen decisions.
+  function reviewedTable(plan,equipment,type,lane){
+    const original=tableFor(type,equipment);
+    const scope=equipment.models[type]?.use||type;
+    const reviews=plan?.bomReviews?.filter(r=>r.scope===scope)||[];
+    const key=(n,t,u)=>JSON.stringify([n,t,u]);
+    const latest=new Map(reviews.map(r=>[key(r.partNumber,r.tracking,r.unit),r]));
+    const applied=lane?.deducted?new Map((lane.appliedBom||[]).map(([n,t,u,quantity,decision])=>
+      [key(n,t,u),{quantity,decision}])):latest;
+    const rows=original.rows.map(row=>{
+      const decision=row[5] && applied.get(key(...row));
+      return decision?[...row.slice(0,3),decision.quantity,row[4],decision.decision==="deduct"?null:"hold"]:row;
+    });
+    return {scope,latest,applied,revision:reviews.at(-1)?.revision||0,table:{...original,rows}};
+  }
   function byMachine(plan,catalog,{machine,model}) {
     const current=plan?.machines.find(m=>m.machine===machine);
     if(plan&&!current)throw Error("找不到此機番，請更新機台清單");
     const type=current?.model??model;
     const table=tableFor(type,catalog.equipment);
     if(!table)return {parts:[],reuse:type==="流用"};
+    const lane=current?.shipping.equipment;
+    const bom=reviewedTable(plan,catalog.equipment,type,lane);
     const parts=templateFor(catalog,table).map(part=>{
+      if(part.flag==="hold" && Array.isArray(plan?.bomReviews)){
+        const k=JSON.stringify([part.partNumber,part.tracking,part.unit]);
+        const latest=bom.latest.get(k), applied=bom.applied.get(k);
+        part={...part,reviewable:true,original:part.expected,latest,scope:bom.scope,
+          extra:lane?.bomExtras?.[key(part)]||0,
+          expected:applied?.quantity??part.expected,flag:applied?.decision==="deduct"?null:"hold",
+          reference:applied?applied.decision==="reference":part.reference,
+          source:part.source.replace("（僅列需求，不扣庫）","（規格對照）").replace("（印字待覆核）","（印字核對）")};
+      }
       const balance=plan?.balances[key(part)];
       const available=balance?.known?balance.value:null;
       const status=part.expected==null?"unmapped":part.reference?"reference":part.flag==="hold"?"hold":!plan?"pending":
         available===null?"unknown":available>=part.expected?"sufficient":"short";
       return {part,available,status};
     });
-    return {parts,table,current,deducted:current?.shipping.equipment?.deducted,updating:!plan};
+    return {parts,table:bom.table,current,bomRevision:bom.revision,reviewEnabled:Array.isArray(plan?.bomReviews),
+      deducted:lane?.deducted,updating:!plan};
   }
   function inventory(plan,catalog) {
     const remaining=new Map(),parts=partsMap(catalog.items);
     const pending=plan.machines.filter(m=>m.model!=="流用" && !m.shipping.equipment?.deducted);
+    const tables=new Map();
     for(const m of pending) {
-      for(const [part,,unit,q,,flag] of tableFor(m.model,catalog.equipment).rows){
+      if(!tables.has(m.model))tables.set(m.model,reviewedTable(plan,catalog.equipment,m.model).table);
+      for(const [part,,unit,q,,flag] of tables.get(m.model).rows){
         if(flag)continue;
         const id=part+"|"+unit;
         remaining.set(id,(remaining.get(id)||0)+q);
@@ -4458,6 +4514,8 @@ start();
     partSearch.value="";
     partFilter.value="drawing";
     visibleParts=null;
+    byId("bom-tools").hidden=true;
+    byId("bom-message").textContent="";
     byId("field-parts-tools").hidden=byId("field-drawing").hidden=true;
     selected = { machine, activeTab: "parts", partsLoaded: false, before: null };
     byId("resume-machine").textContent = machine.machine;
@@ -4541,6 +4599,13 @@ start();
   const equipmentDelivered=row=>shipmentStatus(row,"equipment")==="Delivery";
   function renderParts(data) {
     visibleParts=data;
+    const manager=data.reviewEnabled && session()?.user.role==="MANAGER";
+    byId("bom-tools").hidden=!manager;
+    if(manager){
+      const count=data.parts.filter(p=>p.part.reviewable&&!p.part.latest).length;
+      byId("bom-queue").textContent="主管覆核 · "+count+" 項未核";
+    }
+    if(data.reviewEnabled)selected.bomRevision=data.bomRevision;
     const body=byId("parts-rows");
     const hints=byId("parts-status");
     const details=byId("field-drawing");
@@ -4555,23 +4620,26 @@ start();
     const delivered=equipmentDelivered(selected.machine);
     // A completed machine no longer has live shortage or stock-check states.
     for(const option of partFilter.options){
-      option.hidden=option.disabled=delivered && !["drawing","all"].includes(option.value);
+      option.hidden=option.disabled=option.value.startsWith("bom-")?!manager:delivered && !["drawing","all"].includes(option.value);
     }
     if(partFilter.selectedOptions[0]?.disabled)partFilter.value="drawing";
     const ready=rows.filter(r=>!r[5]), held=rows.filter(r=>r[5]);
     const reviewCount=data.parts.filter(p=>p.status==="hold").length;
+    const extra=data.parts.reduce((n,p)=>n+(p.part.extra||0),0);
     const sum=list=>list.reduce((n,r)=>n+r[3],0).toLocaleString("zh-TW");
     const pending=data.failed?"待更新":"更新中";
     const labels={delivery:"Delivery",reference:"不扣庫",hold:"待覆核",unmapped:"待核圖",unknown:"待盤點",sufficient:"充足",short:"短缺",pending};
     const terms=code(partSearch.value).split(/\s+/).filter(Boolean);
     const filtered=data.parts.filter(({part,status})=>
-      (partFilter.value==="all" || (partFilter.value==="drawing" && part.expected) ||
+      (partFilter.value==="all" || (partFilter.value==="drawing" && part.expected!=null) ||
+        (partFilter.value==="bom-pending" && part.reviewable&&!part.latest) ||
+        (partFilter.value==="bom-done" && part.latest) ||
         (partFilter.value==="skip" && part.flag==="hold") || status===partFilter.value) &&
         terms.every(w=>part.search.includes(w)));
     const info=byId("field-part-stats");
     info.replaceChildren();
     for(const [label,value,cls] of [
-      ["圖面需求",sum(rows)+" PCS",""],[delivered||data.deducted?"已扣庫":data.updating?"可扣用量":"出貨將扣",sum(ready)+" PCS","ok"],
+      ["單機需求",sum(rows)+" PCS",""],[extra?"出貨原扣":delivered||data.deducted?"已扣庫":data.updating?"可扣用量":"出貨將扣",sum(ready)+" PCS","ok"],
       ["不扣庫"+(reviewCount?" · 含 "+reviewCount+" 項待覆核":""),held.length+" 項 / "+sum(held)+" PCS","hold"]]){
       const box=element("div");
       box.append(element("span",label),element("b",value,cls));info.append(box);
@@ -4581,7 +4649,7 @@ start();
     details.replaceChildren(element("summary","圖面依據與缺圖 "+missing.length+" 項"),element("p",drawingNote));
     for(const [id,q,page] of missing)details.append(element("div",id+" × "+q+"（p."+page+"）"));
     if(other.length)details.append(element("p","另列 "+other.length+" 項，未扣庫。"));
-    const statusText=delivered?"設備已提貨。需求量保留原值，剩餘庫存顯示最新帳面結餘。":
+    const statusText=delivered?"設備已提貨。"+(extra?"另已補扣 "+extra+" PCS。":"")+"需求量保留原值，剩餘庫存顯示最新帳面結餘。":
       data.deducted?"已扣庫，數量核對以再組一台計算。":"設備出貨轉 Ready 時扣庫。";
     hints.textContent=data.failed || (data.updating?"圖面需求已載入，庫存更新中。":statusText+"同料號、同單位共用庫存。")+"顯示 "+filtered.length+" 筆。";
     if(!filtered.length){emptyRow(body,4,data.updating?"庫存"+pending:"無符合的料件");return;}
@@ -4595,6 +4663,14 @@ start();
       tr.cells[2].textContent=data.updating?pending:available?.toLocaleString("zh-TW")??"未盤點";
       const check=delivered?"delivery":status;
       tr.cells[3].replaceChildren(element("span",labels[check],"parts-state "+check));
+      if(part.extra)tr.cells[3].append(element("small","已補扣 "+part.extra+" "+part.unit));
+      if(manager && part.reviewable){
+        const btn=element("button",part.latest?"已覆核":"覆核","secondary-btn bom-action");
+        btn.type="button";btn.setAttribute("aria-haspopup","dialog");
+        btn.setAttribute("aria-label",btn.textContent+" "+part.partNumber);
+        btn.onclick=()=>openBomReview(part);
+        tr.cells[3].append(btn);
+      }
       fragment?.append(tr);
     }
     if(fragment)body.replaceChildren(fragment);
@@ -4608,12 +4684,174 @@ start();
     summary.append(info);
     detail.append(summary,element("small","類別 · "+(p.category||"未填")));
     if(p.source)detail.append(element("small","圖紙 · "+p.source));
+    if(p.latest){
+      const r=p.latest;
+      detail.append(element("small","圖面原量 "+p.original+" · 最新覆核 "+r.quantity+" "+p.unit+
+        " · "+(r.decision==="deduct"?"轉 Ready 扣庫":"僅列需求")+" · "+r.by+" · "+eventTime.format(new Date(r.at))+
+        (r.note?" · "+r.note:"")+(visibleParts.deducted?"。本機仍顯示原出貨需求。":"")));
+    }
     tr.insertCell().append(detail);
     for(const label of ["需求量","剩餘庫存","數量核對"])tr.insertCell().dataset.label=label;
     tr.cells[1].textContent=p.expected??"—";
     return tr;
   }
   partSearch.oninput=partFilter.onchange=()=>{if(visibleParts)renderParts(visibleParts);};
+
+  const bomDialog=byId("bom-dialog"),bomContent=byId("bom-content"),bomStatus=byId("bom-status");
+  const bomMsg=byId("bom-message"),bomClose=byId("bom-close");
+  let bomBusy=false,bomEpoch=0;
+  const bomButton=(label,fn,primary=false)=>{
+    const b=element("button",label,primary?"primary-btn":"secondary-btn");
+    b.type="button";b.addEventListener("click",fn);return b;
+  };
+  function bomPage(title,status){
+    byId("bom-title").textContent=title;
+    bomContent.replaceChildren();bomStatus.textContent=status;
+    bomStatus.classList.remove("bom-alert");
+    if(!bomDialog.open)bomDialog.showModal();
+    bomDialog.scrollTop=0;
+    return ++bomEpoch;
+  }
+  function bomError(text){
+    bomStatus.textContent=text;bomStatus.classList.add("bom-alert");bomDialog.scrollTop=0;
+  }
+  function bomBox(...lines){
+    const box=element("div",undefined,"bom-box");
+    for(const text of lines.filter(Boolean))box.append(element("div",text,box.childElementCount?"machine-note":"bom-highlight"));
+    bomContent.append(box);
+    return box;
+  }
+  function bomNote(label){
+    const field=element("label",label),note=element("textarea");
+    note.maxLength=160;note.rows=2;note.id="bom-note";
+    field.append(note);bomContent.append(field);return note;
+  }
+  bomClose.onclick=()=>bomDialog.close();
+  bomDialog.oncancel=e=>{if(bomBusy)e.preventDefault();};
+  bomDialog.onclose=()=>{++bomEpoch;};
+  byId("bom-queue").onclick=()=>{
+    partSearch.value="";
+    partFilter.value=partFilter.value==="bom-pending"?"drawing":"bom-pending";
+    renderParts(visibleParts);
+  };
+  byId("bom-audit").onclick=()=>showBomAudit();
+  async function submitBom(work){
+    if(bomBusy)return;
+    const access=session(),detail=selected;
+    if(access?.active!==account || access.user.role!=="MANAGER")return bomError("請重新確認倉管主管權限。");
+    bomBusy=true;bomClose.disabled=true;
+    bomContent.querySelectorAll("button").forEach(b=>b.disabled=true);
+    bomStatus.textContent="正在儲存，請稍候…";
+    const supplement=work.action==="bomSupplement";
+    bomStatus.classList.remove("bom-alert");
+    try{
+      const result=await access.bridge.move(account,work);
+      if(result.state!=="synced"||result.id!==work.id){
+        bomError(result.message||"資料已變更，請更新履歷再核對。");return;
+      }
+      const text=work.partNumber+(supplement?" 已補扣 "+work.delta+" "+work.unit:" 已覆核，未異動現有庫存。");
+      try{localStorage.setItem("ds-dafu-station091-stock-update",work.id);}catch{}
+      bomMsg.textContent=text;
+      if(detail===selected){
+        await Promise.all([loadMachines(),loadParts(detail,true)]);
+        if(supplement)await showBomAudit(text);
+        else bomDialog.close();
+      }
+    }catch(error){
+      bomError(error.message+"。送出結果未確認，請關閉後更新履歷及差額再核對。");
+    }finally{bomBusy=false;bomClose.disabled=false;}
+  }
+  function openBomReview(p){
+    const detail=selected,previous=p.latest,scope=p.scope==="1378"?"1378、1382":"1482";
+    const original=previous?.quantity??p.original;
+    const info=()=>{
+      bomBox(p.partNumber+" · "+p.item,"圖面原量 "+p.original+" "+p.unit+"／台"+(p.tracking?" · 追番 "+p.tracking:""),
+        "圖紙 · "+p.source,previous&&("上次覆核 · "+previous.by+" · "+eventTime.format(new Date(previous.at))+
+          " · "+previous.quantity+" "+p.unit+" · "+(previous.decision==="deduct"?"轉 Ready 扣庫":"僅列需求")+" "+previous.note));
+    };
+    function edit(saved={}){
+      bomPage("主管覆核","套用機型 "+scope+"。只影響後續設備出貨，本次不扣庫。");
+      info();
+      const label=element("label","單機用量（"+p.unit+"）"),q=element("input");
+      q.type="number";q.min="0";q.step="1";q.inputMode="numeric";q.id="bom-qty";q.value=saved.value??original;
+      label.append(q);bomContent.append(label);
+      const note=bomNote(previous?"再次覆核原因（必填）":"備註（修正用量時必填）");note.value=saved.note||"";
+      const actions=element("div",undefined,"pickup-review-actions");
+      function preview(decision){
+        const quantity=q.valueAsNumber,reason=note.value.trim();
+        if(!Number.isSafeInteger(quantity)||quantity<0||quantity>999999999||(decision==="deduct"&&!quantity)){
+          bomError("請填整數用量。選擇扣庫時用量須大於 0。");q.focus();return;
+        }
+        if((previous||quantity!==p.original)&&!reason){
+          bomError("請填寫調整或再次覆核的原因。");note.focus();return;
+        }
+        const work={id:crypto.randomUUID(),action:"bomReview",scope:p.scope,machine:detail.machine.machine,
+          partNumber:p.partNumber,tracking:p.tracking,unit:p.unit,original:p.original,revision:previous?.revision||0,
+          decision,quantity,note:reason};
+        bomPage("確認覆核 · "+scope,"已 Ready 和已提貨的機台保留原扣量。若要補扣，請另開「已提貨差額」。");
+        info();
+        bomBox(decision==="deduct"?"確認並扣庫 · 下次轉 Ready 時扣庫":"僅列需求 · 出貨不扣庫",
+          "單機用量 "+original+" → "+quantity+" "+p.unit,reason);
+        const buttons=element("div",undefined,"pickup-review-actions");
+        buttons.append(bomButton("返回",()=>edit({value:quantity,note:reason})),
+          bomButton("儲存覆核",()=>submitBom(work),true));
+        bomContent.append(buttons);
+      }
+      actions.append(bomButton("僅列需求",()=>preview("reference")),bomButton("確認並扣庫",()=>preview("deduct"),true));
+      bomContent.append(actions);
+    }
+    edit();
+  }
+  async function showBomAudit(message=""){
+    const id=bomPage("已提貨差額",message+" 正在比對各機台的扣庫明細…");
+    try{
+      const {items,delivered}=await session().bridge.ledger(account,"bomAudit",{});
+      if(id!==bomEpoch||!bomDialog.open)return;
+      const pending=items.filter(i=>!i.reason),manual=items.filter(i=>i.reason && i.delta!==0);
+      bomStatus.textContent=message+" 已提貨 "+delivered+" 台 · 可補扣 "+pending.length+" 項 · 需對帳 "+manual.length+" 項。僅比對已核准扣庫料件。";
+      if(!items.length)bomBox("目前沒有需處理的差額","尚未覆核或僅列需求的料件不列入比較。");
+      const cards=[];
+      if(items.length>1){
+        const field=element("label","搜尋機番、機型或料號"),query=element("input");
+        query.type="search";query.placeholder="可用空格組合搜尋";
+        const found=element("span","共 "+items.length+" 項","machine-note");
+        found.setAttribute("role","status");
+        query.oninput=()=>{
+          const terms=query.value.trim().toUpperCase().split(/\s+/);
+          let total=0;
+          for(const [card,key] of cards){
+            card.hidden=!terms.every(t=>key.includes(t));
+            if(!card.hidden)total++;
+          }
+          found.textContent="符合 "+total+" 項";
+        };
+        field.append(query,found);bomContent.append(field);
+      }
+      const time=value=>Number.isFinite(Date.parse(value))?eventTime.format(new Date(value)):"時間不明";
+      for(const r of [...pending,...manual,...items.filter(i=>i.delta===0)]){
+        const name=r.machine+" · "+r.partNumber;
+        const desc="核定 "+r.quantity+" · 原扣 "+(r.original??"不明")+" · 已補 "+r.extra+" · 差額 "+(r.delta??"不明")+" "+r.unit;
+        const box=bomBox(name,desc,"機型 "+r.model+" · 轉 Ready "+time(r.readyAt)+
+          " · 上次盤點 "+(r.countedAt?.includes("T")?time(r.countedAt):r.countedAt),r.reason);
+        cards.push([box,(name+" "+r.model).toUpperCase()]);
+        if(r.reason)continue;
+        box.append(bomButton("核對補扣 "+r.delta+" "+r.unit,()=>{
+          bomPage("核對補扣","本次只補扣這一台、這一個料號。請先核實現場已領用，並確認沒有另行扣料。");
+          bomBox(name,desc,"剩餘庫存 "+r.available+" → "+(r.available-r.delta)+" "+r.unit,
+            r.available<r.delta?"注意，補扣後庫存為負數。":"");
+          const note=bomNote("補扣原因（必填）");
+          const actions=element("div",undefined,"pickup-review-actions");
+          actions.append(bomButton("返回清單",()=>showBomAudit()),bomButton("確認補扣",()=>{
+            if(!note.value.trim()){bomError("請填寫補扣原因。");note.focus();return;}
+            const {machine,partNumber,tracking,unit,delta,revision,stockRevision,shipmentRevision}=r;
+            void submitBom({id:crypto.randomUUID(),action:"bomSupplement",machine,partNumber,tracking,unit,
+              delta,revision,stockRevision,shipmentRevision,note:note.value.trim()});
+          },true));
+          bomContent.append(actions);
+        }));
+      }
+    }catch(error){if(id===bomEpoch)bomError(error.message+"，請關閉後重試。");}
+  }
 
   async function loadParts(detail,refresh=false){
     if(detail.partsRequest&&!refresh)return;
@@ -4624,7 +4862,7 @@ start();
     hints.textContent=detail.partsLoaded?"正在更新庫存…":"正在讀取設備 Parts 清單…";
     try{
       const {machine,model}=detail.machine;
-      const preview=data=>{if(active() && data.table)renderParts(data);};
+      const preview=data=>{if(active() && data.table && !visibleParts?.reviewEnabled)renderParts(data);};
       // Keep the drawing preview fast, but never reuse a cached plan balance
       // when revisiting a delivered machine after another device changed stock.
       const data=await request("parts",{machine,model,preview,force:equipmentDelivered(detail.machine)},controller);
@@ -4645,6 +4883,7 @@ start();
       else{
         // A failed catalog refresh must not leave a previous balance visible.
         visibleParts=null;
+        byId("bom-tools").hidden=true;
         byId("field-parts-tools").hidden=byId("field-drawing").hidden=true;
         byId("parts-rows").replaceChildren();
         hints.textContent=failed;
@@ -4659,6 +4898,15 @@ start();
     const inbound = event.direction === "inbound";
     const stamp = element("time", eventTime.format(new Date(event.at)));
     stamp.dateTime = event.at;
+    if(event.direction==="bomReview" || event.direction==="bomSupplement"){
+      const review=event.direction==="bomReview";
+      header.append(element("strong",(review?"主管覆核":"已提貨補扣")+" · "+event.partNumber),stamp);
+      const text=review?((event.decision==="deduct"?"轉 Ready 扣庫":"僅列需求")+" · 單機用量 "+
+        (event.previous?.quantity??event.original)+" → "+event.quantity+" "+event.unit):
+        ("補扣 "+(-event.quantity)+" "+event.unit+" · 庫存 "+event.before+" → "+event.after);
+      paragraph.append(header,element("p",text),element("p",[event.by,event.note].filter(Boolean).join(" · "),"event-detail"));
+      return paragraph;
+    }
     if (event.direction === "issue") {
       header.append(element("strong", event.issueAction + " · " + event.issueId), stamp);
       paragraph.append(header, element("p", event.issueType, "event-detail"), element("p", event.actor, "event-person"));
@@ -4947,6 +5195,7 @@ start();
         id: crypto.randomUUID(), action: edit ? "update" : "prepare",
         machine: detail.machine.machine, kind, shared, pallet, boxes, revision: detail.machine.shipping[kind]?.revision||0,
       };
+      if(!edit && kind==="equipment" && detail.bomRevision!==undefined)draft.bomRevision=detail.bomRevision;
       if (edit) Object.assign(draft, { previousPallet: edit.previousPallet, revision: edit.revision });
     }
     await saveShipment(detail, draft);
