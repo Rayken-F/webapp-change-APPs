@@ -1,13 +1,12 @@
-// Mounted once, after opening More. No account, token or row is put in markup.
+// Installed once for an eligible DS profile. No account, token or row is put in markup.
 export function install(host){
   const grid=document.getElementById("moreGrid");
   grid.insertAdjacentHTML("beforebegin",`
     <style>
       #fieldBox[hidden],#fieldBox [hidden],#fieldBox:not([hidden]) + #moreGrid.no-other-tools{display:none!important}
-      /* The DS floating navigation must leave room for the warehouse menu and TOP. */
-      html:not(.ds-keyboard-open):not(.ds-child-input-focus) #appShell.module-mode #moduleFrameHost .module-frame[data-module-key="dafu"]:not(.hidden){
-        height:calc(100% - var(--ds-nav-real-h,66px) - var(--ds-shell-nav-bottom,8px) - 4px)!important
-      }
+      #appShell.module-mode.warehouse-mode .bottom-nav{display:none!important}
+      #appShell.module-mode.warehouse-mode .main-view{bottom:0!important}
+      #appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{height:100%!important}
       #fieldBox{margin:12px 0 20px}
 #openField{width:100%;display:flex;align-items:center;gap:18px;background:linear-gradient(115deg,#50398cde,#31286ccb 60%,#293972db);border:1px solid #b8a8ff5c;box-shadow:inset 0 1px 0 #ede9ff22;transition:border-color .18s}
 #openField svg{width:46px;flex:none;color:#d4c1ff}
@@ -31,7 +30,7 @@ export function install(host){
           </button>
           <div class="field-info">
             <span id="fieldStatus" role="status"></span>
-            <button id="retryField" type="button" class="text-btn" hidden>重新確認權限</button>
+            <button id="retryField" type="button" class="text-btn" hidden>重試連線</button>
           </div>
           <div id="fieldTiming" aria-live="polite"></div>
         </section>
@@ -48,7 +47,6 @@ function createWarehouse(host) {
   const VERSION = "0.9.1"; // Backend contract. Machine and parts queries are joined in memory.
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbzdZFbOqZWQoS7k-ZIz0WMaeOyoAdMf6TI2OTT2SP83VsqdU2kT8OON3irqi5R-x342";
-  const cfg = window.DS_PORTAL_CONFIG;
   const $ = id => document.getElementById(id);
   const messages = {
     DENIED:"帳號未啟用或未開放倉管權限。請確認權限表的 Y 欄。",
@@ -129,6 +127,7 @@ function createWarehouse(host) {
     }
   }
   function fresh(s) {
+    if(!s.checkedAt)return false;
     const age=Date.now()-s.checkedAt;
     return age>=0 && age<CHECK_MS;
   }
@@ -144,13 +143,13 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse-091/warehouse.html?v=091-ds&ds_shell=1";
+  const MODULE="./warehouse-091/warehouse.html?v=091-login1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
   function current(s) {
     const user=host.identity();
-    return !!(s && user && session===s && user.token===s.token && user.account===s.account &&
+    return !!(s && user && session===s && user.token===s.token && user.account===s.account && user.role===s.role &&
       (!user.expires || user.expires>Date.now()));
   }
   function valid(s) {
@@ -164,13 +163,12 @@ function createWarehouse(host) {
     $("fieldStatus").textContent=message;
     button.disabled=mode!=="ready";
     button.hidden=mode==="denied"||mode==="unavailable";
-    retry.hidden=mode==="loading"||mode==="unavailable";
+    retry.hidden=mode!=="error";
   }
   function showTimings(t) {
     const seconds=ms=>ms<100?"不到 0.1 秒":(ms/1000).toFixed(1)+" 秒";
     const write=t.lastWrite;
     $("fieldTiming").textContent=[
-      "倉管權限與清單 "+seconds(t.menu-t.start),
       t.machineAt?"機台清單 "+seconds(t.machineAt-t.enter):"",
       t.catalogAt?"設備 Parts "+seconds(t.catalogAt-t.catalogClick):"",
       write?write.kind+" · 雲端確認 "+seconds(write.ms):""
@@ -193,13 +191,20 @@ function createWarehouse(host) {
     status(message,"denied");
     if (back) host.back();
   }
-  function syncIdentity(){
-    if(session && !current(session)) logout(messages.CHANGED);
-    if(!host.identity()) status("此帳號未開放倉儲，請聯絡管理員。","unavailable");
-  }
   function ready(s){
     const role=s.role==="MANAGER"?"主管 · MANAGER":"倉管 · OPERATOR";
-    status(role+"　前端 "+VERSION+" · 後端 "+VERSION,"ready");
+    status(role+(s.checkedAt?"　前端 "+VERSION+" · 後端 "+VERSION:""),"ready");
+  }
+  function syncIdentity(){
+    const user=host.identity();
+    const leave=visible()&&!current(session);
+    if(!current(session))clear();
+    if(user){
+      blocked=false;
+      session??={...user,cache:new Map(),timing:{},checkedAt:0};
+      ready(session);
+    }
+    if(leave)host.back();
   }
   function failed(s,error) {
     if (s!==session) return;
@@ -212,66 +217,57 @@ function createWarehouse(host) {
     if (invalidSession(error)) return logout(error.message);
     // A temporary outage keeps the active module, draft and local queue intact.
     s.checkedAt=0;
-    status(transient(error)?"連線暫時中斷，請重新確認權限。":failure(error.code).message,"error");
+    status(error.code==="MASTER"?messages.MASTER:transient(error)?"倉儲暫時無法連線，請稍後重試。":failure(error.code).message,"error");
   }
-  async function load(s) {
-    let data;
-    try { data=await query(s,"plan",{bundle:!navigator.connection?.saveData}); }
-    catch(error) {
-      if (!error.code?.startsWith("COPY_")) throw error;
-      data=await query(s,"access");
-    }
-    valid(s);
-    const {user}=data;
-    if(data.bundle){
-      const {fields,rows,equipment,distinct}=data.bundle;
-      if(!Array.isArray(fields)||!Array.isArray(rows)||!equipment)throw failure("COPY_DATA");
-      const items=rows.map(row=>Object.fromEntries(fields.map((key,i)=>[key,row[i]])));
-      s.cache.set("catalog",{value:{items,equipment,distinct,user},at:s.checkedAt});
-    }
-    if (data.machines) {
-      s.latestPlan=unpackPlan(data,null);
-      s.cache.set("plan",{value:s.latestPlan,at:s.checkedAt});
-    }
-    Object.assign(s,{role:user.role,displayName:user.displayName||user.account});
-    s.timing.menu=performance.now();
-    showTimings(s.timing);
+  function cacheBundle(s,data){
+    if(!data.bundle||s.cache.has("catalog"))return;
+    const {fields,rows,equipment,distinct}=data.bundle;
+    if(!Array.isArray(fields)||!Array.isArray(rows)||!equipment)throw failure("COPY_DATA");
+    const items=rows.map(row=>Object.fromEntries(fields.map((key,i)=>[key,row[i]])));
+    s.cache.set("catalog",{value:{items,equipment,distinct,user:data.user},at:s.checkedAt});
   }
-  function revalidate(s,force=false) {
-    if(s.checking) return s.checking;
-    if(!force && s.role && fresh(s)) { ready(s);return Promise.resolve(); }
-    status("正在確認倉管權限與機台清單…","loading");
-    if(!s.role) s.timing.start=performance.now();
-    s.checking=(s.role?query(s,"access"):load(s)).then(()=>{
+  function revalidate(s){
+    if(s.checking)return s.checking;
+    if(fresh(s))return Promise.resolve();
+    status("正在更新倉儲連線…","loading");
+    s.checking=query(s,"access").then(()=>{
       valid(s);
       ready(s);
     }).catch(error=>{failed(s,error);throw error;}).finally(()=>{s.checking=null;});
     return s.checking;
   }
-  function check(force=false) {
-    syncIdentity();
-    const user=host.identity();
-    if(!user || (blocked && !force)) return;
-    blocked=false;
-    session??={...user,cache:new Map(),timing:{}};
-    void revalidate(session,force).catch(()=>{});
-  }
-  function view(name) {
-    if(name==="more") check();
+  function view(name){
+    if(name==="more"&&!blocked)syncIdentity();
   }
   button.onclick=async()=>{
     const s=session;
-    if(!current(s)||!s.role) return check(true);
-    try { await revalidate(s); } catch { return; }
-    if(!current(s)||$("moreModule").classList.contains("hidden")) return;
+    if(!current(s))return;
+    // Fresh frames start with an authenticated plan read. An older, retained
+    // frame must pass revalidation before showing its cached data again.
+    if(frame && !fresh(s)){
+      try { await revalidate(s); } catch { return; }
+    }
+    if(!current(s)||$("moreModule").classList.contains("hidden"))return;
     s.timing.enter??=performance.now();
+    const previous=frame;
     host.enter();
     frame=document.querySelector('#moduleFrameHost [data-module-key="dafu"]');
+    if(frame===previous)return;
+    // Without the dock, a failed iframe would also remove the only way back.
+    frame.addEventListener("load",event=>{
+      if(event.target!==frame || session!==s)return;
+      try{if(frame.contentWindow.fieldWarehouse)return;}catch{}
+      const back=visible();
+      clear();
+      if(back){host.back();host.onFrameError();}
+    },{once:true});
   };
-  retry.onclick=()=>check(true);
+  retry.onclick=()=>{
+    if(current(session))void revalidate(session).catch(()=>{});
+  };
   function resume(){
-    if(!session||document.hidden||!navigator.onLine) return;
-    if(visible()||!$("moreModule").classList.contains("hidden")) check();
+    if(current(session)&&visible()&&!document.hidden&&navigator.onLine&&!fresh(session)&&!session.cache.get("plan")?.pending)
+      void revalidate(session).catch(()=>{});
   }
   document.addEventListener("visibilitychange",resume);
   window.addEventListener("pageshow",resume);
@@ -296,10 +292,12 @@ function createWarehouse(host) {
         // overlapping refresh may have advanced the session in the meantime.
         const previous=s.latestPlan, started=performance.now();
         const stock=["plan","move","receive"].includes(op);
-        const result=await query(s,op,{...body,account:s.account,role:s.role,since:stock?previous?.sequence:undefined});
+        const bundle=op==="plan"&&!previous&&!navigator.connection?.saveData;
+        const result=await query(s,op,{...body,account:s.account,role:s.role,since:stock?previous?.sequence:undefined,bundle:bundle||undefined});
         if (!active()) throw failure("SESSION");
         if(stock){
           const view=unpackPlan(result,previous);
+          if(bundle)cacheBundle(s,result);
           if(op!=="plan"){
             s.timing.lastWrite={kind:op==="receive"?"入料 "+body.rows.length+" 筆":body.work.action==="count"?"盤點":"出貨／提貨",ms:performance.now()-started};
             showTimings(s.timing);
