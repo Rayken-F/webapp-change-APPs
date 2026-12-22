@@ -59,7 +59,7 @@
   const url = "https://script.google.com/macros/s/"+DEPLOYMENT+"/exec";
   const ds = window.DsAuthTransport.create({url:cfg.AUTH_API_URL,clientVersion:cfg.AUTH_CLIENT_VERSION,
     bridge:window.DsAuthBridge?.create({url:cfg.AUTH_API_URL})});
-  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-tap1";
+  const TAB_KEY="ds-dafu-field-tab-v1", MODULE="./warehouse.html?v=091-supplement1";
   const CHECK_MS=60000, COPY_MS=300000;
   let session, frame, waiting, expiryTimer, generation=0;
   const requests = new Set();
@@ -459,8 +459,8 @@
         try {
           const data=await action(account,"move",{work});
           if(data.ack?.id!==work.id || !Array.isArray(data.machines)) throw failure("BACKEND");
-          rememberPlan(data);
-          return data.ack;
+          const plan=rememberPlan(data);
+          return work.action==="bomSupplement"?{...data.ack,plan}:data.ack;
         } catch(error) {
           s.cache.delete("plan");
           if(["CAPACITY","CONFLICT","PALLET","INPUT","ORDER","PICKUP_ROLE","COUNT","NO_BOM","BOM_STALE","BOM_ROLE","BOM_INPUT"].includes(error.code))

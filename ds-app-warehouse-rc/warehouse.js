@@ -102,7 +102,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-tap1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-supplement1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -331,8 +331,8 @@ function createWarehouse(host) {
         try {
           const data=await action(account,"move",{work});
           if(data.ack?.id!==work.id || !Array.isArray(data.machines)) throw failure("BACKEND");
-          rememberPlan(data);
-          return data.ack;
+          const plan=rememberPlan(data);
+          return work.action==="bomSupplement"?{...data.ack,plan}:data.ack;
         } catch(error) {
           s.cache.delete("plan");
           if(["CAPACITY","CONFLICT","PALLET","INPUT","ORDER","PICKUP_ROLE","COUNT","NO_BOM","BOM_STALE","BOM_ROLE","BOM_INPUT"].includes(error.code))

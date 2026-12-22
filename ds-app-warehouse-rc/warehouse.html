@@ -1129,6 +1129,8 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 #bom-dialog :is(input,textarea,select){width:100%;font-size:16px;min-height:44px}
 #bom-dialog h2{margin:0;font-size:1.2rem}
 #bom-dialog .bom-highlight{color:var(--focus);font-weight:650}
+#bom-dialog .bom-list{flex-shrink:1;min-height:min(140px,40dvh);overflow-y:auto;margin-top:0;padding:4px}
+#bom-dialog .bom-saved{display:block;color:#98ebce;font-weight:650;overflow-wrap:anywhere}
 #bom-dialog .bom-alert,#bom-message[data-error="true"]{color:#ffd48a}
 #bom-message:empty{display:none}
 #bom-dialog .machine-note{margin:0}
@@ -4728,6 +4730,7 @@ start();
     byId("bom-title").textContent=title;
     bomContent.replaceChildren();bomStatus.textContent=status;
     bomStatus.classList.remove("bom-alert");
+    bomContent.classList.remove("bom-list");
     if(!bomDialog.open)bomDialog.showModal();
     bomDialog.scrollTop=0;
     return ++bomEpoch;
@@ -4755,7 +4758,7 @@ start();
     renderParts(visibleParts);
   };
   byId("bom-audit").onclick=()=>showBomAudit();
-  async function submitBom(work){
+  async function submitBom(work,audit){
     if(bomBusy)return;
     const access=session(),detail=selected;
     if(access?.active!==account || access.user.role!=="MANAGER")return bomError("請重新確認倉管主管權限。");
@@ -4763,22 +4766,31 @@ start();
     bomContent.querySelectorAll("button").forEach(b=>b.disabled=true);
     bomStatus.textContent="正在儲存，請稍候…";
     const supplement=work.action==="bomSupplement";
+    let confirmed="";
     bomStatus.classList.remove("bom-alert");
     try{
       const result=await access.bridge.move(account,work);
       if(result.state!=="synced"||result.id!==work.id){
         bomError(result.message||"資料已變更，請更新履歷再核對。");return;
       }
-      const text=work.partNumber+(supplement?" 已補扣 "+work.delta+" "+work.unit:" 已覆核，未異動現有庫存。");
+      confirmed=supplement?work.machine+" · "+work.partNumber+" 已補扣 "+work.delta+" "+work.unit:
+        work.partNumber+" 已覆核，未異動現有庫存。";
       try{localStorage.setItem("ds-dafu-station091-stock-update",work.id);}catch{}
-      bomMsg.textContent=text;
-      if(detail===selected){
+      if(detail!==selected || !bomDialog.open)return;
+      bomMsg.textContent=bomStatus.textContent=confirmed;
+      if(supplement){
+        // The acknowledged write already refreshed the plan cache. Do not block
+        // the next check on a second stock read or an expired parts catalog.
+        void loadMachines();
+        void loadParts(detail,true,{afterSupplement:true});
+        void showBomAudit(confirmed,audit.position,updatedAudit(audit,work,result.plan),result.plan?.sequence);
+      }else{
         await Promise.all([loadMachines(),loadParts(detail,true)]);
-        if(supplement)await showBomAudit(text);
-        else bomDialog.close();
+        bomDialog.close();
       }
     }catch(error){
-      bomError(error.message+"。送出結果未確認，請關閉後更新履歷及差額再核對。");
+      bomError(confirmed?confirmed+"。清單更新失敗，請關閉後重新查詢。":
+        error.message+"。送出結果未確認，請關閉後更新履歷及差額再核對。");
     }finally{bomBusy=false;bomClose.disabled=false;}
   }
   function openBomReview(p){
@@ -4822,17 +4834,46 @@ start();
     }
     edit();
   }
-  async function showBomAudit(message=""){
-    const id=bomPage("已提貨差額",message+" 正在比對各機台的扣庫明細…");
+  // Reuse the verified audit only when this supplement was the sole ledger
+  // change. Any intervening count, review or shipment requires a fresh audit.
+  function updatedAudit(audit,work,saved){
+    if(!saved || saved.sequence!==audit.sequence+1)return;
+    const key=work.partNumber+"|"+work.unit;
+    const lane=saved.machines.find(m=>m.machine===work.machine)?.shipping.equipment;
+    const stock=saved.balances[key];
+    // A shared stock key with multiple tracking numbers needs a server comparison.
+    if(audit.items.some(r=>r!==audit.row && r.machine===work.machine &&
+       r.partNumber===work.partNumber && r.unit===work.unit))return;
+    if(lane?.revision!==saved.sequence || stock?.revision!==saved.sequence ||
+       lane.bomExtras?.[key]!==audit.row.extra+work.delta ||
+       stock.value!==audit.row.available-work.delta)return;
+    const items=audit.items.map(row=>{
+      const next={...row};
+      if(row.machine===work.machine)next.shipmentRevision=lane.revision;
+      if(row.partNumber===work.partNumber && row.unit===work.unit){
+        next.available=stock.value;
+        next.stockRevision=stock.revision;
+      }
+      if(row===audit.row)Object.assign(next,{extra:lane.bomExtras[key],delta:0,reason:"已補扣"});
+      return next;
+    });
+    return {items,delivered:audit.delivered};
+  }
+  async function showBomAudit(message="",position={},saved,sequence=plan?.sequence){
+    const id=bomPage("已提貨差額",message+(saved?"":" 正在比對各機台的扣庫明細…"));
     try{
-      const {items,delivered}=await session().bridge.ledger(account,"bomAudit",{});
+      const {items,delivered}=saved??await session().bridge.ledger(account,"bomAudit",{});
       if(id!==bomEpoch||!bomDialog.open)return;
       const pending=items.filter(i=>!i.reason),manual=items.filter(i=>i.reason && i.delta!==0);
-      bomStatus.textContent=message+" 已提貨 "+delivered+" 台 · 可補扣 "+pending.length+" 項 · 需對帳 "+manual.length+" 項。僅比對已核准扣庫料件。";
+      bomContent.classList.add("bom-list");
+      bomStatus.textContent="已提貨 "+delivered+" 台 · 可補扣 "+pending.length+" 項 · 需對帳 "+manual.length+" 項。僅比對已核准扣庫料件。";
+      if(message)bomStatus.prepend(element("span",message,"bom-saved"));
       if(!items.length)bomBox("目前沒有需處理的差額","尚未覆核或僅列需求的料件不列入比較。");
       const cards=[];
-      if(items.length>1){
-        const field=element("label","搜尋機番、機型或料號"),query=element("input");
+      let query;
+      if(items.length>1 || position.term){
+        const field=element("label","搜尋機番、機型或料號");
+        query=element("input");
         query.type="search";query.placeholder="可用空格組合搜尋";
         const found=element("span","共 "+items.length+" 項","machine-note");
         found.setAttribute("role","status");
@@ -4856,24 +4897,30 @@ start();
         cards.push([box,(name+" "+r.model).toUpperCase()]);
         if(r.reason)continue;
         box.append(bomButton("核對補扣 "+r.delta+" "+r.unit,()=>{
+          const cursor={term:query?.value||"",top:bomContent.scrollTop};
           bomPage("核對補扣","本次只補扣這一台、這一個料號。請先核實現場已領用，並確認沒有另行扣料。");
           bomBox(name,desc,"剩餘庫存 "+r.available+" → "+(r.available-r.delta)+" "+r.unit,
             r.available<r.delta?"注意，補扣後庫存為負數。":"");
           const note=bomNote("補扣原因（必填）");
           const actions=element("div",undefined,"pickup-review-actions");
-          actions.append(bomButton("返回清單",()=>showBomAudit()),bomButton("確認補扣",()=>{
+          actions.append(bomButton("返回清單",()=>showBomAudit("",cursor)),bomButton("確認補扣",()=>{
             if(!note.value.trim()){bomError("請填寫補扣原因。");note.focus();return;}
             const {machine,partNumber,tracking,unit,delta,revision,stockRevision,shipmentRevision}=r;
             void submitBom({id:crypto.randomUUID(),action:"bomSupplement",machine,partNumber,tracking,unit,
-              delta,revision,stockRevision,shipmentRevision,note:note.value.trim()});
+              delta,revision,stockRevision,shipmentRevision,note:note.value.trim()},
+              {items,delivered,sequence,row:r,position:cursor});
           },true));
           bomContent.append(actions);
         }));
       }
-    }catch(error){if(id===bomEpoch)bomError(error.message+"，請關閉後重試。");}
+      if(position.term){query.value=position.term;query.oninput();}
+      if(position.top)bomContent.scrollTop=position.top;
+    }catch(error){
+      if(id===bomEpoch)bomError(message?message+"。差額清單更新失敗，請關閉後重新查詢。":error.message+"，請關閉後重試。");
+    }
   }
 
-  async function loadParts(detail,refresh=false){
+  async function loadParts(detail,refresh=false,{afterSupplement=false}={}){
     if(detail.partsRequest&&!refresh)return;
     detail.partsRequest?.abort();
     const controller=detail.partsRequest=new AbortController();
@@ -4885,7 +4932,7 @@ start();
       const preview=data=>{if(active() && data.table && !visibleParts?.reviewEnabled)renderParts(data);};
       // Keep the drawing preview fast, but never reuse a cached plan balance
       // when revisiting a delivered machine after another device changed stock.
-      const data=await request("parts",{machine,model,preview,force:equipmentDelivered(detail.machine)},controller);
+      const data=await request("parts",{machine,model,preview,force:!afterSupplement && equipmentDelivered(detail.machine)},controller);
       if(!active())return;
       // A parts-only refresh can observe a pickup before the machine list does.
       if(data.current && equipmentDelivered(data.current) && !equipmentDelivered(detail.machine)){

@@ -609,10 +609,10 @@ const stationWarehouse=(()=>{
   }
   function prepare(){
     if(loading||!$("moreGrid")?.insertAdjacentHTML)return;
-    loading=import("./warehouse-091/warehouse.js?v=091-tap1").then(({install})=>{
+    loading=import("./warehouse-091/warehouse.js?v=091-supplement1").then(({install})=>{
       client=install({
         identity,
-        enter:()=>openModule("dafu","./warehouse-091/warehouse.html?v=091-tap1","鼎世倉儲管理","more"),
+        enter:()=>openModule("dafu","./warehouse-091/warehouse.html?v=091-supplement1","鼎世倉儲管理","more"),
         onFrameError:()=>toast("倉儲頁面載入失敗，請重新點選「鼎世倉儲管理」。",true),
         back:()=>switchView("more")
       });
