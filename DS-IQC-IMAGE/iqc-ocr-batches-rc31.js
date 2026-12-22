@@ -6,6 +6,25 @@ if(window.IqcProduction?.allowed){
   let batches=[],counts={},loaded=false,loading=null,signature='',shown='',nameDirty=false,removing=false,history=false,page=0;
   const pageSize=20;
   const label=b=>b.label||('批次 '+new Date(b.createdAt).toLocaleString('zh-TW',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})+' · '+b.id.slice(-6));
+  // Only clean up legacy local records after removal of the matching draft.
+  async function removeLegacyJobs(batchId){
+    if(!batchId||(await controller.inspectBatch(batchId)).batch)throw new Error("Batch still exists");
+    return new Promise((resolve,reject)=>{
+      const r=indexedDB.open(window.IqcProduction.key("ds_iqc_hybrid_rc_v15"));
+      r.onupgradeneeded=()=>{r.transaction.abort();resolve();}; // No previous database.
+      r.onerror=()=>reject(r.error);
+      r.onsuccess=()=>{
+        const db=r.result;
+        try{
+          if(!db.objectStoreNames.contains("ai_jobs"))return resolve();
+          const tx=db.transaction("ai_jobs","readwrite"),store=tx.objectStore("ai_jobs");
+          const cursor=store.index("batchId").openKeyCursor(IDBKeyRange.only(batchId));
+          cursor.onsuccess=()=>{const c=cursor.result;if(c){store.delete(c.primaryKey);c.continue();}};
+          tx.oncomplete=()=>resolve();tx.onabort=()=>reject(tx.error);
+        }catch(error){reject(error);}finally{db.close();}
+      };
+    });
+  }
   function install(){
     if($('iqc31BatchSelect')||!$('iqcRcRegion'))return;
     const section=document.createElement('div');section.id='iqc31BatchControls';section.style.marginTop='12px';
@@ -87,7 +106,7 @@ if(window.IqcProduction?.allowed){
         message.textContent='正在移除批次及本機照片…';await controller.removeBatch(snapshot);
         for(const key of [window.IqcProduction.key("ds_iqc_v8_meta_override_"),window.IqcProduction.key("ds_iqc_hybrid_v15_local_attempted_"),window.IqcProduction.key("ds_iqc_hybrid_v15_local_evaluated_")])localStorage.removeItem(key+snapshot.batch.id);
         message.textContent='批次與本機照片已移除。';
-        try{await window.__DS_IQC_HYBRID_V21?.removeBatchJobs(snapshot.batch.id);}catch(_){message.textContent='批次與本機照片已移除；輔助辨識紀錄清理失敗，請保留此訊息交給 CG。';}
+        try{await removeLegacyJobs(snapshot.batch.id);}catch(_){message.textContent='批次與本機照片已移除；輔助辨識紀錄清理失敗，請保留此訊息交給 CG。';}
         $('iqc31PreflightResult').textContent='';
       }catch(error){message.textContent=error.message||'移除未完成，請重試。';}
       finally{removing=false;paint(controller.isBusy());}return;

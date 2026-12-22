@@ -45,7 +45,7 @@ if(window.IqcProduction?.allowed){
   function history(r){
     const valid=r?.status==='SYNCED'&&model.receipt({ok:true,protocol:model.protocol,environment:model.environment,receipt:r.receipt},r),root=$('iqcImageRc');
     if(!root)return;const viewingHistory=!!valid||!!window.__DS_IQC_BATCHES31?.isHistory();if(root.dataset.history!==String(viewingHistory))root.dataset.history=String(viewingHistory);
-    for(const id of ['iqcRcPhotoList','iqcRcResultList','iqcHybridSyncBtn'])$(id)?.closest('section.iqc-rc-card')?.classList.toggle('iqc31-work-only',id!=='iqcRcPhotoList'||!historyPhotos);
+    for(const id of ['iqcRcPhotoList','iqcRcResultList'])$(id)?.closest('section.iqc-rc-card')?.classList.toggle('iqc31-work-only',id!=='iqcRcPhotoList'||!historyPhotos);
     $('iqcRcRegion')?.closest('.iqc-rc-grid')?.classList.add('iqc31-work-only');
     for(const id of ['iqcRcCommit','iqc31BatchPreflight','iqc31PreflightResult','iqcRcCommitHint'])$(id)?.classList.add('iqc31-work-only');
     if(!valid){$('iqc31HistoryReceipt')?.remove();historyKey='';historyPhotos=false;return;}
@@ -71,7 +71,7 @@ if(window.IqcProduction?.allowed){
     if(ready)text($('iqcRcPendingCount'),r&&r.status!=='SYNCED'?'1':'0');history(ready?r:null);
     ['iqc31ClearPhotos','iqc31HistoryPhotos'].forEach(id=>{if($(id))disabled($(id),working||!!current?.batch?.photosClearedAt);});
     if(frozen()){
-      ['iqcRcRegion','iqcRcAnalyze','iqc31StartTop','iqcRcCameraBtn','iqcRcGalleryBtn','iqc31BatchRename','iqc31BatchName','iqc31BatchRemove','iqcHybridSyncBtn'].forEach(id=>{if($(id))$(id).disabled=true;});
+      ['iqcRcRegion','iqcRcAnalyze','iqc31StartTop','iqcRcCameraBtn','iqcRcGalleryBtn','iqc31BatchRename','iqc31BatchName','iqc31BatchRemove'].forEach(id=>{if($(id))$(id).disabled=true;});
       $('iqcImageRc')?.querySelectorAll('[data-photo-delete],[data-ocr31-photo],[data-review-photo],[data-review-quality],[data-merge-rt],[data-ctn-select],[data-ctn-remove-selected],[data-ctn-restore]').forEach(b=>{b.disabled=true;});
     }else if($('iqcRcRegion'))disabled($('iqcRcRegion'),working||!ready);
   }
