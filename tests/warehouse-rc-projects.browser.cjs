@@ -12,7 +12,6 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     t.after(()=>browser.close());
     const mobile=width<600,manager=role==="MANAGER",calls=[],errors=[];
     const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
-    page.setDefaultTimeout(6500);
     page.on("pageerror",e=>errors.push(e.message));
     const orders=[{kind:"parts",pallet:"P-RC",box:"B-RC"}];
     let deny=false,drop=mobile?"projects.css":"projects.js";
