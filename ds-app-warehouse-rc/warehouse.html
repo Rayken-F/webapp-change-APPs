@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>鼎世倉儲管理 · 現場版 · BETA 0.9.1</title>
+  <title>鼎世倉儲管理 · RC 多專案 V0.5 · 0.9.1</title>
 
 
 
@@ -15,7 +15,7 @@
 
 
 
-<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <style>:root{
   color-scheme:dark;
   --bg:#09112f;
@@ -1169,6 +1169,15 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 }
 #history-count{margin-top:10px}
 @media(min-width:721px){
+  /* Share the first cell with the index so the sticky headings keep their column order. */
+  :is(.machine-table,.field-table[data-view]) [data-row-number]{
+    position:relative;padding-inline-start:2.5rem
+  }
+  [data-row-number]::before{
+    content:attr(data-row-number);position:absolute;inset-inline-start:4px;top:50%;transform:translateY(-50%);
+    width:1.875rem;border-inline-end:1px solid var(--line);text-align:center;white-space:nowrap;
+    font:500 .75rem/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)
+  }
   .field-table[data-view]{table-layout:fixed;min-width:0}
   .field-table[data-view] :is(th,td){white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
   .field-table[data-view="stock-view"] th:nth-child(1){width:20%}
@@ -1189,6 +1198,14 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table[data-view="stock-history"] th:is(:nth-child(2),:nth-child(3),:nth-child(4)){width:11%}
   .field-table[data-view="stock-history"] th:nth-child(5){width:16%}
   .field-table[data-view="stock-history"] th:nth-child(6){width:13%}
+}
+@media(min-width:721px) and (max-width:960px){
+  .field-table[data-view="stock-view"]{font-size:clamp(.8rem,1.7vw,.88rem)}
+  .field-table[data-view="stock-view"] :is(th,td){padding-inline:4px}
+  .field-table[data-view="stock-view"] th:nth-child(1){width:23%}
+  .field-table[data-view="stock-view"] th:nth-child(2){width:15%}
+  .field-table[data-view="stock-view"] th:nth-child(3){width:13%}
+  .field-table[data-view="stock-view"] th:nth-child(4){width:10%}
 }
 .field-controls,#count-bar {display:flex;align-items:center;gap:10px}
 /* Keep the glass close to the visible controls, including the two-tab operator view. */
@@ -1343,7 +1360,8 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .machine-table .machine-status-cell{align-content:center}
   .machine-table .machine-check{gap:3px}
   .machine-table .machine-check input{margin-right:2px}
-  .machine-table td:first-child:not(.empty)::before{content:"機番"}
+  .machine-table td[data-row-number]::before{content:"項次 " attr(data-row-number) " · 機番"}
+  .field-table td[data-row-number]::before{content:"項次 " attr(data-row-number) " · " attr(data-label)}
   .machine-table td:nth-child(2)::before{content:"機型"}
   .machine-table td:nth-child(3)::before{content:"生產起始日期"}
   .machine-table td:nth-child(4)::before{content:"交機日期"}
@@ -1355,70 +1373,209 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
   .field-table[data-view="stock-count"] td:has(input){grid-column:span 3}
   #ship-form input,.field-controls :is(input,select),.field-table input{font-size:16px}
 }
+
+/* Keep the existing ledger views in the document so forms, IDB and dialogs
+   survive project switches. The sidebar and trial tables use separate styles. */
+html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
+#dafu-module{--field-top:var(--warehouse-height,76px)}
+#live-project{font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;--accent:#cdb4fb;--muted:#bdb3d0}
+#live-project .workspace{width:100%;max-width:none;padding-inline:0}
+#live-project #machine-browser:has(#machine-list:not([hidden])){padding-top:0}
+#dafu-module .machine-list-heading{padding-top:24px;margin-bottom:18px;gap:12px}
+#machine-list-title{font-size:1.75rem;line-height:1.25}
+#machine-list .machine-list-card{border-radius:18px;background:linear-gradient(120deg,#26223e,#201e38);box-shadow:0 16px 42px #0d0b251c}
+.machine-list-heading .secondary-btn{border-radius:12px;padding:8px 14px;font-size:14px;font-weight:600}
+#machine-list .machine-search{padding:17px 20px;display:flex;align-items:center;gap:12px}
+#machine-search{width:min(515px,65%);padding:10px 14px;border-radius:11px;background:#15142999}
+#machine-list-status{margin:0 0 0 auto;text-align:end}
+#machine-list .machine-search label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(100%)}
+.machine-table .machine-status::before{content:"";display:inline-block;vertical-align:middle;margin-right:6px;border-radius:50%;width:6px;height:6px;background:currentColor}
+.machine-table .machine-status{font-size:.82rem;padding:5px 9px}
+.machine-table .machine-link{font-family:inherit;color:#d3bcff}
+#warehouse-menu-unread{position:absolute;top:-3px;right:-3px;font-size:11px}
+#issue-nav-unread{margin-inline-start:auto}
+@media(min-width:721px){
+  #machine-list .machine-table th{background:#353052;padding-block:12px}
+  #machine-list .machine-table td{padding-block:11px}
+  #machine-list .machine-table :is(th,td){white-space:normal;overflow-wrap:anywhere}
+  #machine-list .machine-table .machine-status{white-space:nowrap}
+  #machine-list .machine-table [data-row-number]{padding-inline-start:2.7rem}
+}
+@media(min-width:1021px) and (max-width:1240px){
+  #inventory-view .field-table[data-view="stock-view"] :is(th,td){padding-inline:4px;font-size:.82rem}
+  #inventory-view .field-table[data-view="stock-view"] [data-row-number]{padding-inline-start:2.4rem}
+}
+@media(max-width:720px){
+  #dafu-module .machine-list-heading{padding-top:18px;margin-bottom:12px}
+  #machine-list-title{font-size:1.4rem}
+  #machine-list .machine-search{padding:12px;flex-wrap:wrap;gap:6px}
+  #machine-search{width:100%;font-size:16px}
+  .machine-list-heading .machine-list-actions{width:100%;gap:5px;justify-content:space-between}
+  .machine-list-heading .secondary-btn{padding-inline:8px;font-size:.82rem}
+  #machine-list-status{font-size:.78rem}
+  #live-project #machine-browser .machine-status-cell{padding-inline:0}
+  .machine-table .machine-status{font-size:.76rem;padding:4px 6px}
+  #machine-list .machine-check{flex-wrap:wrap}
+}
 </style></head>
 <body>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 鼎世倉儲管理」開啟。</p>
-  <div id="dafu-module" hidden>
-    <div class="warehouse-header-wrap">
-      <header class="card warehouse-header">
-        <div class="warehouse-brand">
-          <span class="warehouse-mark" aria-hidden="true">DS</span>
-          <h1>鼎世倉儲管理 <span class="beta-tag">現場版 BETA</span></h1>
-        </div>
-        <div class="warehouse-meta">
-          <span id="warehouse-version"><span>前端 0.9.1</span><span id="warehouse-backend"></span><span id="warehouse-compatibility" data-match="true">✓ 一致</span></span>
-          <span class="warehouse-pill" id="warehouse-user" hidden></span>
-          <span class="warehouse-notification" id="warehouse-notification" role="img"
-                aria-label="已允許異常單通知" title="已允許異常單通知" hidden>🔔</span>
-        </div>
-        <p id="warehouse-preview-note" class="machine-note">DS 測試版 · 共用現場 BETA 測試帳</p><button id="return-to-portal" type="button" class="secondary-btn">回工作台</button>
-      </header>
-    </div>
-    <button class="secondary-btn warehouse-menu-trigger" id="warehouse-menu" type="button"
-            aria-haspopup="dialog" aria-controls="warehouse-sidebar" aria-expanded="false">
-      <span aria-hidden="true">☰</span> 選單
-      <span class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
-    </button>
-    <button id="field-to-top" type="button" aria-label="回到頂端" title="回到頂端" hidden>
-      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none">
-        <path d="M6 13.5 13 6.5 20 13.5M13 7v13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M21 1q.4 3.6 4 4-3.6.4-4 4-.4-3.6-4-4 3.6-.4 4-4Z" fill="#ddceff"/>
-      </svg>
-    </button>
-    <dialog class="warehouse-sidebar" id="warehouse-sidebar" aria-labelledby="warehouse-sidebar-title">
-      <div class="warehouse-sidebar-heading">
-        <h2 id="warehouse-sidebar-title">功能選單</h2>
-        <button class="secondary-btn" id="warehouse-sidebar-close" type="button">關閉</button>
+<template id="projects-template">
+<link rel="stylesheet" href="./projects.css?v=091-projects05">
+<div class="projects">
+<svg xmlns="http://www.w3.org/2000/svg" class="assets" aria-hidden="true">
+<defs>
+  <symbol id="warehouse" viewBox="0 0 300 180">
+    <g stroke="#d4beff" opacity=".18" fill="none">
+      <path d="M5 104l154 76m-116-98 174 85M91 63l164 81M139 43l155 78M21 134l171-86M64 157l196-98M116 175l172-86M176 177l111-55"/>
+    </g>
+    <path fill="#231947" opacity=".75" d="M30 118l131 57 118-62-139-56z"/>
+    <g stroke-linejoin="round" stroke="#b6a1fc">
+      <path fill="#6050ab" d="M45 111v-63l51-22 65 66v68z"/>
+      <path fill="#443886" d="M161 160V92l92-44v68z"/>
+      <path fill="#34295f" d="M61 118V68l52 23v49zm62 27v-41l24 11v40z"/>
+      <path stroke="#8e79cf" d="M61 78l52 23M61 87l52 23M61 96l52 23M61 105l52 23M61 114l52 23"/>
+      <path fill="#98e5d9" d="M176 99l62-30v18l-62 30z"/>
+      <path stroke="#443886" stroke-width="3" d="M190 92v20m16-27v20m16-28v20"/>
+      <path fill="#aa8df7" d="M95 16l91-13 75 43-102 50z"/>
+      <path fill="#8269d3" d="M96 16l90-13-78 40-72 11z"/>
+      <path fill="#dfcaff" d="M36 54v-8l60-30 67 78-6 4-62-71z"/>
+      <path fill="#9275e5" d="M96 16l90-13 75 43-98 48z"/>
+      <path stroke="#ffffff" opacity=".18" d="M110 32l91-20m-78 36 93-27m-80 43 95-34m-81 49 95-40"/>
+    </g>
+    <use href="#parcel" x="32" y="104"/><use href="#parcel" x="32" y="84"/><use href="#parcel" x="70" y="121"/>
+    <use href="#parcel" x="222" y="99"/><use href="#parcel" x="184" y="118"/>
+    <path stroke="#81fce3" stroke-dasharray="3 4" d="M273 68v32l-16 9" fill="none"/>
+    <circle cx="273" cy="66" r="4" fill="#81fce3"/>
+  </symbol>
+  <g id="parcel">
+    <path fill="#7152b7" d="M0 9l18-9 18 9v20l-18 9-18-9z"/>
+    <path fill="#b59afa" d="M0 9l18-9 18 9-18 9z"/><path fill="#504187" d="M18 18l18-9v20l-18 9z"/>
+    <path stroke="#e1ceff" stroke-width="4" fill="none" d="M9 4l18 10v7"/>
+  </g>
+  <g id="case" stroke-linejoin="round">
+    <path fill="#449eaa" d="M0 18L36 0l36 18v41L36 77 0 59z"/>
+    <path fill="#235379" d="M36 36l36-18v41L36 77z"/><path fill="#86e0d5" d="M0 18L36 0l36 18-36 18Z"/>
+    <path fill="#d2f2e7" d="M13 11l11-5 36 18v16l-11 5V29zM6 43l17 8v9L6 52z"/>
+    <path stroke="#1b4f74" d="M9 48l11 5"/>
+  </g>
+  <symbol id="cases" viewBox="0 0 300 180">
+    <path stroke="#8ed0d3" opacity=".2" fill="none" d="M9 116l125 62M40 87l176 87M112 68l153 77M151 49l141 72M27 135l161-79M67 153l188-94M130 175l166-83M190 176l96-47"/>
+    <path fill="#192542" d="M38 113l120 61 127-66-118-56z"/>
+    <g stroke="#87d7de" stroke-linejoin="round">
+      <path fill="#396181" d="M54 98l105 51 103-51v14l-103 51-105-51z"/>
+      <path fill="#52869a" d="M54 98l105 51 103-51-104-51z"/>
+      <path fill="#213857" d="M159 149l103-51v14l-103 51z"/>
+    </g>
+    <use href="#case" x="120" y="18"/><use href="#case" x="82" y="38"/><use href="#case" x="158" y="38"/>
+    <use href="#case" x="120" y="58"/><use href="#case" x="120" y="14"/>
+    <path d="M62 41v37l17 9M250 33v46l-15 8" stroke="#86e0d5" fill="none" stroke-dasharray="3 4"/>
+    <circle cx="62" cy="40" r="4" fill="#86e0d5"/><circle cx="250" cy="32" r="4" fill="#86e0d5"/>
+  </symbol>
+</defs>
+</svg>
+<div id="shade" aria-hidden="true"></div>
+<aside id="rail" aria-label="倉儲側欄">
+  <button id="dismiss" aria-label="關閉選單"></button>
+  <div id="sideList">
+  <div class="brand"><b>DS</b><strong>鼎世倉儲管理<small id="drawer-user"></small></strong></div>
+
+  <div class="railLabel">倉儲作業</div>
+  <nav id="nav" aria-label="倉儲作業"></nav>
+  <div class="divide" id="manage-divider"></div>
+  <div class="railLabel" id="manage-label">管理設定</div>
+  <nav id="settings" aria-label="管理設定"></nav>
+  <section id="jump">
+    <h2 class="railLabel">切換專案</h2>
+    <nav id="jumpList" aria-label="切換專案"></nav>
+  </section>
+  <div id="sidebarArt"></div>
+  <div class="base"><span class="glow"></span><span>RC 多專案 V0.5<small id="ledger-version"></small></span></div>
+  </div>
+  <nav id="dock" aria-label="快捷功能"></nav>
+</aside>
+
+<div id="shell">
+<header id="mast">
+  <button id="collapse" aria-label="收合側欄" title="收合側欄" aria-controls="rail" aria-expanded="true"></button>
+  <button id="menu" aria-controls="rail" aria-expanded="false" aria-label="開啟倉儲選單"><slot name="menu-count"></slot></button>
+  <button id="switch" aria-controls="selector" aria-expanded="false" aria-label="切換專案">
+    <span id="current"></span><span id="choice">切換專案</span>
+  </button>
+  <span class="demo" id="mode"></span>
+  <div class="user"><span id="avatar"></span><span class="role" id="warehouse-user"></span></div>
+  <button id="return-to-portal" type="button">回工作台</button>
+</header>
+<div id="workspace">
+  <section id="selector" hidden>
+    <div class="sectionTop">
+      <h2>切換專案</h2>
+      <div class="actions">
+        <select id="clients" aria-label="選擇客戶" hidden></select>
+        <button id="add">＋ 新增專案</button>
+        <button id="hidePicker" class="quiet" aria-label="收起專案">✕</button>
       </div>
-      <nav class="dafu-view-switch" aria-label="鼎世倉儲管理">
-        <button type="button" class="secondary-btn" id="show-machines" aria-pressed="true" aria-controls="machine-browser">機台清單</button>
-        <button type="button" class="secondary-btn" id="show-intake" aria-pressed="false" aria-controls="intake-view">入料 KEY IN</button>
-        <button type="button" class="secondary-btn" id="show-issues" aria-pressed="false" aria-controls="issue-view">異常處理台 <span class="issue-unread-count" id="issue-nav-unread" hidden></span></button>
-        <button type="button" class="secondary-btn" id="show-inventory" aria-pressed="false" aria-controls="inventory-view">庫存管理與盤點</button>
-      </nav>
-    </dialog>
-    <main class="workspace machine-workspace" id="machine-browser">
-      <section id="machine-list" aria-labelledby="machine-list-title">
-        <header class="machine-heading machine-list-heading">
+    </div>
+    <p id="picker-hint" class="note">大福與現場 BETA 共用測試庫存及紀錄。其他專案僅在此分頁試填。</p>
+    <section id="cards" aria-label="客戶與專案"></section>
+  </section>
+  <section id="live-overview" hidden>
+    <slot name="list-heading"></slot>
+    <div id="live-stats"></div>
+  </section>
+  <slot name="ledger"></slot>
+  <section id="viewer" hidden>
+    <div class="sectionTop" id="titleRow">
+      <h1 id="title"></h1><div id="tools" class="actions"></div>
+    </div>
+    <div id="summary"></div>
+    <p id="shipping-status" class="note" role="status" hidden></p>
+    <div id="content"></div>
+  </section>
+  <footer id="project-note"></footer>
+</div>
+
+<slot name="up"></slot>
+</div>
+<dialog id="popup" aria-labelledby="dialogTitle">
+  <div class="sectionTop"><h2 id="dialogTitle"></h2><button id="close" aria-label="關閉">✕</button></div>
+  <div id="body"></div>
+</dialog>
+</div>
+</template>
+  <div id="dafu-module" hidden>
+        <header slot="list-heading" class="machine-heading machine-list-heading">
           <div><h1 id="machine-list-title">機台清單</h1><p id="machine-project" hidden></p></div>
           <div class="machine-actions machine-list-actions">
             <div class="pickup-switch" id="pickup-switch" hidden>
               <p class="machine-note" id="pickup-hint" role="status" hidden>勾選已提貨的 Ready 項目。</p>
               <button type="button" class="secondary-btn" id="complete-pickup" aria-pressed="false">提貨完成</button>
             </div>
+            <button type="button" class="secondary-btn" id="ready-list">待提貨清單</button>
             <button type="button" class="secondary-btn" id="refresh-machines">更新清單</button>
           </div>
         </header>
+    <span slot="nav-count" class="issue-unread-count" id="issue-nav-unread" hidden></span>
+    <span slot="menu-count" class="issue-unread-count" id="warehouse-menu-unread" hidden></span>
+    <button slot="up" id="field-to-top" type="button" aria-label="回到頂端" title="回到頂端" hidden>
+      <svg aria-hidden="true" width="26" height="26" viewBox="0 0 26 26" fill="none">
+        <path d="M6 13.5 13 6.5 20 13.5M13 7v13" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M21 1q.4 3.6 4 4-3.6.4-4 4-.4-3.6-4-4 3.6-.4 4-4Z" fill="#ddceff"/>
+      </svg>
+    </button>
+    <div slot="ledger" id="live-project">
+    <main class="workspace machine-workspace" id="machine-browser">
+      <section id="machine-list" aria-labelledby="machine-list-title">
         <p id="pickup-status" class="machine-note pickup-status" role="status" hidden></p>
         <div class="card machine-list-card">
           <div class="machine-search">
-            <label for="machine-search">搜尋機番、P 單或 B 單</label>
-            <input id="machine-search" type="search" autocomplete="off" placeholder="輸入機番或提貨單號">
+            <label for="machine-search">搜尋機番、機型、P 單或 B 單</label>
+            <input id="machine-search" type="search" autocomplete="off" placeholder="輸入機番、機型或提貨單號">
             <p id="machine-list-status" class="machine-note" role="status"></p>
           </div>
           <div class="table-scroll" tabindex="0" role="region" aria-label="機台清單">
             <table class="machine-table">
-              <thead><tr><th scope="col">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
+              <thead><tr><th scope="col" data-row-number="項次">機番</th><th scope="col">機型</th><th scope="col">生產起始日期</th><th scope="col">交機日期</th><th scope="col">設備狀態</th><th scope="col">單品狀態</th></tr></thead>
               <tbody id="machine-rows"></tbody>
             </table>
           </div>
@@ -1919,12 +2076,14 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
     </main>
 
   </div>
+  </div>
+<script src="./projects.js?v=091-projects05"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
   const denied=$("authorization-message");
   denied.hidden=false;
-  if(parent===window) return null;
+  if(parent===window || typeof createWarehouseProjects!=="function") return null;
   let api;
   try { if(parent.location.origin===location.origin) api=parent.getDafuFieldBridge?.(window); }
   catch {return null;}
@@ -1932,8 +2091,7 @@ function fieldBridge() {
   if(!identity?.profile.permissions?.dafu_warehouse_enabled || identity.version!=="0.9.1" || !api.move) return null;
   window.DS_PORTAL_CONTEXT={embedded:true};
   denied.hidden=true;
-  $("warehouse-backend").textContent="後端 "+identity.version;
-  $("return-to-portal").onclick=api.back;
+  const projects = createWarehouseProjects($("dafu-module"),identity,api.back);
   const toTop=$("field-to-top");
   function syncToTop(){
     const hide=window.scrollY<160;
@@ -1942,7 +2100,7 @@ function fieldBridge() {
   window.addEventListener("scroll",syncToTop,{passive:true});
   syncToTop();
   toTop.onclick=event=>{
-    if(event.detail===0)$("warehouse-menu").focus({preventScroll:true});
+    if(event.detail===0)projects.focusMenu();
     window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
   };
 
@@ -2116,15 +2274,15 @@ function fieldBridge() {
     }
     throw Error("請重新整理測試工作台");
   }
-  return Object.freeze({...api,readDafuWarehouse,saveDafuDispatch:api.move});
+  return Object.freeze({...api,readDafuWarehouse,saveDafuDispatch:api.move,projects});
 }
 
 window.fieldWarehouse=fieldBridge();if(!window.fieldWarehouse)return;
   const issueTabs = document.querySelector("#issue-view .issue-tabs");
-  const header = document.querySelector(".warehouse-header-wrap");
+  const header = window.fieldWarehouse.projects.header;
   if (window.ResizeObserver) {
     const sizes = new ResizeObserver(() => {
-      const style = header.parentElement.style;
+      const style = document.getElementById("dafu-module").style;
       style.setProperty("--warehouse-height", header.getBoundingClientRect().height + "px");
       if (issueTabs.offsetHeight) style.setProperty("--issue-tabs-height", issueTabs.getBoundingClientRect().height + "px");
     });
@@ -2270,7 +2428,6 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   const listStop = byId("issue-list-stop");
   let listFolder, listLookup, sourceChanged = false;
   const shared = bridge.photoIndex;
-  const originalPreviewNote = byId("warehouse-preview-note")?.textContent;
   const pairForm = byId("issue-cloud-pair");
   const forget = byId("issue-cloud-forget");
   const cloudDialog = byId("issue-cloud-photos");
@@ -3320,6 +3477,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
       counting?["料件編號／品名規格","製番／追番","單位","剩餘庫存","上次盤點","實盤數量","差異"]:
       ["料件編號","原結餘","實盤數","差異","盤點時間","登錄人","備註"];
     $("stock-head").replaceChildren(...columns.map(label=>el("th",label)));
+    if(overview)$("stock-head").cells[0].dataset.rowNumber="項次";
     $("stock-help").textContent=overview?
       "未出貨需求僅計入已確認用量的設備料。請到「庫存盤點」填寫實盤數量。":
       counting?"填寫現場實際總量，空白略過，0 表示沒有庫存。確認後可在「盤點紀錄」查詢。":
@@ -3349,7 +3507,7 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
     if(history && historyBusy)status.textContent="正在讀取盤點紀錄…";
     body.replaceChildren();
     if(!matches.length)emptyRow(body,columns.length,history?"沒有符合的盤點紀錄":"找不到符合的料件");
-    for(const r of matches.slice(page*size,(page+1)*size)){
+    for(const [index,r] of matches.slice(page*size,(page+1)*size).entries()){
       const row=body.insertRow();
       function cell(value,sub,cls){
         const c=row.insertCell();
@@ -3364,7 +3522,8 @@ window.createDafuInventory=function({byId:$,element:el,emptyRow,request}){
         cell(r.opening?"期初":r.original===null?"首次":fmt(r.value-r.original));
         cell(r.opening?r.at:stamp(r.at));cell(r.by);cell(r.note||"—");
       }else{
-        cell(r.partNumber,r.item);
+        const part=cell(r.partNumber,r.item);
+        if(overview)part.dataset.rowNumber=page*size+index+1;
         if(overview)cell(r.category,[r.type,r.spec].filter(Boolean).join(" · "));
         const refs=references(r,terms);
         if(refs.length>1 && r.type==="攻牙板 TAP PLATE"){
@@ -4149,7 +4308,7 @@ rescan.addEventListener("click", () => {
   void flushDraft();
 });
 
-$("show-intake").addEventListener("click", () => { void loadCatalog(); });
+$("intake-view").addEventListener("warehouse-intake-open", () => { void loadCatalog(); });
 $("catalog-update").addEventListener("click", () => { void loadCatalog(true); });
 $("catalog-unlink").addEventListener("click", () => {
   if (saving) return;
@@ -4301,6 +4460,8 @@ start();
   let listRequest;
   let listScroll = 0;
   let activeView = "machines";
+  const projects = window.fieldWarehouse.projects;
+  let statusFilter = "";
   let issueWorkbench;
   let inventoryView;
   let pickupMode = false;
@@ -4354,8 +4515,9 @@ start();
     activeView = view;
     for (const [key, id] of Object.entries(views)) {
       byId(id).hidden = key !== view;
-      byId("show-" + key).setAttribute("aria-pressed", String(key === view));
     }
+    projects.viewChanged(view, !!selected);
+    if (view === "intake") byId("intake-view").dispatchEvent(new Event("warehouse-intake-open"));
     window.scrollTo(0, view === "machines" && !selected ? listScroll : 0);
     if (view === "intake" && !byId("warehouse").hidden && !byId("barcode").readOnly) {
       byId("barcode").focus({ preventScroll: true });
@@ -4391,14 +4553,16 @@ start();
   function renderMachines() {
     if (!plan) return;
     const needle = code(byId("machine-search").value);
+    projects.planChanged(plan,statusFilter);
     const candidates = plan.machines.filter((row) => {
-      return code(row.machine).includes(needle) || row.orders.some(({ pallet, box }) => {
+      if (statusFilter && shipmentStatus(row,"equipment") !== statusFilter) return false;
+      return code(row.machine).includes(needle) || code(row.model).includes(needle) || row.orders.some(({ pallet, box }) => {
         return code(pallet).includes(needle) || code(box).includes(needle);
       });
     });
     const status = byId("machine-list-status");
     const mapping = plan.machines.some(row => row.orders.length);
-    status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。登錄出貨後可搜尋 P／B 單"}`;
+    status.textContent = `顯示 ${candidates.length}／${plan.machines.length} 台${mapping ? "" : "。出貨後可查 P／B 單"}`;
     const body = byId("machine-rows");
     const manager = plan.canCompletePickup === true;
     byId("pickup-switch").hidden = false;
@@ -4417,17 +4581,19 @@ start();
     }
     renderPickupCount();
     if (!candidates.length) {
-      emptyRow(body, 6, needle ? "沒有符合的機台" : "生產計畫目前沒有機台");
+      emptyRow(body, 6, needle || statusFilter ? "沒有符合的機台" : "生產計畫目前沒有機台");
       return;
     }
     const fragment = document.createDocumentFragment();
-    for (const machine of candidates) {
+    for (const [index, machine] of candidates.entries()) {
       const row = element("tr");
       const trigger = element("button", machine.machine, "machine-link");
       trigger.type = "button";
       trigger.dataset.machine = machine.machine;
       trigger.addEventListener("click", () => openResume(machine));
-      row.insertCell().append(trigger);
+      const machineCell = row.insertCell();
+      machineCell.dataset.rowNumber = index + 1;
+      machineCell.append(trigger);
       renderMachineModel(row.insertCell(), machine.model);
       for (const value of [machine.startDate, machine.deliveryDate]) {
         row.insertCell().textContent = value || "未填";
@@ -4468,6 +4634,7 @@ start();
     listRequest = controller;
     byId("refresh-machines").disabled = true;
     byId("machine-list-status").textContent = "正在讀取生產計畫…";
+    projects.listStatus(true);
     try {
       const data = await request("list", {force:force===true}, controller);
       if (listRequest !== controller) return;
@@ -4479,6 +4646,7 @@ start();
         " 台　·　待提貨 "+data.machines.flatMap(r=>Object.values(r.shipping)).filter(x=>x.status==="Ready").length+" 項";
       byId("machine-project").hidden = false;
       renderMachines();
+      projects.listStatus(false);
       const refreshed = data.machines.find(row => row.machine === selected?.machine.machine);
       if (refreshed) {
         selected.machine = refreshed;
@@ -4495,6 +4663,7 @@ start();
       if (!plan) emptyRow(byId("machine-rows"), 6, "尚未載入機台清單");
       byId("machine-list-status").textContent =
         (controller.signal.aborted ? "讀取逾時" : error.message) + "。請按「更新清單」重試。";
+      projects.listStatus(false,byId("machine-list-status").textContent);
     } finally {
       if (listRequest === controller) {
         byId("refresh-machines").disabled = false;
@@ -4551,6 +4720,7 @@ start();
     byId("log-status").textContent = "";
     byId("log-more").hidden = true;
     byId("machine-list").hidden = true;
+    projects.viewChanged("machines", true);
     byId("machine-resume").hidden = false;
     byId("ship-panel").hidden = true;
     byId("ship-form").reset();
@@ -4573,6 +4743,7 @@ start();
     previous?.logRequest?.abort();
     byId("machine-resume").hidden = true;
     byId("machine-list").hidden = false;
+    projects.viewChanged("machines", false);
     if (plan) renderMachines();
     window.scrollTo(0, listScroll);
     if (previous) {
@@ -5397,35 +5568,31 @@ start();
       formatTime: at => eventTime.format(new Date(at)),
     });
     inventoryView = window.createDafuInventory({ byId, element, emptyRow, request });
-    const label = byId("warehouse-user");
-    const { user } = access;
-    label.textContent = [user.displayName || user.display_name || account, user.role].filter(Boolean).join(" ｜ ");
-    label.hidden = false;
     pickupPending = readSaved(pickupKey());
     pickupMode = !!pickupPending;
     if (pickupPending) pickupMessage("有一筆提貨作業尚未確認，可檢視原項目再重送");
     byId("dafu-module").hidden = false;
-    const menu = byId("warehouse-menu");
-    const sidebar = byId("warehouse-sidebar");
-    menu.addEventListener("click", () => {
-      if (sidebar.open) return;
-      sidebar.showModal();
-      menu.setAttribute("aria-expanded", "true");
-      byId("show-" + activeView).focus();
+    projects.connect({
+      changeView: setView,
+      filterMachines(filter) {
+        statusFilter = filter;
+        byId("machine-search").value = "";
+        renderMachines();
+      },
+      refresh: force => loadMachines(force),
+      openMachine(id) {
+        const row = plan?.machines.find(m => m.machine === id);
+        if (!row) return;
+        if (selected?.machine.machine === id) return;
+        if (selected && !byId("ship-panel").hidden) {
+          shipMessage("請先處理或關閉這台設備的出貨表單，再切換機台。", true);
+          return;
+        }
+        if (selected) backToPlan();
+        openResume(row);
+      },
     });
-    byId("warehouse-sidebar-close").addEventListener("click", () => sidebar.close());
-    sidebar.addEventListener("close", () => menu.setAttribute("aria-expanded", String(sidebar.open)));
-    sidebar.addEventListener("click", event => {
-      if (event.target !== sidebar) return;
-      const { left, right, top, bottom } = sidebar.getBoundingClientRect();
-      if (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom) sidebar.close();
-    });
-    for (const view of Object.keys(views)) {
-      byId("show-" + view).addEventListener("click", () => {
-        sidebar.close();
-        setView(view);
-      });
-    }
+    byId("ready-list").addEventListener("click",projects.readyList);
     byId("report-from-resume").addEventListener("click", () => {
       if (selected) setView("issues", selected.machine.machine);
     });
@@ -5464,7 +5631,7 @@ start();
     });
     byId("confirm-pickup").addEventListener("click", completePickup);
     const refreshVisibleMachine = () => {
-      if (document.hidden || byId("machine-browser").hidden) return;
+      if (document.hidden || !projects.showingLedger() || byId("machine-browser").hidden) return;
       if (selected?.activeTab === "parts") void loadParts(selected);
       if (selected?.activeTab === "log") void loadLog(selected, false);
       if (selected?.activeTab === "issues") issueWorkbench.showResume(selected.machine.machine);

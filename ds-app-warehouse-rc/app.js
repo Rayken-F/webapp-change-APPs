@@ -157,6 +157,7 @@ function openModule(key,url,title,navKey){
   $("moduleFrameHost").querySelectorAll(".module-frame").forEach(f=>f.classList.toggle("hidden",f!==frame));
   syncShellViewport();
   $("appShell").classList.add("module-mode");
+  $("appShell").classList.toggle("warehouse-mode",key==="dafu");
   document.body.classList.add("ds-module-active");
   // iOS PWA 在切換 iframe 時偶爾會延後重算 safe-area；下一個 frame 再校正一次。
   requestAnimationFrame(syncShellViewport);
@@ -165,7 +166,7 @@ function openModule(key,url,title,navKey){
 }
 function leaveModuleMode(){
   $("moduleModule").classList.add("hidden");
-  $("appShell").classList.remove("module-mode");
+  $("appShell").classList.remove("module-mode","warehouse-mode");
   document.body.classList.remove("ds-module-active");
   requestAnimationFrame(syncShellViewport);
 }
@@ -577,7 +578,7 @@ function warehouseIdentity(){
 window.DS_PORTAL_BRIDGE=Object.freeze({getProfile:()=>state.profile});
 const warehouse=createWarehouse({
   identity:warehouseIdentity,
-  enter:()=>openModule("dafu","./warehouse.html?v=091-supplement1","鼎世倉儲管理","more"),
+  enter:()=>openModule("dafu","./warehouse.html?v=091-projects05","鼎世倉儲管理","more"),
   back:()=>switchView("more"),
   expired:()=>endSession("登入已失效，請重新登入。")
 });

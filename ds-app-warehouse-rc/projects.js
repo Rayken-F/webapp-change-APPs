@@ -1,0 +1,754 @@
+// Project navigation owns presentation and temporary trials only. The existing
+// warehouse module retains all authenticated reads, writes and offline queues.
+function createWarehouseProjects(host,identity,back) {
+  "use strict";
+  const shadow = host.attachShadow({mode:"open"});
+  const template=document.getElementById("projects-template").content.cloneNode(true);
+  shadow.append(template);
+  const $ = id => shadow.getElementById(id);
+  const el = (tag, name, text) => {
+    const node = document.createElement(tag);
+    if (name) node.className = name;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const symbols = {
+    menu:"M4 8h16M4 15h10", close:"M6 6l12 12M18 6L6 18",
+    projectFolder:"M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18",
+    layers:"M3 7l9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5",
+    panel:"M4 3.5h16q1.5 0 1.5 1.5v14q0 1.5-1.5 1.5H4q-1.5 0-1.5-1.5V5q0-1.5 1.5-1.5zM9 4v16M16 9l-3 3 3 3",
+    down:"M6 9l6 6 6-6",
+    user:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0zm-11 12a7 5 0 0 1 14 0",
+    lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3",
+    manage:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+    intake:"M3 8V4h4M17 4h4v4m0 8v4h-4m-10 0H3v-4M7 8v8m3-8v8m4-8v8m3-8v8",
+    clock:"M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0zm-9-5v5l3 2",
+    done:"M21 12a9 9 0 1 0-18 0 9 9 0 1 0 18 0zM8 12l3 3 5-6",
+    machines:"M3 20h18M5 20V5h14v15M8 8h8v6H8zM9 17h1m4 0h1",
+    stock:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7 5l9 5",
+    shipping:"M2 16V5h12v11H8m-4 0H2m12-7h4l4 4v3h-2m-4 0h-2M8 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
+    counts:"M9 5H5v16h14V5h-4m-6-2h6v4H9zM8 14l3 3 5-6",
+    issues:"M12 3L2 20h20zM12 9v4m0 3v.2",
+    search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5l6 6",
+    check:"M5 12l5 5L19 7",
+    refresh:"M20 4v6h-6m6 0a8 8 0 1 0 0 5",
+    edit:"M4 20l1-5L17 3l4 4-12 12zM15 5l4 4",
+    plus:"M5 12h14M12 5v14",
+    folder:"M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10H3zM9 13h6m-3-3v6"
+  };
+  function icon(key) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const art = !Object.hasOwn(symbols, key);
+    svg.setAttribute("viewBox", art ? "0 0 300 180" : "0 0 24 24");
+    svg.setAttribute("class", art ? "illustration" : "icon");
+    svg.setAttribute("aria-hidden","true");
+    const path = document.createElementNS(ns, art ? "use" : "path");
+    path.setAttribute(art ? "href" : "d", art ? "#" + key : symbols[key]);
+    svg.append(path);
+    return svg;
+  }
+  function button(text, action, cls, symbol) {
+    const b = el("button", cls, text);
+    b.type = "button";
+    if (symbol) b.prepend(icon(symbol));
+    b.onclick = action;
+    return b;
+  }
+
+  const views = {
+    machines: {title:"機台清單", fields:["機番","機型","生產起始日期","交機日期","設備狀態","單品狀態"], badges:[4,5], filter:4, hint:"搜尋機番、機型、P 單或 B 單"},
+    stock: {title:"庫存總覽", fields:["料件編號","品名規格","大類","製番／追番","剩餘庫存","單位"], filter:2, hint:"搜尋料號、品名、製番或追番"},
+    shipping: {title:"出貨與提貨", fields:["機番","出貨類別","P 單號","B 單號","目前狀態"], badges:[4], filter:4, hint:"搜尋機番、P 單或 B 單"},
+    counts: {title:"盤點資訊", fields:["料件編號","品名規格","上次盤點","剩餘庫存","單位"], filter:2, hint:"搜尋料號、品名或日期"},
+    issues: {title:"異常單", fields:["單號","機番","提報日期","類型","異常說明","審核狀態"], badges:[5], filter:5, hint:"搜尋單號、機番或說明"}
+  };
+  const blank = () => ({machines:[],stock:[],shipping:[],counts:[],issues:[]});
+  const makeProject = (client, name) => ({client, name, tab:"machines", queries:{}, data:blank()});
+  const original = makeProject("大福","F18P9 S1");
+  const pending = makeProject("正光","");
+  const projects = [original, pending];
+  let current = original, clientFilter = "";
+  const pendingLabel = "待建檔";
+  function shippingData(rows) {
+    const shipping = [];
+    const machines = rows.map(m => {
+      const row = [m.machine,m.model,m.startDate,m.deliveryDate];
+      const orderIds = [];
+      for (const kind of ["equipment","parts"]) {
+        const lane = m.shipping?.[kind];
+        const status = kind==="equipment" && m.model==="流用" ? "None" : lane?.status || "Processing";
+        row.push(status);
+        const keys = ["pallet","box"].map(k=>[...new Set((lane?.orders||[]).map(o=>o[k]).filter(Boolean))].join("、"));
+        orderIds.push(...keys);
+        if (status !== "None" && (status!=="Processing" || keys.some(Boolean)))
+          shipping.push([m.machine,kind==="equipment"?"設備":"單品",...keys,status]);
+      }
+      row.extra = [...orderIds,...(m.orders||[]).flatMap(o=>[o.pallet,o.box])].join(" ");
+      return row;
+    });
+    return {machines,shipping};
+  }
+  function renderCards() {
+    const clients = [...new Set(projects.map(p=>p.client))];
+    $("clients").hidden = projects.length<3;
+    $("clients").replaceChildren(new Option("所有客戶",""),...clients.map(c=>new Option(c,c)));
+    $("clients").value = clientFilter;
+    $("cards").replaceChildren();
+    for (const p of projects) {
+      if (clientFilter && p.client!==clientFilter) continue;
+      const live = p===original, selected = p===current;
+      const btn = button("",()=>selectProject(p,true),"project "+(live ? "existing" : "trial"));
+      btn.setAttribute("aria-pressed",selected);
+      const info = el("span","cardInfo");
+      const head = el("span","client",p.client);
+      const tag = live ? "測試帳" : p.name ? "試填中" : pendingLabel;
+      head.append(el("span","tag "+(live || p.name ? "active" : ""),tag));
+      const name = el("strong","projectName",p.name || "專案名稱待建檔");
+      name.title = name.textContent;
+      const items = el("span","meta");
+      if (!live && !p.name) items.append(el("span","","機台清冊待建檔"),el("span","","庫存清冊待建檔"));
+      else {
+        for (const [key,unit] of [["machines","台機台"],["stock","項庫存"]]) {
+          const n = live && key==="stock" ? p.stockCount : p.data[key].length;
+          const text = live && !lastPlan ? "尚未載入" : !live && !n ? (key==="machines"?"機台":"庫存")+"待建檔" : n+" "+unit;
+          const item = el("span","",text);
+          item.prepend(icon(key));
+          items.append(item);
+        }
+      }
+      info.append(head,name,items);
+      const pick = el("span","pick");
+      if (selected) pick.append(icon("check"));
+      btn.append(info,icon(live?"warehouse":"cases"),pick);
+      $("cards").append(btn);
+    }
+  }
+  const content=$("content"),tools=$("tools"),popup=$("popup"),body=$("body");
+  const compact=matchMedia("(max-width: 1020px)");
+  const sections=[
+    ["machines","機台清單"],["intake","入料 KEY IN"],["stock","庫存管理與盤點"],
+    ["shipping","出貨與提貨"],["issues","異常處理台"],["manage","專案管理"]
+  ];
+  const rail=$("rail");
+  $("menu").prepend(icon("menu"));
+  $("collapse").append(icon("panel"));
+  $("switch").prepend(icon("layers"));
+  $("switch").append(icon("down"));
+  $("avatar").append(icon("user"));
+  $("dismiss").append(icon("close"));
+  const panel=$("sideList"), menu=$("menu"), root=shadow.querySelector(".projects");
+  // Keep a way back if the stylesheet fails while the DS dock is hidden.
+  const sheet=shadow.querySelector("link");
+  const fallback=el("section");
+  fallback.hidden=true;
+  fallback.setAttribute("role","alert");
+  fallback.append(el("p","","倉儲樣式載入失敗，請確認連線後重試。"),
+    button("重試",()=>sheet.href=sheet.href),button("回工作台",back));
+  shadow.append(fallback);
+  sheet.onerror=()=>{root.hidden=true;fallback.hidden=false;};
+  sheet.onload=()=>{root.hidden=false;fallback.hidden=true;};
+  let drag=null;
+  function drawer(open) {
+    const wasOpen=root.classList.contains("drawer");
+    drag=null;
+    root.classList.remove("pulling");
+    root.style.removeProperty("--reveal");
+    root.classList.toggle("drawer",open);
+    document.documentElement.classList.toggle("rc-drawer",open);
+    menu.setAttribute("aria-expanded",open);
+    rail.inert=compact.matches&&!open;
+    $("shell").inert=open;
+    if (open) $("dismiss").focus({preventScroll:true});
+    else if(wasOpen && compact.matches) menu.focus({preventScroll:true});
+  }
+  function layout() {
+    drawer(false);
+    root.classList.remove("slim","railMotion");
+    $("collapse").setAttribute("aria-expanded","true");
+    $("collapse").title="收合側欄";
+    $("collapse").setAttribute("aria-label","收合側欄");
+  }
+  compact.addEventListener("change",()=>{layout();renderRail();});
+  layout();
+  menu.onclick=()=>drawer(true);
+  $("dismiss").onclick=$("shade").onclick=()=>drawer(false);
+  panel.addEventListener("click",event=>{
+    if(compact.matches && !event.target.closest("button"))drawer(false);
+  });
+  // Keep vertical scroll native. Claim a horizontal gesture only after direction is clear.
+  document.addEventListener("pointerdown",e=>{
+    if(drag) {drawer(drag.open);return;}
+    if(!compact.matches||!e.isPrimary||e.button!==0||popup.open||document.querySelector("dialog[open]")||e.composedPath()[0].closest("input,textarea,select,[contenteditable]"))return;
+    const open=root.classList.contains("drawer");
+    if(!open && e.clientX>48)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,open,moving:false,width:panel.offsetWidth};
+  });
+  document.addEventListener("pointermove",e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+    const d=drag.open?-dx:dx;
+    if(!drag.moving){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<9)return;
+      if(d<Math.abs(dy)*1.25){drag=null;return;}
+      document.documentElement.setPointerCapture(e.pointerId);
+      root.classList.add("pulling");
+      drag.moving=true;
+    }
+    const progress=Math.max(0,Math.min(1,d/drag.width));
+    root.style.setProperty("--reveal",String(drag.open?1-progress:progress));
+  });
+  document.addEventListener("pointerup",e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const {open,moving,x,t,width}=drag;
+    drag=null;
+    if (!moving)return;
+    const d=open?x-e.clientX:e.clientX-x;
+    const change=d>width*.29 || (d>35 && d/Math.max(1,e.timeStamp-t)>.38);
+    drawer(change?!open:open);
+  });
+  document.addEventListener("pointercancel",e=>{
+    if(drag && drag.id===e.pointerId)drawer(drag.open);
+  });
+  window.addEventListener("blur",()=>{if(drag)drawer(drag.open);});
+  $("collapse").onclick=()=>{
+    root.classList.add("railMotion");
+    const slim=root.classList.toggle("slim");
+    const word=slim?"展開側欄":"收合側欄";
+    $("collapse").setAttribute("aria-expanded",!slim);
+    $("collapse").title=word;
+    $("collapse").setAttribute("aria-label",word);
+  };
+  function picker(open){
+    if (open === !$("selector").hidden) return;
+    if (open) pickerY=window.scrollY;
+    $("selector").hidden=!open;
+    $("switch").setAttribute("aria-expanded",open);
+    if(open){
+      clientFilter="";
+      renderCards();
+      window.scrollTo(0,0);
+    } else window.scrollTo(0,pickerY);
+  }
+  $("switch").onclick=()=>picker($("selector").hidden);
+  $("hidePicker").onclick=()=>picker(false);
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape"||popup.open||document.querySelector("dialog[open]"))return;
+    if(root.classList.contains("drawer")) $("dismiss").click();
+    else if(!$("selector").hidden){ picker(false);$("switch").focus(); }
+  });
+  $("clients").onchange=e=>{clientFilter=e.target.value;renderCards();};
+  // Only this object represents the authenticated ledger. Trial IDs, names
+  // and SKUs are never used to choose or address a backend.
+  const live = document.getElementById("live-project");
+  const liveViews = {machines:"machines", stock:"inventory", intake:"intake", issues:"issues"};
+  const user = identity.profile.user;
+  const manager = user.role==="MANAGER";
+  const label = user.displayName || user.account;
+  $("warehouse-user").replaceChildren(document.createTextNode(label),el("small","",user.role));
+  $("drawer-user").textContent=label+" · "+user.role;
+  $("ledger-version").textContent="前端 0.9.1 · 後端 "+identity.version+" ✓";
+  $("return-to-portal").onclick = back;
+  $("add").hidden = !manager;
+  $("manage-label").hidden = !manager;
+  $("manage-divider").hidden = !manager;
+  $("rail").setAttribute("aria-label","倉儲側欄 · "+label+" · "+user.role);
+  let operations, lastPlan, filter="", resume=false, pickerY=0, ledgerY=0, loading=false;
+  const inLedger = () => current===original && Object.hasOwn(liveViews,current.tab);
+  const isShipping = () => current===original && current.tab==="shipping";
+  const mode = $("mode");
+  const originalTab = () => original.lastView || "machines";
+  function listStatus(busy,message="") {
+    loading=busy;
+    const status=$("shipping-status");
+    status.textContent=busy?"正在更新出貨與提貨清單…":message;
+    status.hidden=!isShipping() || !status.textContent;
+    const refresh=$("refresh-shipping");
+    if (refresh) refresh.disabled=busy;
+  }
+
+  function selectProject(p,keepPage=false) {
+    drawer(false);
+    picker(false);
+    if (p===current && current.tab!=="manage" && keepPage) return;
+    if (inLedger()) ledgerY=window.scrollY;
+    if (p===original) {
+      // Returning to a live form must not reset its selections or drafts.
+      p.tab=originalTab();
+    } else if (keepPage && current.tab!=="manage") {
+      p.tab=current.tab;
+    }
+    if (p.tab==="manage") p.tab="machines";
+    current=p;
+    render();
+    window.scrollTo(0,inLedger()?ledgerY:0);
+  }
+
+  function navigate(key) {
+    if (key==="manage" && !manager) return;
+    drawer(false);
+    picker(false);
+    if (inLedger()) ledgerY=window.scrollY;
+    current.tab=key;
+    if (inLedger()) {
+      live.hidden=false;
+      $("viewer").hidden=true;
+      content.replaceChildren();
+      operations.changeView(liveViews[key]);
+      return;
+    }
+    render();
+    window.scrollTo(0,0);
+    if (isShipping()) operations.refresh(false);
+  }
+  function pill(text,cls){
+    return el("span",cls,text);
+  }
+  function renderRail(){
+    const p=current;
+    $("menu").querySelector("slot").hidden=p!==original;
+    $("dock").replaceChildren();
+    $("jumpList").replaceChildren();
+    if(compact.matches) for (const project of projects){
+      const entry=button("",()=>{
+        selectProject(project,true);
+      },"jumpTo","projectFolder");
+      entry.append(el("strong","",project.client),pill(project.name||"待建檔",""));
+      entry.setAttribute("aria-pressed",project===p);
+      if(project===p)entry.append(icon("check"));
+      $("jumpList").append(entry);
+    }
+    $("current").replaceChildren(pill(p.client,"customer"),pill("/","slash"),pill(p.name||"待建檔","name"));
+    $("switch").title="切換專案 · "+p.client+" / "+(p.name||"待建檔");
+    $("sidebarArt").replaceChildren(icon(p===original?"warehouse":"cases"));
+    $("nav").replaceChildren();
+    $("settings").replaceChildren();
+    for (const [key,title] of sections){
+      if (key==="manage" && !manager) continue;
+      const active=key===p.tab||(key==="stock"&&p.tab==="counts");
+      const quick=compact.matches && (key==="intake"||key==="manage");
+      const btn=button("",()=>{
+        if(compact.matches && active) drawer(false);
+        else navigate(key);
+      },quick?"quick":"railBtn",key);
+      btn.id="show-"+(key==="stock"?"inventory":key);
+      btn.title=title;
+      btn.setAttribute("aria-label",title);
+      btn.append(pill(title,"railText"));
+      if(active)btn.setAttribute("aria-current","page");
+      if(key==="issues" && p===original){
+        const slot=el("slot");
+        slot.name="nav-count";
+        btn.append(slot);
+      }
+      if(key==="manage"&&!quick)btn.append(icon("lock"));
+      $(quick?"dock":key==="manage"?"settings":"nav").append(btn);
+    }
+  }
+  const stats=[["","全部機台","machines"],["Processing","設備生產中","clock"],["Ready","設備待提貨","stock"],["Delivery","設備已提貨","done"]];
+  function updateOverview() {
+    $("live-overview").hidden=!inLedger() || current.tab!=="machines" || resume;
+  }
+  function updateStats(){
+    const metrics=el("div","metrics");
+    for(const [key,title,symbol] of stats){
+      const n=original.data.machines.filter(r=>!key||r[4]===key).length;
+      const btn=button("",()=>operations.filterMachines(key),"metric "+(key||"all"));
+      btn.setAttribute("aria-pressed",filter===key);
+      const thumb=pill("","thumb");
+      thumb.append(icon(symbol));
+      const div=el("div","value");
+      const amount=el("strong","",n);
+      amount.append(el("small","","台"));
+      div.append(pill(title,"metricName"),amount);
+      btn.append(thumb,div);
+      metrics.append(btn);
+    }
+    $("live-stats").replaceChildren(metrics);
+  }
+  function render(){
+    const p=current;
+    renderRail();
+    live.hidden=!inLedger();
+    $("viewer").hidden=inLedger();
+    updateOverview();
+    mode.textContent=p===original?"RC 測試帳":"僅試填";
+    mode.toggleAttribute("data-trial",p!==original);
+    $("project-note").textContent=p===original?
+      "大福與現場 BETA 共用測試庫存及紀錄 · 前端 0.9.1 · 後端 "+identity.version:
+      "僅供試填，不會寫入大福帳本。重新整理後清除。";
+    if (inLedger()) {
+      content.replaceChildren();
+      return;
+    }
+    $("title").textContent=sections.find(([k])=>k===p.tab||k==="stock"&&p.tab==="counts")[1];
+    tools.replaceChildren();
+    $("summary").replaceChildren();
+    $("shipping-status").hidden=!isShipping() || !$("shipping-status").textContent;
+    if (p.tab==="manage") {
+      tools.append(button("新增專案",()=>edit(null),"primary","plus"));
+      return manage();
+    }
+    if (isShipping()) {
+      const refresh=button("更新清單",()=>operations.refresh(true),"action","refresh");
+      refresh.id="refresh-shipping";
+      refresh.disabled=loading;
+      tools.append(refresh);
+      $("summary").append(el("p","note","點機番查看履歷或登錄出貨。主管可從「機台清單 → 提貨完成」確認交付。"));
+      return showTable();
+    }
+    tools.append(button(p.name?"編輯試填":"試填預覽",()=>edit(p),"primary","edit"));
+    if(p.tab==="stock"||p.tab==="counts"){
+      const tabs=el("div","subnav");
+      for(const key of ["stock","counts"]){
+        const b=button(views[key].title,()=>navigate(key),"sub");
+        b.setAttribute("aria-pressed",key===p.tab);
+        tabs.append(b);
+      }
+      $("summary").append(tabs);
+    }
+    if (p.tab==="intake") return intake();
+    if (!p.data[p.tab].length) return emptyDraft();
+    showTable();
+  }
+  function manage(){
+    const box=el("div","management");
+    box.append(el("p","note","主管預覽 · 新增及編輯只會變更本頁試填內容。"));
+    for(const p of projects){
+      const row=el("div","projectRow");
+      const left=el("div","projectAbout");
+      left.append(el("strong","",p.client+"  /  "+(p.name||"專案名稱待建檔")),
+        el("small","",p===original?"RC 測試帳 · 已連線":!p.name?"機台與庫存清冊待建檔":"試填中"));
+      const right=el("div","actions");
+      if (p!==original){
+        if(p.name)right.append(button("清除試填",()=>discard(p),"quiet"));
+        right.append(button(p.name?"編輯":"試填預覽",()=>edit(p)));
+      }
+      right.append(button("進入",()=>selectProject(p)));
+      row.append(left,right);
+      box.append(row);
+    }
+    content.replaceChildren(box);
+  }
+  function intake(){
+    const p=current;
+    if(!p.data.stock.length){
+      const empty=el("div","empty");
+      empty.append(icon("stock"),el("h3","","料件清冊待建檔"),el("p","","先試填料號與品名，就能預覽入料畫面。"),
+        button("試填料件",()=>edit(p,"stock"),"outline","plus"));
+      content.replaceChildren(empty);
+      return;
+    }
+    const draft=p.intake??={barcode:"",item:"0",quantity:"1",machine:"",note:""};
+    const panel=el("div","intakePanel");
+    const form=el("form","entry");
+    form.autocomplete="off";
+    function field(label,key,hint,options){
+      const wrap=el("label","",label);
+      const input=el(options?"select":"input");
+      if(options)options.forEach((s,i)=>input.append(new Option(s,String(i))));
+      else {input.placeholder=hint; input.maxLength=80;}
+      input.value=draft[key];
+      input.oninput=()=>{draft[key]=input.value;};
+      wrap.append(input);
+      form.append(wrap);
+      return input;
+    }
+    const barcode=field("掃描條碼","barcode","掃描或輸入任一範例條碼");
+    barcode.required=true;
+    field("部品名稱與料號","item","",p.data.stock.map(r=>[r[0],r[1]].filter(Boolean).join(" · ")));
+    field("機番（選填）","machine","請輸入機番");
+    const qty=field("數量","quantity","請輸入數量");
+    qty.type="number";qty.min="1";qty.step="1";qty.required=true;
+    field("備註（選填）","note","輸入備註");
+    const result=el("button","primary","預覽入料");
+    result.type="submit";form.append(result);
+    const note=el("p","note","本頁只預覽入料內容，不會送出或改變庫存。");
+    panel.append(note,form);
+    content.replaceChildren(panel);
+    form.onsubmit=e=>{
+      e.preventDefault();
+      if(!barcode.value.trim())return barcode.focus();
+      const r=p.data.stock[Number(draft.item)];
+      showDialog("入料預覽");
+      const dl=el("dl");
+      for(const [key,value] of [["專案",p.client+" / "+p.name],["條碼",draft.barcode],["料號",r[0]],["數量",qty.value+" "+r[5]],["機番",draft.machine],["備註",draft.note]])dl.append(el("dt","",key),el("dd","",value||"—"));
+      body.append(note.cloneNode(true),dl);
+    };
+  }
+  function emptyDraft() {
+    const p = current;
+    const empty = el("div","empty");
+    empty.append(icon("folder"),el("h3","",views[p.tab].title+"待建檔"));
+    const tips = {
+      machines:"可先試填機番、機型，預覽機台清單。",
+      stock:"可先試填料號、品名、庫存量與單位。",
+      shipping:"尚未提供出貨與提貨清冊。",
+      counts:"尚未提供盤點日期與盤點紀錄。",
+      issues:"尚未提供異常單清冊。"
+    };
+    empty.append(el("p","",tips[p.tab]+" 這裡只顯示「"+p.client+"」的資料。"));
+    if (["stock","machines"].includes(p.tab))
+      empty.append(button("試填"+(p.tab==="stock"?"料件":"機台"),()=>edit(p,p.tab),"outline","plus"));
+    content.replaceChildren(empty);
+  }
+  const pageSize = 30;
+  function showTable() {
+    const p = current, key = p.tab, v = views[key], rows = p.data[key];
+    const q = p.queries[key] ??= {text:"",filter:"",page:0};
+    const controls = el("div","controls");
+    const search = el("label","search");
+    const input = el("input");
+    input.type = "search";
+    input.placeholder = v.hint;
+    input.setAttribute("aria-label",v.hint);
+    input.value = q.text;
+    search.append(icon("search"),input);
+    const filter = el("select");
+    filter.setAttribute("aria-label",v.fields[v.filter]);
+    filter.append(new Option(isShipping()?"全部狀態":"全部"+v.fields[v.filter],""));
+    for (const criterion of new Set([...(isShipping()?["Ready","Delivery"]:[]),...rows.map(r=>r[v.filter]).filter(Boolean)]))
+      filter.append(new Option(criterion,criterion));
+    filter.value = q.filter;
+    if (filter.selectedIndex===-1) { filter.selectedIndex=0; q.filter=""; }
+    filter.hidden = filter.length===1 || key==="machines";
+    const count = el("span","hint");
+    count.setAttribute("role","status");
+    controls.append(search,filter,count);
+    const results = el("div","results");
+    content.replaceChildren(controls,results);
+    input.oninput = () => {q.text=input.value; q.page=0; update();};
+    filter.onchange = () => {q.filter=filter.value; q.page=0; update();};
+    const tone = new Map([["Processing","amber"],["Ready","green"],["Delivery","blue"],["待審核","amber"],["已核准","green"],["已退回","red"]]);
+    function update() {
+      const terms = q.text.trim().toUpperCase().split(/\s+/);
+      const matches = rows.filter(r=>{
+        if (q.filter && q.filter!==r[v.filter]) return false;
+        const str = (r.join(" ")+" "+(r.extra||"")).toUpperCase();
+        return terms.every(t=>str.includes(t));
+      });
+      count.textContent = "顯示 "+matches.length+" / "+rows.length+" 筆";
+      if (!rows.length && isShipping()) {
+        results.replaceChildren(el("div","empty",lastPlan?"目前沒有出貨或提貨項目。":"尚未載入清單"));
+        return;
+      }
+      if (!matches.length) {
+        const empty = el("div","empty","沒有符合條件的資料");
+        empty.append(button("清除篩選",()=>{q.filter=q.text=""; render();}));
+        results.replaceChildren(empty);
+        return;
+      }
+      const pages = Math.ceil(matches.length/pageSize);
+      q.page = Math.min(q.page,pages-1);
+      const start = q.page*pageSize;
+      const table = el("table",key);
+      const head = table.createTHead().insertRow();
+      for (const field of ["項次",...v.fields,""]) head.append(el("th","",field));
+      const tbody = table.createTBody();
+      matches.slice(start,start+pageSize).forEach((r,i)=>{
+        const tr = tbody.insertRow();
+        tr.insertCell().textContent = start+i+1;
+        const open = () => {
+          if (p===original && key==="shipping") {
+            if (!isShipping()) return;
+            navigate("machines");
+            operations.openMachine(r[0]);
+            return;
+          }
+          showDialog(String(r[0]));
+          body.append(el("p","hint",p.client+" / "+p.name+" · "+v.title));
+          const dl = el("dl");
+          v.fields.forEach((f,j)=>dl.append(el("dt","",f),el("dd","",r[j]||"—")));
+          if (r.extra?.trim()) dl.append(el("dt","","P 單／B 單"),el("dd","",r.extra.trim()));
+          body.append(dl);
+        };
+        v.fields.forEach((f,j)=>{
+          const cell = tr.insertCell();
+          cell.dataset.title = f;
+          const value = r[j] || "—";
+          if (!j) cell.append(button(value,open,"rowLink"));
+          else if (v.badges?.includes(j) && value!=="—") cell.append(el("span","status "+(tone.get(value)||""),value));
+          else cell.textContent = value;
+        });
+        tr.insertCell().textContent = "›";
+        tr.onclick = event=>{if (!event.target.closest("button")) open();};
+      });
+      results.replaceChildren(table);
+      if (pages>1) {
+        const pager = el("div","pager");
+        const change = delta => {q.page+=delta; update(); $("viewer").scrollIntoView();};
+        const prev = button("上一頁",()=>change(-1));
+        const next = button("下一頁",()=>change(1));
+        prev.disabled = q.page===0;
+        next.disabled = q.page+1===pages;
+        pager.append(prev,el("span","",q.page+1+" / "+pages),next);
+        results.append(pager);
+      }
+    }
+    update();
+  }
+  function showDialog(title) {
+    $("dialogTitle").textContent = title;
+    body.replaceChildren();
+    popup.showModal();
+    popup.scrollTop=0;
+  }
+  $("close").onclick = () => popup.close();
+  $("add").onclick = () => edit(null);
+  function discard(p) {
+    if (p===original || !manager) return;
+    showDialog(p===pending?"清除試填":"移除試填專案");
+    body.append(el("p","","確定清除「"+p.client+" / "+p.name+"」的試填資料？這個動作無法復原。"));
+    const actions = el("div","formActions");
+    actions.append(button("保留",()=>popup.close()),button("確認清除",()=>{
+      if (p===pending) Object.assign(p,makeProject(p.client,""));
+      else projects.splice(projects.indexOf(p),1);
+      popup.close();
+      selectProject(p===pending ? p : original);
+    },"danger"));
+    body.append(actions);
+  }
+  function edit(p, focusKey) {
+    if (p===original || (!p && !manager)) return;
+    showDialog(!p ? "新增試填專案" : p.client+" · 試填預覽");
+    const form = el("form");
+    form.autocomplete = "off";
+    const note = el("p","note","只在此分頁預覽。切換專案會保留內容，重新整理後清除。");
+    const names = el("div","names");
+    function field(parent,title,value,placeholder,required=false) {
+      const label = el("label","",title);
+      const input = el("input");
+      input.placeholder=placeholder;
+      input.value=value||"";
+      input.required=required;
+      input.maxLength=80;
+      label.append(input);
+      parent.append(label);
+      return input;
+    }
+    const client = field(names,"客戶",p?.client || clientFilter,"輸入或選擇客戶",true);
+    client.readOnly = !!p;
+    const list = el("datalist");
+    list.id="suggestions";
+    for (const c of new Set(projects.map(x=>x.client))) list.append(new Option(c,c));
+    if (!p) client.setAttribute("list",list.id);
+    const name = field(names,"專案名稱",p?.name,"請輸入專案名稱",true);
+    form.append(note,names,list);
+    const groups = {};
+    function section(key,title,fields) {
+      const head = el("div","sectionTop");
+      const lines = el("div","lines");
+      function addLine(values=[],focus=false) {
+        const line = el("div","line "+key);
+        const inputs = fields.map(([title,placeholder],i)=>field(line,title,values[i],placeholder));
+        if (key==="stock") inputs[2].inputMode="decimal";
+        const remove = button("✕",()=>line.remove(),"quiet");
+        remove.setAttribute("aria-label","移除"+title);
+        line.append(remove);
+        lines.append(line);
+        if (focus) inputs[0].focus();
+      }
+      head.append(el("h3","",title+"清冊"),button("新增"+title,()=>addLine([],true),"quiet","plus"));
+      form.append(head,lines);
+      const saved = p?.draft?.[key] || [];
+      if (saved.length) saved.forEach(r=>addLine(r));
+      else addLine();
+      groups[key]=lines;
+    }
+    section("machines","機台",[["機番","選填"],["機型","選填"]]);
+    section("stock","料件",[["料號","選填"],["品名規格","選填"],["庫存量","未盤點"],["單位","PCS"]]);
+    const error = el("p","error");
+    error.setAttribute("role","alert");
+    const actions = el("div","formActions");
+    const submit = el("button","primary","套用預覽");
+    submit.type="submit";
+    actions.append(button("取消",()=>popup.close()),submit);
+    form.append(error,actions);
+    body.append(form);
+    form.onsubmit = event=>{
+      event.preventDefault();
+      const fail = (input,text)=>{error.textContent=text; input.focus();};
+      const clientName = client.value.trim(), projectName = name.value.trim();
+      const norm = s=>s.trim().toUpperCase();
+      if (!clientName) return fail(client,"請填寫客戶。");
+      if (!projectName) return fail(name,"請填寫專案名稱。");
+      const sameClient = projects.filter(x=>norm(x.client)===norm(clientName));
+      if (sameClient.some(x=>x!==p && norm(x.name)===norm(projectName)))
+        return fail(name,"這個客戶已有同名專案，請使用不同名稱。");
+      const draft = {machines:[],stock:[]};
+      for (const [key,lines] of Object.entries(groups)) {
+        const seen = new Set();
+        for (const line of lines.children) {
+          const inputs = [...line.querySelectorAll("input")];
+          const values = inputs.map(x=>x.value.trim());
+          if (!values.some(Boolean)) continue;
+          if (!values[0]) return fail(inputs[0],key==="stock"?"請填寫料號。":"請填寫機番。");
+          if (key==="stock") {
+            values[3] = norm(values[3] || "PCS");
+            if (values[2] && (!/^\d+(?:\.\d+)?$/.test(values[2]) || Number(values[2])>Number.MAX_SAFE_INTEGER))
+              return fail(inputs[2],"庫存量請填入非負數，未盤點可留空。");
+          }
+          const id = JSON.stringify([norm(values[0]),values[3]]);
+          if (seen.has(id)) return fail(inputs[0],key==="stock"?"同一專案的料號與單位重複。":"同一專案的機番重複。");
+          seen.add(id);
+          draft[key].push(values);
+        }
+      }
+      // Filling the first project for the prelisted customer reuses its placeholder.
+      const target = p || sameClient.find(x=>x===pending && !x.name) || makeProject(sameClient[0]?.client || clientName,projectName);
+      const data = blank();
+      data.machines = draft.machines.map(([id,model])=>[id,model,"","","",""]);
+      data.stock = draft.stock.map(([id,item,q,unit])=>[id,item,"","",q===""?"待盤點":q,unit]);
+      const preferred = focusKey || target.tab;
+      Object.assign(target,{name:projectName,draft,data,queries:{},intake:null,tab:data[preferred]?.length ? preferred :
+        data.machines.length ? "machines" : data.stock.length ? "stock" : "machines"});
+      if (!projects.includes(target)) projects.push(target);
+      popup.close();
+      selectProject(target);
+
+    };
+    (focusKey ? groups[focusKey].querySelector("input") : p ? name : client).focus();
+  }
+  return Object.freeze({
+    header:$("mast"),
+    focusMenu:()=>$(compact.matches?"menu":"collapse").focus({preventScroll:true}),
+    showingLedger:inLedger,
+    listStatus,
+    connect(actions) {
+      operations=actions;
+      render();
+    },
+    viewChanged(view,hasResume) {
+      const key=view==="inventory"?"stock":view;
+      original.lastView=key;
+      resume=hasResume;
+      if (current!==original) return;
+      if (original.tab!==key || !$("viewer").hidden) {
+        original.tab=key;
+        render();
+      } else {
+        renderRail();
+        updateOverview();
+      }
+    },
+    planChanged(plan,status) {
+      // A late response may update the live cache, never the active trial.
+      const changed=lastPlan!==plan;
+      if (changed) {
+        lastPlan=plan;
+        Object.assign(original.data,shippingData(plan.machines));
+        original.stockCount=Object.keys(plan.balances).length;
+        if (!$("selector").hidden) renderCards();
+        if (isShipping()) showTable();
+      }
+      if (changed || filter!==status) {
+        filter=status;
+        updateStats();
+      }
+    },
+    readyList(){
+      original.queries.shipping={text:"",filter:"Ready",page:0};
+      navigate("shipping");
+    }
+  });
+}

@@ -1,0 +1,161 @@
+"use strict";
+// Playwright runs the actual RC shell and iframe. No requests reach a live service.
+const {test}=require("node:test"),assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const {chromium}=require("playwright");
+const root=path.resolve(__dirname,".."),origin="https://rc.test";
+const url=origin+"/ds-app-warehouse-rc/";
+
+for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
+  test("RC projects, drafts and sidebar at "+width,async t=>{
+    const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
+    t.after(()=>browser.close());
+    const mobile=width<600,manager=role==="MANAGER",calls=[],errors=[];
+    const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    page.on("pageerror",e=>errors.push(e.message));
+    const orders=[{kind:"parts",pallet:"P-RC",box:"B-RC"}];
+    let deny=false,drop=mobile?"projects.css":"projects.js";
+    await page.route("**/*",async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin===origin){
+        if(drop && u.pathname.endsWith("/"+drop)){
+          drop="";
+          return route.abort("failed");
+        }
+        const file=path.join(root,u.pathname,u.pathname.endsWith("/")?"index.html":"");
+        if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
+        return route.fulfill({path:file});
+      }
+      if(req.method()!=="POST")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
+      const b=req.postDataJSON(),reply=json=>route.fulfill({json});
+      if(b.api){
+        if(b.api==="workstation_home_data")return reply({ok:true,priorities:[],rtMaster:[]});
+        return reply({ok:true,user:{account:"DEMO",displayName:"測試帳號",role:"USER"},
+          permissions:{home_enabled:true,dafu_warehouse_enabled:true},sessionToken:"fixture",expiresAt:"2099-01-01 08:00:00"});
+      }
+      calls.push(b.action);
+      if(deny)return reply({ok:false,version:"0.9.1",code:"DENIED"});
+      return reply({ok:true,version:"0.9.1",user:{account:"DEMO",role,displayName:"測試帳號"},
+        canReview:manager,canCompletePickup:manager,stock:Array.from({length:412},(_,i)=>["P"+i,"PCS",10,"",0]),
+        sequence:0,base:null,items:[],notices:[],machines:[
+          {machine:"MC1",model:"1378",orders,shipping:{equipment:{status:"Processing"},parts:{status:"Ready",orders}}},
+          {machine:"MC2",model:"1482",orders:[],shipping:{equipment:{status:"Delivery"}}},
+          {machine:"MC3",model:"流用",orders:[],shipping:{}}
+        ]});
+    });
+    const f=page.frameLocator('iframe[data-module-key="dafu"]'),l=s=>f.locator(s);
+    const dock=page.locator(".bottom-nav");
+    const fits=async()=>assert.ok(await l("body").evaluate(x=>x.scrollWidth<=innerWidth+1));
+    const menu=async key=>{
+      if(mobile)await l("#menu").click();
+      await l("#show-"+key).click();
+    };
+    await page.goto(url);
+    await page.fill("#loginAccount","DEMO");await page.fill("#loginPassword","fixture");
+    await page.click("#loginBtn");await page.click("#navMore");await page.click("#openField");
+    // Simulate a lost RC asset once, then recover through the visible controls.
+    if(mobile){
+      await l("section[role=alert]").filter({hasText:"倉儲樣式載入失敗"}).waitFor();
+      await l("section[role=alert] button").first().click();
+    }else{
+      await page.locator("#fieldStatus").filter({hasText:"倉儲介面載入失敗"}).waitFor();
+      assert.ok(await dock.isVisible());
+      await page.click("#retryField");await page.click("#openField");
+    }
+    await l(".machine-link").first().waitFor();
+    assert.equal(await l("#complete-pickup").isEnabled(),manager);
+    assert.ok(await dock.isHidden());
+    assert.equal(await l("#show-manage").count(),Number(manager));
+    assert.equal(await l("#add").isVisible(),false);
+    assert.deepEqual(await l(".metric strong").allTextContents(),["3台","1台","0台","1台"]);
+    await fits();
+    if(mobile){
+      const cdp=await page.context().newCDPSession(page);
+      const swipe=async (from,to,open)=>{
+        for(let i=0;i<=7;i++)await cdp.send("Input.dispatchTouchEvent",{
+          type:i?"touchMove":"touchStart",touchPoints:[{x:from+(to-from)*i/7,y:350}]
+        });
+        await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+        await l("#menu[aria-expanded="+open+"]").waitFor({state:"attached"});
+        await l("#rail").waitFor({state:open?"visible":"hidden"});
+        assert.equal(await l("#shell").evaluate(x=>x.inert),open);
+      };
+      await swipe(26,240,true);await swipe(245,45,false);
+      await l("#menu").click();await l("#dismiss").click();
+    }else{
+      const railWidth=()=>l("#rail").evaluate(async x=>{
+        x.getBoundingClientRect();
+        await Promise.all(x.getAnimations().map(a=>a.finished.catch(()=>{})));
+        return x.offsetWidth;
+      });
+      const before=await railWidth();
+      await l("#collapse").click();
+      assert.ok(await railWidth()<before/2);
+      await l("#collapse").click();assert.equal(await railWidth(),before);
+      // A shorter desktop window must not leave the frame under the fold.
+      await page.setViewportSize({width:1120,height:420});
+      await l("body").evaluate(()=>scrollTo(0,600));
+      await l("#field-to-top").click();
+      await l("#field-to-top").waitFor({state:"hidden"});
+      await fits();
+    }
+    await l(".metric.Delivery").click();assert.deepEqual(await l(".machine-link").allTextContents(),["MC2"]);
+    await l(".metric.all").click();
+    await l("#ready-list").click();
+    await l("#content td").first().waitFor();
+    assert.match(await l("#content").innerText(),/B-RC/);
+    assert.equal(await l("#content select").inputValue(),"Ready");
+    await menu("machines");
+    await l("#machine-search").fill("MC1");
+    const beforeTrial=calls.length;
+    await l("#switch").click();
+    assert.match(await l(".project.existing").innerText(),/412/);
+    assert.match(await l(".project.trial").innerText(),/清冊待建檔/);
+    assert.equal(await l("#add").isVisible(),manager);
+    await l(".project.trial").click();
+    assert.ok(await l("#live-project").isHidden());
+    assert.equal(await l("#mode").textContent(),"僅試填");
+    await l("#tools .primary").click();
+    await l(".names input").last().fill("RC-試填");
+    await l(".line.machines input").first().fill("MC1");
+    await l(".line.stock input").first().fill("P0");
+    await l(".line.stock input").nth(2).fill("123");
+    await l("#popup form button[type=submit]").click();
+    assert.equal(await l("#content .rowLink").textContent(),"MC1");
+    await menu("inventory");
+    assert.match(await l("#content").innerText(),/123/);
+    await menu("intake");
+    await l(".entry input").first().fill("DEMO-ONLY");
+    await l(".entry button").click();
+    assert.match(await l("#body").innerText(),/RC-試填/);
+    await l("#close").click();await fits();
+    if(manager){
+      await menu("manage");
+      await l("#tools .primary").click();
+      await l(".names input").first().fill("大福");
+      await l(".names input").last().fill("f18p9 s1");
+      await l("#popup form button[type=submit]").click();
+      assert.match(await l("#popup .error").innerText(),/同名/);
+      await l(".names input").last().fill("RC-2");
+      await l("#popup form button[type=submit]").click();
+      await l("#switch").click();await l("#clients").selectOption("正光");
+      assert.equal(await l("#cards .project").count(),1);
+      await l("#clients").selectOption("");
+      await l(".project.existing").click();
+    }else{
+      await l("#menu").click();await l("#jumpList .jumpTo").first().click();
+    }
+    assert.equal(await l("#machine-search").inputValue(),"MC1");
+    assert.equal(await l("#live-project").isVisible(),true);
+    assert.equal(calls.length,beforeTrial);
+    await l("#return-to-portal").click();await dock.waitFor();
+    await page.click("#openField");await l("#machine-search").waitFor();
+    assert.equal(await l("#machine-search").inputValue(),"MC1");
+    assert.deepEqual(errors,[]);
+    assert.ok(calls.every(k=>["plan","access","list"].includes(k)),calls.join(","));
+    deny=true;
+    await l("#refresh-machines").click();
+    await page.locator('iframe[data-module-key="dafu"]').waitFor({state:"detached"});
+    assert.ok(await dock.isVisible());
+  });
+}
