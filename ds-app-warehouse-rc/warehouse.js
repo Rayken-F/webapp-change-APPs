@@ -102,7 +102,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-supplement1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-projects05&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -223,8 +223,21 @@ function createWarehouse(host) {
     try { await revalidate(s); } catch { return; }
     if(!current(s)||$("moreModule").classList.contains("hidden")) return;
     s.timing.enter??=performance.now();
+    const previous=frame;
     host.enter();
     frame=document.querySelector('#moduleFrameHost [data-module-key="dafu"]');
+    if (frame===previous) return;
+    // The warehouse supplies the return button while the DS dock is hidden.
+    // Return to More if the frame or its project script could not load.
+    frame.addEventListener("load",event=>{
+      if(event.target!==frame || session!==s)return;
+      try { if(frame.contentWindow.fieldWarehouse)return; } catch {}
+      const back=visible();
+      clear();
+      blocked=true;
+      if(back)host.back();
+      status("倉儲介面載入失敗，請確認連線後重試。","error");
+    },{once:true});
   };
   retry.onclick=()=>check(true);
   function resume(){

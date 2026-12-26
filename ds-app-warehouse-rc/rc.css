@@ -20,3 +20,18 @@
   #openField strong{font-size:18px}
   #moreGrid{grid-template-columns:1fr}
 }
+
+#appShell.module-mode.warehouse-mode .bottom-nav{display:none!important}
+#appShell.module-mode.warehouse-mode .main-view{bottom:0!important}
+#appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{height:100%!important}
+
+/* The shared DS keyboard guard remembers the tallest viewport. Keep the
+   warehouse drawer, counters and top button inside a resized RC window. */
+#appShell.module-mode.warehouse-mode{max-height:100dvh!important}
+@media(hover:hover) and (pointer:fine){
+  html.ds-keyboard-open #appShell.warehouse-mode .main-view{top:var(--ds-module-context-h)!important}
+  html.ds-keyboard-open #appShell.warehouse-mode .ds-module-context-bar,
+  html.ds-keyboard-open #appShell:not(.module-mode) .bottom-nav{
+    visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:none!important
+  }
+}
