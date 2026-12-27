@@ -1380,6 +1380,47 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
 #dafu-module{--field-top:var(--warehouse-height,76px)}
 #live-project{font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;--accent:#cdb4fb;--muted:#bdb3d0}
 #live-project .workspace{width:100%;max-width:none;padding-inline:0}
+#issue-machine-picker { position:relative; min-width:0; }
+#dafu-module:has(#issue-machine[aria-expanded=true]) #field-to-top { visibility:hidden; }
+#issue-machine { display:block; padding-inline-end:50px; font-size:1rem; }
+#issue-machine-toggle {
+  position:absolute; inset:0 0 0 auto; width:46px; border:0; border-radius:14px;
+  background:transparent; color:var(--accent); display:grid; place-items:center;
+}
+#issue-machine-toggle::before {
+  content:""; width:9px; height:9px; border:solid currentColor; border-width:0 2px 2px 0;
+  transform:translateY(-2px) rotate(45deg);
+}
+#issue-machine-toggle[aria-expanded=true]::before { transform:translateY(2px) rotate(225deg); }
+#issue-machine-options {
+  --rows:7;
+  position:absolute; z-index:1; inset:calc(100% + 7px) 0 auto; margin:0; padding:5px;
+  max-height:clamp(56px,calc(100dvh - var(--issue-pinned-height) - 90px),calc(var(--rows) * 44px + 12px));
+  overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#a58bd5 transparent;
+  list-style:none; border:1px solid #ae90ef87; border-radius:16px;
+  background:linear-gradient(125deg,#382955f5,#201e3cf5);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+  box-shadow:0 14px 32px #08061e66,inset 0 1px #ffffff12;
+}
+#issue-machine-options li {
+  display:flex; align-items:center; gap:12px; height:44px; padding:0 12px;
+  cursor:pointer; border-radius:10px; font-weight:650; color:var(--text);
+}
+#issue-machine-options span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#issue-machine-options small {
+  margin-left:auto; color:var(--muted); font-weight:500; flex:none; max-width:45%;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+}
+#issue-machine-options [aria-disabled=true] { color:var(--muted); font-weight:400; cursor:default; }
+@media (hover:hover) {
+  #issue-machine-toggle:hover, #issue-machine-options [aria-selected]:hover { background:#cdb4fb20; }
+}
+#issue-machine-options [aria-selected=true] { background:var(--violet-fill); box-shadow:inset 0 0 0 1px #cdb4fb73; }
+#issue-machine-options [aria-selected=true] small { color:inherit; }
+@media (max-width:680px) {
+  #issue-machine-options { --rows:6; }
+  #issue-machine { font-size:16px; }
+}
 #live-project #machine-browser:has(#machine-list:not([hidden])){padding-top:0}
 #dafu-module .machine-list-heading{padding-top:24px;margin-bottom:18px;gap:12px}
 #machine-list-title{font-size:1.75rem;line-height:1.25}
@@ -1772,6 +1813,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
             <div>
               <label for="machine">機番</label>
               <input id="machine" list="issue-machines" name="machine" maxlength="100" required>
+              <datalist id="issue-machines"></datalist>
             </div>
             <div>
               <label for="quantity">數量</label>
@@ -1844,9 +1886,14 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
           <form id="issue-report" class="issue-fields">
             <div>
               <label for="issue-machine">機番</label>
-              <input id="issue-machine" name="machine" list="issue-machines" maxlength="100" autocomplete="off"
-                     required placeholder="輸入或選擇機番">
-              <datalist id="issue-machines"></datalist>
+              <div id="issue-machine-picker">
+                <input id="issue-machine" name="machine" maxlength="100" autocomplete="off" spellcheck="false"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="issue-machine-options"
+                       required placeholder="輸入或選擇機番">
+                <button id="issue-machine-toggle" type="button" tabindex="-1" aria-label="切換機番清單"
+                        aria-haspopup="listbox" aria-expanded="false" aria-controls="issue-machine-options"></button>
+                <ul id="issue-machine-options" role="listbox" tabindex="-1" aria-label="可選機番" hidden></ul>
+              </div>
             </div>
             <div>
               <label for="issue-type">異常類型</label>
@@ -3347,7 +3394,121 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     byId("issue-part").focus();
     void scanIssueBarcode();
   });
-  byId("issue-machine").addEventListener("input", () => resetBarcodeLookup(["fabrication", "tracking"]));
+  // Keep the report picker local to this workbench. Intake still uses its native datalist.
+  function setupMachinePicker() {
+    const picker = byId("issue-machine-picker");
+    const input = byId("issue-machine");
+    const toggle = byId("issue-machine-toggle");
+    const list = byId("issue-machine-options");
+    let rows = [], active = -1, query = "";
+
+    function highlight(index) {
+      list.children[active]?.setAttribute("aria-selected", "false");
+      active = index;
+      const option = list.children[index];
+      if (!option) return input.removeAttribute("aria-activedescendant");
+      option.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", option.id);
+      const top = option.offsetTop - 5;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (top + option.offsetHeight > list.scrollTop + list.clientHeight - 10) {
+        list.scrollTop = top + option.offsetHeight - list.clientHeight + 10;
+      }
+    }
+    function expand(open) {
+      list.hidden = !open;
+      input.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-expanded", String(open));
+      if (!open) highlight(-1);
+    }
+    function reveal() {
+      if (list.hidden) return;
+      // Scroll only this frame, leaving the DS toolbar and sticky tabs in place.
+      const overlap = list.getBoundingClientRect().bottom + 10 - innerHeight;
+      if (overlap > 0) window.scrollBy(0, Math.ceil(overlap));
+    }
+    function show(term, selected = input.value) {
+      query = code(term);
+      const all = machines();
+      rows = all.filter(row => code(row.machine).includes(query));
+      list.replaceChildren(...rows.map((row, index) => {
+        const item = element("li");
+        item.id = "issue-option-" + index;
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", "false");
+        item.append(element("span", row.machine));
+        if (row.model) item.append(element("small", "機型 " + row.model));
+        return item;
+      }));
+      if (!rows.length) {
+        const empty = element("li", all.length ? "沒有符合的機番" : "尚無可選機番");
+        empty.setAttribute("role", "option");
+        empty.setAttribute("aria-disabled", "true");
+        list.append(empty);
+      }
+      expand(true);
+      list.scrollTop = 0;
+      highlight(rows.findIndex(row => code(row.machine) === code(selected)));
+      reveal();
+    }
+    function choose(index) {
+      const row = rows[index];
+      if (!row) return;
+      if (code(input.value) !== code(row.machine)) resetBarcodeLookup(["fabrication", "tracking"]);
+      input.value = row.machine;
+      expand(false);
+    }
+    input.addEventListener("input", () => {
+      resetBarcodeLookup(["fabrication", "tracking"]);
+      show(input.value);
+    });
+    input.addEventListener("click", () => {
+      const exact = machines().some(row => code(row.machine) === code(input.value));
+      show(exact ? "" : input.value);
+    });
+    toggle.addEventListener("click", event => {
+      // A touch on the chevron can browse the list without raising the soft keyboard.
+      const open = list.hidden;
+      (event.pointerType === "touch" ? toggle : input).focus({preventScroll:true});
+      if (open) show("");
+      else expand(false);
+    });
+    list.addEventListener("mousedown", event => event.preventDefault());
+    list.addEventListener("click", event => {
+      const item = event.target.closest("[aria-selected]");
+      if (item) choose(Array.from(list.children).indexOf(item));
+    });
+    picker.addEventListener("keydown", event => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (list.hidden) show("");
+        if (!rows.length) return;
+        const down = event.key === "ArrowDown";
+        highlight(active < 0 ? (down ? 0 : rows.length - 1) :
+          Math.min(rows.length - 1, Math.max(0, active + (down ? 1 : -1))));
+      } else if (event.key === "Enter" && (event.target === input || !list.hidden)) {
+        event.preventDefault();
+        if (list.hidden) show(input.value);
+        if (active >= 0 || rows.length === 1) choose(Math.max(active, 0));
+        else if (rows.length) highlight(0);
+      } else if (event.key === "Escape" && !list.hidden) {
+        event.preventDefault();
+        expand(false);
+      }
+    });
+    picker.addEventListener("focusout", event => {
+      if (!picker.contains(event.relatedTarget)) expand(false);
+    });
+    document.addEventListener("pointerdown", event => {
+      if (!list.hidden && !picker.contains(event.target)) expand(false);
+    }, true);
+    window.addEventListener("resize", reveal);
+    return () => {
+      if (!list.hidden) show(query, rows[active]?.machine);
+    };
+  }
+  const refreshMachinePicker = setupMachinePicker();
   referencesField.addEventListener("change", () => {
     if (referencesField.value !== "") writeBarcodeFields(barcodeReferences[Number(referencesField.value)]);
   });
@@ -3404,6 +3565,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         option.value = machine.machine;
         return option;
       }));
+      refreshMachinePicker();
     },
     showResume(machine) {
       resumeMachine = machine;

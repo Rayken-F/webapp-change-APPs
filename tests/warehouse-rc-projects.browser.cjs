@@ -6,6 +6,57 @@ const {chromium}=require("playwright");
 const root=path.resolve(__dirname,".."),origin="https://rc.test";
 const url=origin+"/ds-app-warehouse-rc/";
 
+async function checkIssuePicker({page,l,menu,mobile}) {
+  await menu("issues");
+  const input=l("#issue-machine"),list=l("#issue-machine-options");
+  const options=list.locator("[aria-selected]");
+  assert.equal(await input.getAttribute("list"),null);
+  assert.equal(await l("#machine").getAttribute("list"),"issue-machines");
+  await l("#issue-type").selectOption("其他");
+  await l("#issue-description").fill("保留草稿");
+  const toggle=l("#issue-machine-toggle");
+  if(mobile) await toggle.tap();
+  else await toggle.click();
+  await list.waitFor();
+  assert.equal(await options.count(),47);
+  const box=await list.boundingBox(),field=await input.boundingBox();
+  assert.ok(Math.abs(box.x-field.x)<1 && Math.abs(box.width-field.width)<1);
+  assert.ok(box.y>=field.y+field.height && box.y+box.height<=page.viewportSize().height+1);
+  const visible=box.height/(await options.first().boundingBox()).height;
+  assert.ok(visible>=6 && visible<8);
+  assert.ok(await list.evaluate(el=>el.scrollHeight>el.clientHeight));
+  if(mobile) await options.nth(1).tap();
+  else await options.nth(1).click();
+  assert.equal(await input.inputValue(),"MC2");
+  assert.ok(await list.isHidden());
+  await input.fill("c1");
+  assert.equal(await options.count(),1);
+  await input.press("ArrowDown");
+  assert.equal(await input.getAttribute("aria-activedescendant"),await options.first().getAttribute("id"));
+  await input.press("Enter");
+  assert.equal(await input.inputValue(),"MC1");
+  assert.equal(await input.getAttribute("aria-expanded"),"false");
+  await input.fill("無此機番");
+  await input.press("Enter");
+  assert.match(await list.innerText(),/沒有符合/);
+  await input.press("Escape");
+  assert.ok(await list.isHidden());
+  await input.fill("");
+  await input.press("ArrowUp");
+  assert.ok(await list.evaluate(el=>el.scrollTop>0));
+  await input.press("Enter");
+  assert.equal(await input.inputValue(),"TEST-44");
+  await input.click();
+  await input.press("Tab");
+  assert.ok(await list.isHidden());
+  assert.ok(await l("#issue-type").evaluate(el=>el===document.activeElement));
+  await input.click();
+  await l("#issue-report-title").click();
+  assert.ok(await list.isHidden());
+  assert.equal(await l("#issue-description").inputValue(),"保留草稿");
+  await menu("machines");
+}
+
 for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
   test("RC projects, drafts and sidebar at "+width,async t=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
@@ -40,7 +91,8 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
         sequence:0,base:null,items:[],notices:[],machines:[
           {machine:"MC1",model:"1378",orders,shipping:{equipment:{status:"Processing"},parts:{status:"Ready",orders}}},
           {machine:"MC2",model:"1482",orders:[],shipping:{equipment:{status:"Delivery"}}},
-          {machine:"MC3",model:"流用",orders:[],shipping:{}}
+          {machine:"MC3",model:"流用",orders:[],shipping:{}},
+          ...Array.from({length:44},(_,i)=>({machine:"TEST-"+(i+1),model:"1378",orders:[],shipping:{equipment:{status:"Processing"}}}))
         ]});
     });
     const f=page.frameLocator('iframe[data-module-key="dafu"]'),l=s=>f.locator(s);
@@ -67,7 +119,8 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     assert.ok(await dock.isHidden());
     assert.equal(await l("#show-manage").count(),Number(manager));
     assert.equal(await l("#add").isVisible(),false);
-    assert.deepEqual(await l(".metric strong").allTextContents(),["3台","1台","0台","1台"]);
+    assert.deepEqual(await l(".metric strong").allTextContents(),["47台","45台","0台","1台"]);
+    await checkIssuePicker({page,l,menu,mobile});
     await fits();
     if(mobile){
       const cdp=await page.context().newCDPSession(page);
