@@ -1,0 +1,23 @@
+name: Check warehouse RC issue menus
+on:
+  push:
+    branches: ["rc/warehouse-issue-type-glass"]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test RC form and project switching against in-memory responses
+        run: |
+          export CHROMIUM="$(command -v google-chrome)"
+          "$CHROMIUM" --version
+          node --check ds-app-warehouse-rc/app.js
+          node --check ds-app-warehouse-rc/warehouse.js
+          npm install --prefix "$RUNNER_TEMP/browser-test" --no-audit --no-fund --ignore-scripts playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/browser-test/node_modules"
+          node --test tests/warehouse-rc-projects.browser.cjs
