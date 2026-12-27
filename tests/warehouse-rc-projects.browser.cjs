@@ -6,13 +6,69 @@ const {chromium}=require("playwright");
 const root=path.resolve(__dirname,".."),origin="https://rc.test";
 const url=origin+"/ds-app-warehouse-rc/";
 
+async function checkIssueType({page,l,mobile}) {
+  const trigger=l("#issue-type-trigger"),list=l("#issue-type-options");
+  const options=list.locator('[role="option"]'),select=l("#issue-type");
+  const types=["部品NG","部品損傷","單號異常","缺料","其他"];
+  const pick=el=>mobile?el.tap():el.click();
+  const value=()=>select.evaluate(el=>new FormData(el.form).get("type"));
+  assert.ok(await select.isHidden());
+  assert.equal(await value(),"");
+  assert.equal(await select.evaluate(el=>el.checkValidity()),false);
+  assert.equal(await trigger.getAttribute("aria-invalid"),"true");
+  await pick(trigger);
+  await list.waitFor();
+  assert.deepEqual(await options.allTextContents(),types);
+  const box=await list.boundingBox(),field=await trigger.boundingBox();
+  assert.ok(Math.abs(box.x-field.x)<1 && Math.abs(box.width-field.width)<1);
+  assert.ok(box.y>=field.y+field.height && box.y+box.height<=page.viewportSize().height+1);
+  assert.ok(box.x>=0 && box.x+box.width<=page.viewportSize().width+1);
+  const glass=el=>getComputedStyle(el).backgroundImage;
+  assert.equal(await list.evaluate(glass),await l("#issue-machine-options").evaluate(glass));
+  assert.match(await list.evaluate(glass),/gradient/);
+  await pick(options.first());
+  assert.equal(await value(),types[0]);
+  assert.ok(await l("#issue-type-error").isHidden());
+  assert.ok(await select.evaluate(el=>el.checkValidity()));
+  await trigger.press("Space");
+  assert.equal(await options.first().getAttribute("aria-selected"),"true");
+  await trigger.press("ArrowDown");
+  await trigger.press("Escape");
+  assert.ok(await list.isHidden());
+  assert.equal(await value(),types[0]);
+  await trigger.press("ArrowDown");
+  await trigger.press("Enter");
+  assert.equal(await value(),types[1]);
+  assert.equal(await trigger.textContent(),types[1]);
+  await pick(trigger);
+  await l("#issue-report-title").click();
+  assert.ok(await list.isHidden());
+  await trigger.press("Enter");
+  await trigger.press("Tab");
+  assert.ok(await list.isHidden());
+  assert.ok(await l("#issue-barcode").evaluate(el=>el===document.activeElement));
+  for(let i=2;i<types.length;i++){
+    await pick(trigger);
+    await pick(options.nth(i));
+    assert.equal(await value(),types[i]);
+    assert.equal(await trigger.textContent(),types[i]);
+    assert.ok(await list.isHidden());
+  }
+  await select.evaluate(el=>el.form.reset());
+  assert.equal(await value(),"");
+  assert.equal(await trigger.textContent(),"請選擇異常類型");
+  await trigger.press("End");
+  await trigger.press("Enter");
+  assert.equal(await value(),"其他");
+}
+
 async function checkIssuePicker({page,l,menu,mobile}) {
   await menu("issues");
   const input=l("#issue-machine"),list=l("#issue-machine-options");
   const options=list.locator("[aria-selected]");
   assert.equal(await input.getAttribute("list"),null);
   assert.equal(await l("#machine").getAttribute("list"),"issue-machines");
-  await l("#issue-type").selectOption("其他");
+  await checkIssueType({page,l,mobile});
   await l("#issue-description").fill("保留草稿");
   const toggle=l("#issue-machine-toggle");
   if(mobile) await toggle.tap();
@@ -49,10 +105,15 @@ async function checkIssuePicker({page,l,menu,mobile}) {
   await input.click();
   await input.press("Tab");
   assert.ok(await list.isHidden());
-  assert.ok(await l("#issue-type").evaluate(el=>el===document.activeElement));
+  const type=l("#issue-type-trigger");
+  assert.ok(await type.evaluate(el=>el===document.activeElement));
+  await type.press("Enter");
+  assert.ok(await l("#issue-type-options").isVisible());
   await input.click();
+  assert.ok(await l("#issue-type-options").isHidden());
   await l("#issue-report-title").click();
   assert.ok(await list.isHidden());
+  assert.equal(await type.textContent(),"其他");
   assert.equal(await l("#issue-description").inputValue(),"保留草稿");
   await menu("machines");
 }
