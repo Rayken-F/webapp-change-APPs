@@ -138,16 +138,22 @@ function createWarehouseProjects(host,identity,back) {
   $("avatar").append(icon("user"));
   $("dismiss").append(icon("close"));
   const panel=$("sideList"), menu=$("menu"), root=shadow.querySelector(".projects");
-  // Keep a way back if the stylesheet fails while the DS dock is hidden.
+  // Shadow stylesheets don't block paint. Keep the unstyled SVGs and slots
+  // hidden until the sheet has loaded, with a way back on failure.
+  const startup=document.getElementById("warehouse-loading");
   const sheet=shadow.querySelector("link");
   const fallback=el("section");
   fallback.hidden=true;
   fallback.setAttribute("role","alert");
   fallback.append(el("p","","倉儲樣式載入失敗，請確認連線後重試。"),
-    button("重試",()=>sheet.href=sheet.href),button("回工作台",back));
+    button("重試",()=>{
+      fallback.hidden=true;
+      startup.hidden=false;
+      sheet.href=sheet.href;
+    }),button("回工作台",back));
   shadow.append(fallback);
-  sheet.onerror=()=>{root.hidden=true;fallback.hidden=false;};
-  sheet.onload=()=>{root.hidden=false;fallback.hidden=true;};
+  sheet.onerror=()=>{startup.hidden=true;root.hidden=true;fallback.hidden=false;};
+  sheet.onload=()=>{startup.hidden=true;root.hidden=false;fallback.hidden=true;};
   let drag=null;
   function drawer(open) {
     const wasOpen=root.classList.contains("drawer");
@@ -219,23 +225,37 @@ function createWarehouseProjects(host,identity,back) {
     $("collapse").title=word;
     $("collapse").setAttribute("aria-label",word);
   };
+  const selector=$("selector"),switchButton=$("switch");
   function picker(open){
-    if (open === !$("selector").hidden) return;
-    if (open) pickerY=window.scrollY;
-    $("selector").hidden=!open;
-    $("switch").setAttribute("aria-expanded",open);
+    if (open === !selector.inert) return;
     if(open){
+      pickerY=window.scrollY;
       clientFilter="";
       renderCards();
-      window.scrollTo(0,0);
-    } else window.scrollTo(0,pickerY);
+    } else if(selector.contains(shadow.activeElement)) {
+      switchButton.focus({preventScroll:true});
+    }
+    // Stop interaction immediately on close, but let CSS finish the fold.
+    selector.inert=!open;
+    switchButton.setAttribute("aria-expanded",open);
+    // Don't let scroll anchoring subtract the shrinking panel from the
+    // restored list position. Leave anchoring alone outside the transition.
+    if (!open) {
+      const fold=selector.getAnimations().find(a=>a.transitionProperty==="grid-template-rows");
+      if (fold) {
+        root.style.overflowAnchor="none";
+        const restore=()=>{root.style.overflowAnchor="";};
+        fold.finished.then(restore,restore);
+      }
+    }
+    window.scrollTo(0,open?0:pickerY);
   }
-  $("switch").onclick=()=>picker($("selector").hidden);
+  switchButton.onclick=()=>picker(selector.inert);
   $("hidePicker").onclick=()=>picker(false);
   document.addEventListener("keydown",event=>{
     if(event.key!=="Escape"||popup.open||document.querySelector("dialog[open]"))return;
     if(root.classList.contains("drawer")) $("dismiss").click();
-    else if(!$("selector").hidden){ picker(false);$("switch").focus(); }
+    else if(!selector.inert){ picker(false);switchButton.focus({preventScroll:true}); }
   });
   $("clients").onchange=e=>{clientFilter=e.target.value;renderCards();};
   // Only this object represents the authenticated ledger. Trial IDs, names
@@ -738,7 +758,7 @@ function createWarehouseProjects(host,identity,back) {
         lastPlan=plan;
         Object.assign(original.data,shippingData(plan.machines));
         original.stockCount=Object.keys(plan.balances).length;
-        if (!$("selector").hidden) renderCards();
+        if (!selector.inert) renderCards();
         if (isShipping()) showTable();
       }
       if (changed || filter!==status) {
