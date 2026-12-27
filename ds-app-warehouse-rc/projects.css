@@ -324,8 +324,14 @@
 .role small {display:block;font-weight:600;font-size:10px;color:#b8adcf;letter-spacing:.06em}
 #menu,#dismiss {display:none}
 #workspace {padding:0 var(--space) 40px;max-width:1590px}
-#selector {margin-top:24px;border-bottom:1px solid var(--line);padding-bottom:24px}
-#selector .sectionTop{margin:0 0 14px}
+#selector {
+  display:grid;grid-template-rows:1fr;overflow:hidden;overflow:visible clip;
+  opacity:1;visibility:visible;
+}
+#selector[inert] {grid-template-rows:0fr;opacity:0;visibility:hidden}
+#selector .selector-body {min-height:0;min-width:0}
+#selector .sectionTop{padding-top:24px;margin:0 0 14px}
+#selector #cards {border-bottom:1px solid var(--line);padding-bottom:24px}
 #hidePicker {min-width:30px}
 #viewer {--bar-height:var(--top);margin-top:0}
 #titleRow {padding:27px 0 20px;min-height:82px}
@@ -503,8 +509,18 @@
   .projects .controls {padding:10px}
 }
 @media(prefers-reduced-motion:no-preference){
-  #selector:not([hidden]) {animation:arrive .18s ease-out}
-  @keyframes arrive {from{opacity:.25;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .projects {animation:warehouse-ready 220ms ease-out}
+  @keyframes warehouse-ready {from{opacity:0}}
+  #switch svg:last-child {transition:transform 280ms ease}
+  #selector {
+    --fold:360ms cubic-bezier(.36,.02,.24,1);
+    transition:grid-template-rows var(--fold),opacity 240ms ease-out 65ms,visibility 0s;
+  }
+  #selector[inert] {
+    transition:grid-template-rows var(--fold),opacity 180ms ease-in,visibility 0s 360ms;
+  }
+  #selector .selector-body {transition:transform var(--fold)}
+  #selector[inert] .selector-body {transform:translateY(-10px)}
 }
 @media(max-width:800px) {
   #viewer {margin-top:0}

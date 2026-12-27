@@ -23,7 +23,10 @@
 
 #appShell.module-mode.warehouse-mode .bottom-nav{display:none!important}
 #appShell.module-mode.warehouse-mode .main-view{bottom:0!important}
-#appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{height:100%!important}
+#appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{
+  height:100%!important;
+  background:radial-gradient(ellipse at 16% 10%,#352655,transparent 62%),#18162e;
+}
 
 /* The shared DS keyboard guard remembers the tallest viewport. Keep the
    warehouse drawer, counters and top button inside a resized RC window. */

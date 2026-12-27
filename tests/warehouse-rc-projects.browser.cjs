@@ -6,6 +6,58 @@ const {chromium}=require("playwright");
 const root=path.resolve(__dirname,".."),origin="https://rc.test";
 const url=origin+"/ds-app-warehouse-rc/";
 
+async function checkProjectMotion(page,l){
+  const toggle=l("#switch"),panel=l("#selector");
+  // Seek the CSS transitions synchronously so runner speed cannot skip a frame.
+  const sample=()=>toggle.evaluate(btn=>{
+    const root=btn.getRootNode(),el=root.getElementById("selector");
+    const list=root.getElementById("live-overview");
+    const measure=()=>[el.offsetHeight,Number(getComputedStyle(el).opacity),list.getBoundingClientRect().top];
+    const from=measure();
+    btn.click();
+    const animations=el.getAnimations({subtree:true});
+    for(const animation of animations){
+      animation.pause();
+      animation.currentTime=145;
+    }
+    const mid=measure();
+    for(const animation of animations)animation.finish();
+    return [from,mid,measure()];
+  });
+  const [closed,opening,open]=await sample();
+  assert.deepEqual(closed.slice(0,2),[0,0]);
+  assert.ok(open[0]>0 && open[1]===1);
+  const [,closing,end]=await sample();
+  assert.deepEqual(end,closed);
+  for(const [height,opacity,top] of [opening,closing]){
+    assert.ok(height>0 && height<open[0]);
+    assert.ok(opacity>0 && opacity<1);
+    assert.ok(top>closed[2] && top<open[2]);
+  }
+  await toggle.evaluate(btn=>{btn.click();btn.click();btn.click();});
+  await toggle.press("Escape");
+  await panel.waitFor({state:"hidden"});
+  assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+  assert.ok(await panel.evaluate(el=>el.inert));
+  // A real timed fold can trigger browser scroll anchoring between frames.
+  const y=await l("body").evaluate(()=>{window.scrollTo(0,515);return scrollY;});
+  assert.ok(y>0);
+  await toggle.click();
+  await panel.evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+  assert.equal(await l("body").evaluate(()=>scrollY),0);
+  await l("#hidePicker").click();
+  await panel.waitFor({state:"hidden"});
+  assert.equal(await l("body").evaluate(()=>scrollY),y);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const [,immediate]=await sample();
+  assert.deepEqual(immediate,open);
+  await l("#hidePicker").click();
+  assert.equal(await l("body").evaluate(()=>scrollY),y);
+  assert.ok(await panel.isHidden());
+  await l("body").evaluate(()=>window.scrollTo(0,0));
+  await page.emulateMedia({reducedMotion:"no-preference"});
+}
+
 async function checkIssueType({page,l,mobile}) {
   const trigger=l("#issue-type-trigger"),list=l("#issue-type-options");
   const options=list.locator('[role="option"]'),select=l("#issue-type");
@@ -126,7 +178,8 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
     page.on("pageerror",e=>errors.push(e.message));
     const orders=[{kind:"parts",pallet:"P-RC",box:"B-RC"}];
-    let deny=false,drop=mobile?"projects.css":"projects.js";
+    let deny=false,drop=mobile?"projects.css":"projects.js",cssPending,releaseCss;
+    const holdStyles=()=>{cssPending=new Promise(resolve=>{releaseCss=resolve;});};
     await page.route("**/*",async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin===origin){
@@ -134,6 +187,7 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
           drop="";
           return route.abort("failed");
         }
+        if(cssPending && u.pathname.endsWith("/projects.css"))await cssPending;
         const file=path.join(root,u.pathname,u.pathname.endsWith("/")?"index.html":"");
         if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
         return route.fulfill({path:file});
@@ -169,18 +223,28 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     // Simulate a lost RC asset once, then recover through the visible controls.
     if(mobile){
       await l("section[role=alert]").filter({hasText:"倉儲樣式載入失敗"}).waitFor();
+      holdStyles();
       await l("section[role=alert] button").first().click();
     }else{
       await page.locator("#fieldStatus").filter({hasText:"倉儲介面載入失敗"}).waitFor();
       assert.ok(await dock.isVisible());
-      await page.click("#retryField");await page.click("#openField");
+      await page.click("#retryField");holdStyles();await page.click("#openField");
     }
+    try{
+      await l("#nav svg").first().waitFor({state:"attached"});
+      assert.ok(await l("#warehouse-loading").isVisible());
+      assert.ok(await l(".projects").isHidden());
+      assert.ok(await l("#sidebarArt svg").isHidden());
+    }finally{releaseCss();}
     await l(".machine-link").first().waitFor();
+    assert.ok(await l("#warehouse-loading").isHidden());
+    assert.equal(await l("#nav svg").first().evaluate(el=>getComputedStyle(el).fill),"none");
     assert.equal(await l("#complete-pickup").isEnabled(),manager);
     assert.ok(await dock.isHidden());
     assert.equal(await l("#show-manage").count(),Number(manager));
     assert.equal(await l("#add").isVisible(),false);
     assert.deepEqual(await l(".metric strong").allTextContents(),["47台","45台","0台","1台"]);
+    await checkProjectMotion(page,l);
     await checkIssuePicker({page,l,menu,mobile});
     await fits();
     if(mobile){

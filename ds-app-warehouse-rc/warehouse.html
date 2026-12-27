@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>鼎世倉儲管理 · RC 多專案 V0.5 · 0.9.1</title>
+  <link rel="preload" as="style" href="./projects.css?v=091-projects05-motion1">
 
 
 
@@ -1377,6 +1378,20 @@ th { color: #d9cce9; background: rgba(181, 152, 240, .14); }
 /* Keep the existing ledger views in the document so forms, IDB and dialogs
    survive project switches. The sidebar and trial tables use separate styles. */
 html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
+#warehouse-loading {
+  min-height:100dvh; display:grid; place-content:center; justify-items:center;
+  gap:14px; color:#c9c1e0; font-size:14px; letter-spacing:.06em;
+}
+#warehouse-loading b {
+  display:grid; place-items:center; width:46px; height:46px; border-radius:14px;
+  color:#fff; font-size:18px; font-weight:850; letter-spacing:0;
+  background:linear-gradient(155deg,#af86ff,#6d4ccb 65%,#5636ad);
+  box-shadow:inset 0 0 0 1px #decfff80,0 5px 26px #7748de44;
+}
+@media(prefers-reduced-motion:no-preference){
+  #warehouse-loading {animation:warehouse-wait 160ms ease-out 160ms backwards}
+  @keyframes warehouse-wait {from{opacity:0}}
+}
 #dafu-module{--field-top:var(--warehouse-height,76px)}
 #live-project{font:1rem/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC",sans-serif;--accent:#cdb4fb;--muted:#bdb3d0}
 #live-project .workspace{width:100%;max-width:none;padding-inline:0}
@@ -1471,10 +1486,11 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
 }
 </style></head>
 <body>
+  <div id="warehouse-loading" role="status"><b aria-hidden="true">DS</b>正在載入倉儲…</div>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 鼎世倉儲管理」開啟。</p>
 <template id="projects-template">
-<link rel="stylesheet" href="./projects.css?v=091-projects05">
-<div class="projects">
+<link rel="stylesheet" href="./projects.css?v=091-projects05-motion1">
+<div class="projects" hidden>
 <svg xmlns="http://www.w3.org/2000/svg" class="assets" aria-hidden="true">
 <defs>
   <symbol id="warehouse" viewBox="0 0 300 180">
@@ -1559,7 +1575,8 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   <button id="return-to-portal" type="button">回工作台</button>
 </header>
 <div id="workspace">
-  <section id="selector" hidden>
+  <section id="selector" inert>
+    <div class="selector-body">
     <div class="sectionTop">
       <h2>切換專案</h2>
       <div class="actions">
@@ -1570,6 +1587,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
     </div>
     <p id="picker-hint" class="note">大福與現場 BETA 共用測試庫存及紀錄。其他專案僅在此分頁試填。</p>
     <section id="cards" aria-label="客戶與專案"></section>
+    </div>
   </section>
   <section id="live-overview" hidden>
     <slot name="list-heading"></slot>
@@ -2142,7 +2160,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
 
   </div>
   </div>
-<script src="./projects.js?v=091-projects05"></script>
+<script src="./projects.js?v=091-projects05-motion1"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -2342,7 +2360,8 @@ function fieldBridge() {
   return Object.freeze({...api,readDafuWarehouse,saveDafuDispatch:api.move,projects});
 }
 
-window.fieldWarehouse=fieldBridge();if(!window.fieldWarehouse)return;
+window.fieldWarehouse=fieldBridge();
+if(!window.fieldWarehouse){document.getElementById("warehouse-loading").hidden=true;return;}
   const issueTabs = document.querySelector("#issue-view .issue-tabs");
   const header = window.fieldWarehouse.projects.header;
   if (window.ResizeObserver) {
