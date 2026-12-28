@@ -283,6 +283,25 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     await l("#content td").first().waitFor();
     assert.match(await l("#content").innerText(),/B-RC/);
     assert.equal(await l("#content select").inputValue(),"Ready");
+    // The shipping list has its own search and filter outside the ledger views.
+    const shippingSearch=l('#content input[type="search"]');
+    await shippingSearch.fill("P-RC");
+    await l("#switch").click();
+    await l(".project.trial").click();
+    assert.match(await l("#content").innerText(),/出貨與提貨待建檔/);
+    assert.doesNotMatch(await l("#content").innerText(),/P-RC/);
+    if(mobile){
+      await l("#menu").click();
+      await l("#jumpList .jumpTo").first().click();
+    }else{
+      await l("#switch").click();
+      await l(".project.existing").click();
+    }
+    assert.equal(await l("#show-shipping").getAttribute("aria-current"),"page");
+    assert.ok(await l("#live-project").isHidden());
+    assert.equal(await shippingSearch.inputValue(),"P-RC");
+    assert.equal(await l("#content select").inputValue(),"Ready");
+    assert.deepEqual(await l("#content .rowLink").allTextContents(),["MC1"]);
     await menu("machines");
     await l("#machine-search").fill("MC1");
     const beforeTrial=calls.length;

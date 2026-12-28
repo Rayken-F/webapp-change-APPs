@@ -319,7 +319,11 @@ function createWarehouseProjects(host,identity,back) {
     }
     render();
     window.scrollTo(0,0);
-    if (isShipping()) operations.refresh(false);
+    if (isShipping()) {
+      // Shipping is rendered here, so the ledger never calls viewChanged for it.
+      original.lastView=key;
+      operations.refresh(false);
+    }
   }
   function pill(text,cls){
     return el("span",cls,text);
