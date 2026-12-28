@@ -3,10 +3,23 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
 const fs=require("node:fs"),path=require("node:path"),{chromium}=require("playwright");
 const root=path.resolve(__dirname,".."),origin="https://rc.test",rc="/ds-app-warehouse-rc/";
-for(const connected of [false,true])test("RC photo workflow "+(connected?"connected":"unpaired"),async t=>{
+for(const mode of ["manual","native","connected"])test("RC photo workflow "+mode,async t=>{
+  const connected=mode==="connected";
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"block"});
+  await page.addInitScript(native=>{
+    window.shares=[];
+    Object.defineProperties(navigator,{
+      canShare:{value:native?({files})=>files.length>0 && !(window.single && files.length>1) &&
+        files.every(f=>f instanceof File && f.type==="image/jpeg" && f.size>0):undefined},
+      share:{value:native?async data=>{
+        window.shares.push({active:navigator.userActivation.isActive,keys:Object.keys(data),
+          names:data.files.map(f=>f.name),jpeg:data.files.every(f=>f.size>20 && f.type==="image/jpeg")});
+        if (window.failShare) throw new DOMException("Mock share",window.failShare);
+      }:undefined}
+    });
+  },mode==="native");
   page.setDefaultTimeout(10000);
   const errors=[],records=[],uploads=[],ops=[];
   const role="OPERATOR",user={account:"DEMO",role,displayName:"測試人員"};
@@ -26,6 +39,7 @@ for(const connected of [false,true])test("RC photo workflow "+(connected?"connec
     }
     if(req.method()!=="POST")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
     const b=req.postDataJSON();
+    if (!connected) assert.doesNotMatch(JSON.stringify(b),/\/9j\/|image\/jpeg|IMG_01|data:image/);
     if(b.api)return reply({ok:true,user:{...user,role:"USER"},permissions:{home_enabled:true,dafu_warehouse_enabled:true},
       sessionToken:"fixture",expiresAt:"2099-01-01 08:00:00",priorities:[],rtMaster:[]});
     if(b.service){
@@ -64,8 +78,13 @@ for(const connected of [false,true])test("RC photo workflow "+(connected?"connec
   await l("#issue-machine").fill("MC1");await l("#issue-machine").press("Enter");
   await l("#issue-type-trigger").click();await l("#issue-type-options li").first().click();
   await l("#issue-description").fill("現場確認");
-  const image=await page.evaluate(()=>document.createElement("canvas").toDataURL("image/png").split(",")[1]);
-  const file={name:"IMG_01.png",mimeType:"image/png",buffer:Buffer.from(image,"base64")};
+  const sample=async color=>({name:"IMG_01.png",mimeType:"image/png",buffer:Buffer.from(await page.evaluate(color=>{
+    const c=document.createElement("canvas"),ctx=c.getContext("2d");
+    ctx.fillStyle=color;ctx.fillRect(0,0,300,150);ctx.fillStyle="white";ctx.font="bold 32px sans-serif";
+    ctx.fillText("RC TEST",82,85);
+    return c.toDataURL("image/png").split(",")[1];
+  },color),"base64")});
+  const file=await sample("#267e89");
   await l("#rc-photo-field input[multiple]").setInputFiles([file,file]);
   await l("#rc-photo-field .rc-shots img").waitFor();
   await l("#rc-photo-field .rc-shots img").click();
@@ -81,12 +100,87 @@ for(const connected of [false,true])test("RC photo workflow "+(connected?"connec
     await l("#issue-cloud-gallery img").waitFor();
     assert.equal(uploads.length,1);assert.equal(ops.filter(a=>a==="upload").length,2);
     assert.ok(ops.includes("preview"));
-  }else{
-    await l("#issue-report-status").filter({hasText:"尚未授權"}).waitFor();
+  }else if (mode==="manual"){
+    await l("#issue-report-status").filter({hasText:"尚未建單"}).waitFor();
     assert.equal(records.length,0);
     await l("#rc-photo-field .rc-remove").click();
     await l("#issue-submit").click();
     await l("#issue-report-status").filter({hasText:"已建立"}).waitFor();
+    await l("#issue-tab-records").click();
+    await l("#issue-record-list button").filter({hasText:"補照片"}).click();
+    await l("#rc-photo-more input[multiple]").setInputFiles([file]);
+    await l("#rc-share-files a").waitFor();
+    assert.ok(await l("#rc-photo-send").isDisabled());
+    assert.equal(await l("#rc-share-files a").getAttribute("download"),"WH-000001_01.jpg");
+    assert.match(await l("#rc-share-files a").getAttribute("href"),/^data:image\/jpeg;base64,\/9j\//);
+    assert.deepEqual(ops,[]);
+  }else{
+    const send=l("#rc-photo-send"),done=l("#rc-share-done"),start=l("#rc-share-start");
+    const shares=()=>send.evaluate(()=>window.shares);
+    const notice=text=>l("#rc-share-notice").filter({hasText:text}).waitFor();
+    const open=()=>l("#issue-record-list .rc-attach button").click();
+    await send.waitFor();
+    assert.deepEqual(await shares(),[]);
+    assert.equal(records.length,1);
+    assert.equal(await send.innerText(),"分享至 OneDrive");
+    await l("#rc-photo-more input[capture]").setInputFiles(await sample("#6341a6"));
+    await l("#rc-share-files a").nth(1).waitFor({state:"attached"});
+    await start.fill("0");
+    assert.ok(await send.isDisabled());
+    await start.fill("1");
+    if(process.env.RC_SHOTS) await page.screenshot({path:path.join(process.env.RC_SHOTS,"RC-share.png")});
+    await send.evaluate(()=>window.failShare="AbortError");
+    await send.tap();
+    await notice("已取消分享");
+    assert.ok(await done.isHidden());
+    assert.equal(await l("#rc-photo-more img").count(),2);
+    await l("#rc-photo-close").click();
+    await l("#issue-tab-records").click();
+    await open();
+    assert.equal(await start.inputValue(),"1");
+    await send.evaluate(()=>window.failShare="NotAllowedError");
+    await send.tap();
+    await notice("無法開啟分享");
+    assert.ok(await done.isHidden());
+    await send.evaluate(()=>window.failShare="");
+    assert.ok(await l("#rc-photo-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await send.tap();
+    await notice("無法自動確認");
+    const sent=await shares();
+    assert.equal(sent.length,3);
+    for(const entry of sent)assert.deepEqual(entry,{active:true,keys:["files"],jpeg:true,
+      names:["WH-000001_01.jpg","WH-000001_02.jpg"]});
+    assert.equal(await start.inputValue(),"1");
+    await l("#rc-photo-close").click();
+    await open();
+    if(process.env.RC_SHOTS) await page.screenshot({path:path.join(process.env.RC_SHOTS,"RC-check.png")});
+    await done.click();
+    assert.equal(await start.inputValue(),"3");
+    assert.equal(await l("#rc-photo-more img").count(),0);
+    await l("#rc-photo-close").click();
+    await open();
+    assert.equal(await start.inputValue(),"3");
+    await l("#rc-photo-more input[multiple]").setInputFiles(file);
+    await send.tap();
+    assert.deepEqual((await shares()).at(-1).names,["WH-000001_03.jpg"]);
+    await start.fill("12");
+    assert.ok(await done.isHidden());
+    await send.tap();
+    assert.deepEqual((await shares()).at(-1).names,["WH-000001_12.jpg"]);
+    assert.ok(await send.evaluate(()=>![...Object.values(localStorage),...Object.values(sessionStorage)]
+      .some(value=>/data:image|\/9j\//.test(value))));
+    await done.click();
+    await page.setViewportSize({width:320,height:568});
+    await send.evaluate(()=>window.single=true);
+    await l("#rc-photo-more input[multiple]").setInputFiles([file,await sample("#6341a6")]);
+    await notice("無法整批分享");
+    assert.equal(await l("#rc-share-files a").count(),2);
+    assert.ok(await send.isDisabled());
+    assert.ok(await l("#rc-photo-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await l("#rc-photo-more .rc-remove").last().click();
+    await send.tap();
+    assert.deepEqual((await shares()).at(-1).names,["WH-000001_13.jpg"]);
+    assert.ok(await l("#rc-photo-dialog").evaluate(el=>el.scrollWidth<=el.clientWidth));
     assert.deepEqual(ops,[]);
   }
   assert.equal(records.length,1);assert.deepEqual(errors,[]);
