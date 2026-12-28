@@ -4,6 +4,8 @@ function createWarehouse(host) {
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbzdZFbOqZWQoS7k-ZIz0WMaeOyoAdMf6TI2OTT2SP83VsqdU2kT8OON3irqi5R-x342";
   const cfg = window.DS_PORTAL_CONFIG;
+  const PHOTO_DEPLOYMENT = "";
+  const PHOTO_SERVICE = "rc-photo-1";
   const $ = id => document.getElementById(id);
   const messages = {
     DENIED:"帳號未啟用或未開放倉管權限。請確認權限表的 Y 欄。",
@@ -15,6 +17,13 @@ function createWarehouse(host) {
     CHANGED:"登入帳號或倉管等級已變動，請重新登入。",
     STALE:"此單已處理或不存在，請更新異常單清單。",
     PHOTO_STALE:"照片狀態已變更，請關閉預覽後按「更新」。",
+    PHOTO_AUTH:"RC 的 OneDrive 尚未授權或需重新連線。請洽管理員。",
+    PHOTO_CONFLICT:"雲端已有同名檔案或資料夾位置已變更，已停止以免覆蓋。",
+    PHOTO_DATA:"雲端照片與登記內容不符，已停止。請洽管理員。",
+    PHOTO_TICKET:"找不到相符的機番和異常單，請更新清單。",
+    PHOTO_MISSING:"OneDrive 上找不到這張照片，請洽管理員。",
+    PHOTO_INPUT:"照片無法讀取，請改選其他照片。",
+    PHOTO_SERVICE:"照片服務暫時無法使用，請稍後重試。",
     COPY_UNAVAILABLE:"無法讀取倉儲測試副本，請確認後端的讀取權限。",
     COPY_HEADER:"測試副本的分頁或欄位已變更，請聯絡管理員。",
     COPY_DATA:"測試副本的筆數或資料格式不符，請聯絡管理員。",
@@ -56,19 +65,21 @@ function createWarehouse(host) {
   function invalidSession(error) {
     return ["DENIED","ROLE","SESSION","CHANGED","REVIEW_DENIED","INVALID"].includes(error.code);
   }
-  async function query(s, action, args={}) {
+  async function query(s, action, args={}, photo=false) {
     valid(s);
     const controller = new AbortController();
     requests.add(controller);
-    const timeout = setTimeout(()=>controller.abort(),45000);
+    const timeout = setTimeout(()=>controller.abort(),photo?90000:45000);
     try {
-      const response = await fetch(url, {
+      const endpoint = photo ? "https://script.google.com/macros/s/"+PHOTO_DEPLOYMENT+"/exec" : url;
+      const response = await fetch(endpoint, {
         method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
         body:JSON.stringify({...args,action,version:VERSION,session_token:s.token}),
         credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal
       });
-      if (!response.ok) throw failure("BACKEND");
+      if (!response.ok) throw failure(photo?"PHOTO_SERVICE":"BACKEND");
       const data = await response.json();
+      if (photo && data?.service!==PHOTO_SERVICE) throw failure("PHOTO_SERVICE");
       if (data?.version !== VERSION) throw failure("INVALID");
       if (data.ok !== true) throw Object.assign(failure(data.code),{badRow:data.badRow});
       const user=data.user;
@@ -80,6 +91,7 @@ function createWarehouse(host) {
       s.checkedAt=Date.now();
       return data;
     } catch (err) {
+      if (photo && (controller.signal.aborted || !err?.code)) throw failure("PHOTO_SERVICE");
       throw Object.assign(failure(controller.signal.aborted ? "TIMEOUT" : err?.code),{badRow:err?.badRow});
     } finally {
       clearTimeout(timeout);
@@ -102,7 +114,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-projects05-shipping1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-projects05-photo1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -370,8 +382,19 @@ function createWarehouse(host) {
       listDafuIssues(account,force=false) {
         return read(account,"list",force);
       },
-      async saveDafuIssue(account,fields) {
-        try { return (await action(account,"report",{fields,requestId:crypto.randomUUID()})).record; }
+      photoReady:!!PHOTO_DEPLOYMENT,
+      async issuePhotos(account,op,args={}) {
+        if(!active() || s.account!==account) throw failure("SESSION");
+        if(!PHOTO_DEPLOYMENT || !["index","preflight","upload","preview"].includes(op)) throw failure("PHOTO_AUTH");
+        try {
+          return await query(s,op,{...args,service:PHOTO_SERVICE,project:"dafu-f18p9-s1",account,role:s.role},true);
+        } catch (err) {
+          if (active() && invalidSession(err)) failed(s,err);
+          throw err;
+        }
+      },
+      async saveDafuIssue(account,fields,requestId=crypto.randomUUID()) {
+        try { return (await action(account,"report",{fields,requestId})).record; }
         finally { s.cache.delete("list"); }
       },
       async reviewDafuIssue(account,{id,status}) {
