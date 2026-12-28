@@ -666,6 +666,15 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 #rc-photo-dialog h3 { margin:0 0 8px; }
 #rc-photo-dialog .issue-actions { justify-content:flex-start; }
 #rc-photo-dialog .rc-confirm { justify-content:flex-end; margin-top:14px; }
+#rc-photo-dialog .rc-confirm button { min-height:44px; }
+#rc-photo-send { padding:10px 16px; }
+#rc-photo-dialog .rc-sequence { display:flex; align-items:center; gap:12px; margin-top:14px; }
+#rc-photo-dialog .rc-sequence input { width:5.5em; min-height:44px; padding:8px; text-align:center; font-size:16px; }
+#rc-share-files { margin-top:10px; }
+#rc-share-files summary { cursor:pointer; padding:8px 0; color:var(--accent); overflow-wrap:anywhere; }
+#rc-share-files a { display:block; color:var(--text); padding:12px 0; overflow-wrap:anywhere; }
+#rc-share-notice { color:var(--accent); line-height:1.5; margin:8px 0; }
+#rc-share-done { width:100%; min-height:44px; padding:8px; white-space:normal; }
 #rc-photo-status { line-height:1.55; margin:10px 0; overflow-wrap:anywhere; }
 .rc-photos [data-error=true],.rc-attach [data-error=true] { color:var(--danger,#ffafb8); }
 .issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }
@@ -2049,6 +2058,18 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
       <h3 id="rc-photo-title"></h3>
       <p id="rc-photo-status" role="status"></p>
       <div class="rc-photos" id="rc-photo-more"></div>
+      <div id="rc-share" hidden>
+        <label class="rc-sequence">起始編號
+          <input id="rc-share-start" inputmode="numeric" type="text" maxlength="6" autocomplete="off" aria-describedby="rc-share-help">
+        </label>
+        <div class="field-hint" id="rc-share-help">僅依本機核對紀錄接號。請先看 OneDrive 最後一張的編號，避免重名。</div>
+        <details id="rc-share-files" hidden>
+          <summary></summary>
+          <div></div>
+        </details>
+        <p id="rc-share-notice" role="status"></p>
+        <button type="button" class="primary-btn" id="rc-share-done" hidden>已核對整批，完成並接號</button>
+      </div>
       <div class="issue-actions rc-confirm">
         <button type="button" class="secondary-btn" id="rc-photo-close">關閉</button>
         <button type="button" class="primary-btn" id="rc-photo-send">上傳照片</button>
@@ -3242,7 +3263,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       ctx.drawImage(image,0,0,canvas.width,canvas.height);
       for (const quality of [.88,.78,.65,.52]) {
         const url = canvas.toDataURL("image/jpeg", quality);
-        if (url.startsWith(jpeg) && url.length<=2000000) return url;
+        if (url.startsWith(jpeg) && url.length<=2000000) {
+          canvas.width=canvas.height=0;
+          return url;
+        }
       }
       throw Error("圖片太大，請改選較小的照片。");
     }
@@ -3259,7 +3283,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
           const btn=action("",()=>{
             closeCloudPhotos();
             byId("issue-cloud-title").textContent="待傳照片 · "+queue.length+" 張";
-            byId("issue-cloud-caption").textContent="本機預覽 · 尚未上傳";
+            byId("issue-cloud-caption").textContent="本機預覽 · "+(bridge.photoReady?"尚未上傳":"請至 OneDrive 確認儲存結果");
             cloudDialog.showModal();
             showCloudGallery(queue,queue.length,"待傳",null,null,i);
           });
@@ -3318,7 +3342,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const draft=[];
     let preparing=false;
     const repaint=picker(byId("rc-photo-field"),draft,reading=>{ preparing=reading; });
-    if (!bridge.photoReady) byId("rc-photo-field").append(element("p","RC 照片服務待連線。可先試選照片，未連線時不會送出含照片的異常單。","field-hint"));
+    if (!bridge.photoReady) byId("rc-photo-field").append(element("p","建單會寫入共用測試帳。取得單號後再按「分享至 OneDrive」。只試分享請到「異常單」按「補照片」。","field-hint"));
 
     function refreshCounts() {
       if (!bridge.photoReady) return Promise.reject(Error("RC 照片服務尚未連線。"));
@@ -3361,15 +3385,118 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       const id=key(record), count=counts.get(id), retry=pending.get(id)?.length;
       if (count) row.append(action("查看照片 · "+count+" 張",()=>view(record,count),"secondary-btn issue-cloud-open"));
       else if (count===0) row.append(element("span","尚無照片","machine-note"));
-      const add=action(retry?"待傳 "+retry+" 張 · 重試":"補照片",()=>open(record));
+      const add=action(retry?"待傳 "+retry+" 張 · "+(bridge.photoReady?"重試":"繼續"):"補照片",()=>open(record));
       row.append(add);
-      if (!bridge.photoReady || indexError) row.append(element("span",indexError || "RC 照片服務待連線","field-hint"));
+      if (!bridge.photoReady || indexError) row.append(element("span",indexError || "OneDrive · 手機分享","field-hint"));
       return row;
     }
     function setBusy(value) {
       busy=value;
       close.disabled=send.disabled=value;
       more.inert=value;
+      byId("rc-share").inert=value;
+    }
+    // Share only local JPG copies. A resolved Web Share promise is not a OneDrive receipt.
+    const batchState=new WeakMap();
+    function jpegBlob(src) {
+      const raw=atob(src.slice(jpeg.length)), bytes=new Uint8Array(raw.length);
+      for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
+      return new Blob([bytes],{type:"image/jpeg"});
+    }
+    function canShareFiles(files) {
+      try { return typeof navigator.share==="function" && navigator.canShare({files}); }
+      catch { return false; }
+    }
+    function shareBatch(record,files) {
+      const start=byId("rc-share-start"), details=byId("rc-share-files"), done=byId("rc-share-done");
+      const storageKey="ds-rc-photo-next:"+JSON.stringify([account,key(record)]);
+      function nextNumber() {
+        try {
+          const n=Number(localStorage.getItem(storageKey));
+          if (Number.isInteger(n) && n>0 && n<=999999) return n;
+        } catch {}
+        return 1;
+      }
+      const batch=batchState.get(files) || {first:String(nextNumber())};
+      batchState.set(files,batch);
+      const notice=(text,error=false)=>message("rc-share-notice",text,error?"error":"");
+      const pad=n=>String(n).padStart(2,"0");
+      function checkSaved() {
+        batch.check=true;
+        done.hidden=false;
+        send.textContent="再次分享";
+        send.className="secondary-btn";
+        notice("請先在 OneDrive 核對全部 "+files.length+" 張與檔名。RC 無法自動確認是否存好。");
+      }
+      const copies=new Map();
+      function updateNames() {
+        batch.first=start.value;
+        done.hidden=details.hidden=send.disabled=true;
+        send.onclick=null;
+        send.className="primary-btn";
+        send.textContent="分享至 OneDrive";
+        details.lastElementChild.replaceChildren();
+        notice("");
+        if (!files.length) return;
+        const first=Number(start.value);
+        if (!/^\d+$/.test(start.value) || first<1 || first+files.length>999999)
+          return notice("請輸入有效的起始編號，從 1 開始。",true);
+        if (!/^WH-\d+$/i.test(record.id)) return notice("單號格式不符，請先確認異常單。",true);
+        const named=files.map((src,i)=>new File([copies.get(src)],record.id+"_"+pad(first+i)+".jpg",{type:"image/jpeg"}));
+        details.hidden=false;
+        details.firstElementChild.textContent=named[0].name+(named.length>1?" 至 "+pad(first+named.length-1)+".jpg":"")+" · 逐張下載";
+        named.forEach((file,i)=>{
+          const link=element("a","下載 "+file.name);
+          link.download=file.name;
+          link.href=files[i];
+          link.onclick=checkSaved;
+          details.lastElementChild.append(link);
+        });
+        if (batch.check) checkSaved();
+        if (!canShareFiles(named)) {
+          details.open=true;
+          if (!batch.check) notice(named.length>1 && canShareFiles(named.slice(0,1))
+            ?"此裝置無法整批分享。可逐張下載，或改選一張再分享。"
+            :"請在 iPhone 的 Safari 開啟 RC，或先下載 JPG 再自行存入 OneDrive。");
+          return;
+        }
+        send.disabled=false;
+        send.onclick=async()=>{
+          if (busy || send.disabled) return;
+          setBusy(true);
+          try {
+            // iOS requires share() in this tap, with no intervening async work.
+            await navigator.share({files:named});
+            checkSaved();
+          } catch (error) {
+            notice(error.name==="AbortError"?"已取消分享。照片和編號已保留。":
+              "無法開啟分享。請用 Safari 重試，或展開檔名逐張下載。",error.name!=="AbortError");
+          } finally { setBusy(false); }
+        };
+      }
+      start.value=batch.first;
+      start.oninput=()=>{ batch.check=false; updateNames(); };
+      done.onclick=()=>{
+        if (busy || !batch.check || !files.length) return;
+        const next=Math.max(nextNumber(),Number(start.value)+files.length);
+        let stored=false;
+        try { localStorage.setItem(storageKey,String(next)); stored=true; } catch {}
+        files.length=0;
+        batch.first=start.value=String(next);
+        draw();
+        notice(stored?"本機已記錄，下批從 "+pad(next)+" 開始。":"無法記住編號。下批請手動從 "+pad(next)+" 開始。",!stored);
+      };
+      details.open=false;
+      let initial=true;
+      const draw=picker(more,files,reading=>{
+        setBusy(reading);
+        if (!initial) batch.check=false;
+        initial=false;
+        if (reading) return;
+        for (const src of copies.keys()) if (!files.includes(src)) copies.delete(src);
+        for (const src of files) if (!copies.has(src)) copies.set(src,jpegBlob(src));
+        updateNames();
+      });
     }
     function open(record, queue) {
       selected=record;
@@ -3377,9 +3504,16 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       const files=queue || pending.get(id) || [];
       pending.set(id,files);
       byId("rc-photo-title").textContent=record.machine+" · "+record.id;
-      message("rc-photo-status",bridge.photoReady?"照片會依本單已有的編號接續歸檔。":"RC 照片服務待連線，僅可在本機預覽。");
-      more.hidden=false;send.hidden=!bridge.photoReady;
+      message("rc-photo-status",bridge.photoReady?"照片會依本單已有的編號接續歸檔。":
+        (queue?"已建單。":"")+"分享時請選 OneDrive，存入 RC 專用資料夾。未完成的照片只保留在本分頁。");
+      more.hidden=send.hidden=false;
+      byId("rc-share").hidden=bridge.photoReady;
       setBusy(false);
+      if (!bridge.photoReady) {
+        shareBatch(record,files);
+        if (!dialog.open) dialog.showModal();
+        return;
+      }
       send.textContent="上傳照片";
       picker(more,files,reading=>{ setBusy(reading); send.disabled=reading || !files.length; });
       if (!dialog.open) dialog.showModal();
@@ -3420,7 +3554,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     close.onclick=()=>dialog.close();
     dialog.oncancel=event=>{ if (busy) event.preventDefault(); };
     dialog.onclose=()=>{
+      if (dialog.open) return;
       if (selected && !pending.get(key(selected))?.length) pending.delete(key(selected));
+      if (!bridge.photoReady) {
+        byId("rc-share-files").lastElementChild.replaceChildren();
+        byId("rc-share-start").oninput=byId("rc-share-done").onclick=send.onclick=null;
+      }
       selected=null; more.replaceChildren(); renderLists();
     };
     window.addEventListener("beforeunload",event=>{
@@ -3433,8 +3572,16 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       async begin() {
         if (preparing) throw Error("請等照片整理完成再送出。");
         if (!draft.length) return;
+        if (!bridge.photoReady && !canShareFiles([new File([jpegBlob(draft[0])],"photo.jpg",{type:"image/jpeg"})]))
+          throw Error("此瀏覽器無法分享照片，尚未建單。請使用 iPhone Safari，或移除照片後單獨建單。");
         setBusy(true); more.hidden=send.hidden=true;
+        byId("rc-share").hidden=true;
         byId("rc-photo-title").textContent="建立異常單";
+        if (!bridge.photoReady) {
+          message("rc-photo-status","正在建立異常單，取得單號後即可分享照片。");
+          dialog.showModal();
+          return;
+        }
         message("rc-photo-status","正在確認 RC 照片服務…");
         dialog.showModal();
         await api("preflight");
