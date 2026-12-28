@@ -35,10 +35,11 @@ for(const [width,height,initial] of [[1366,768,"MANAGER"],[390,844,"OPERATOR"]])
       calls.push(b);
       if(deny)return reply({ok:false,version:"0.9.1",code:"DENIED"});
       const manager=role==="MANAGER";
+      const orders=[{kind:"parts",pallet:"P-TEST",box:""}];
       return reply({ok:true,version:"0.9.1",user:{account:"DEMO",role,displayName:"展示人員"},canReview:manager,
         canCompletePickup:manager,stock:Array.from({length:412},(_,i)=>["P"+i,"PCS",10,"",0]),
-        sequence:0,base:null,items:[],notices:[],machines:[{machine:"JISKA1",model:"1378",orders:[],
-          shipping:{equipment:{status:"Processing"},single:{status:"Processing"}}}]});
+        sequence:0,base:null,items:[],notices:[],machines:[{machine:"JISKA1",model:"1378",orders,
+          shipping:{equipment:{status:"Processing"},parts:{status:"Delivery",orders}}}]});
     });
     const frame=page.frameLocator(frameSelector),dock=page.locator(".bottom-nav");
     const reauth=()=>page.evaluate(()=>window.DS_PORTAL_BRIDGE.reauthenticate());
@@ -89,6 +90,37 @@ for(const [width,height,initial] of [[1366,768,"MANAGER"],[390,844,"OPERATOR"]])
     await enter();
     assert.equal(await search.inputValue(),"JIS");
     assert.equal(calls.filter(b=>b.action==="plan").length,1);
+    // A trial project must not inherit DS orders or contact the shared ledger.
+    const field=selector=>frame.locator(selector);
+    if(mobile)await field("#menu").click();
+    await field("#show-shipping").click();
+    const shipping=field("#content input[type=search]");
+    await shipping.fill("P-TEST");
+    await field("#content select").selectOption("Delivery");
+    const reads=calls.length;
+    await field("#switch").click();
+    await field(".project.trial").click();
+    assert.match(await field("#content").innerText(),/出貨與提貨待建檔/);
+    assert.doesNotMatch(await field("#content").innerText(),/P-TEST|JISKA1/);
+    await field("#switch").click();
+    await field(".project.existing").click();
+    assert.equal(await field("#show-shipping").getAttribute("aria-current"),"page");
+    assert.equal(await shipping.inputValue(),"P-TEST");
+    assert.equal(await field("#content select").inputValue(),"Delivery");
+    assert.equal(calls.length,reads);
+    await field("#content .rowLink").click();
+    assert.equal(await field("#resume-machine").innerText(),"JISKA1");
+    assert.equal(await field("#resume-model").innerText(),"1378");
+    assert.match(await field("#resume-parts-orders").innerText(),/P-TEST/);
+    await field("#back-to-machines").click();
+    if(!mobile){
+      await page.setViewportSize({width,height:420});
+      await page.locator("html.ds-keyboard-open").waitFor({state:"attached"});
+      await back.click();
+      await dock.waitFor();
+      await page.setViewportSize(viewport);
+      await enter();
+    }
     role=mobile?"MANAGER":"OPERATOR";
     await reauth();
     assert.equal(await page.locator(frameSelector).count(),0);
