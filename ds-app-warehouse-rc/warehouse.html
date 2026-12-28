@@ -650,6 +650,24 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 #issue-photo-form > .issue-actions { position: sticky; bottom: -18px; padding-block: 6px; background: #30264d; }
 #issue-photo-field textarea, .issue-photo-dialog textarea { width: 100%; }
 .issue-photo-actions { align-items: flex-start; }
+.rc-photos { min-width:0; padding:13px; border:1px solid #b8a5ff47; border-radius:16px; background:linear-gradient(115deg,#8163ba24,#5daec90c); }
+.rc-photos strong { color:#d3c1ff; font-size:.95rem; }
+.rc-photos .issue-actions { margin-top:10px; }
+.rc-photos button,.rc-attach button { display:inline-flex; gap:7px; align-items:center; justify-content:center; }
+.rc-photos svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linejoin:round; }
+.rc-shots { display:flex; flex-wrap:wrap; gap:8px; }
+.rc-shots:not(:empty) { margin-top:12px; }
+.rc-shots > div { position:relative; }
+.rc-shots button { width:84px; height:84px; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:12px; }
+.rc-shots img { width:100%; height:100%; object-fit:cover; }
+.rc-shots .rc-remove { position:absolute; right:-3px; top:-3px; background:#18152cf2; color:white; width:31px; height:31px; min-height:0; border-radius:50%; }
+.rc-attach { border-top:1px solid var(--line); padding-top:10px; }
+#rc-photo-dialog { width:min(510px,calc(100% - 24px)); }
+#rc-photo-dialog h3 { margin:0 0 8px; }
+#rc-photo-dialog .issue-actions { justify-content:flex-start; }
+#rc-photo-dialog .rc-confirm { justify-content:flex-end; margin-top:14px; }
+#rc-photo-status { line-height:1.55; margin:10px 0; overflow-wrap:anywhere; }
+.rc-photos [data-error=true],.rc-attach [data-error=true] { color:var(--danger,#ffafb8); }
 .issue-photo-actions a, .issue-photo-actions summary { display: inline-block; padding: 8px; }
 .issue-photo-actions summary { display: list-item; color: var(--accent); cursor: pointer; }
 .issue-photo-actions ul { margin: 0; padding-left: 20px; }
@@ -1979,6 +1997,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
               <textarea id="issue-description" name="description" rows="3" maxlength="500" required
                         placeholder="請說明發生的情況與影響"></textarea>
             </div>
+            <div id="rc-photo-field" class="rc-photos"></div>
             <div id="issue-photo-field" hidden>
               <label for="issue-photo-links">OneDrive 照片連結 <span class="optional">選填</span></label>
               <textarea id="issue-photo-links" rows="3" aria-describedby="issue-photo-hint" disabled></textarea>
@@ -2026,6 +2045,15 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
         </div>
       </section>
     </main>
+    <dialog id="rc-photo-dialog" class="issue-photo-dialog" aria-labelledby="rc-photo-title">
+      <h3 id="rc-photo-title"></h3>
+      <p id="rc-photo-status" role="status"></p>
+      <div class="rc-photos" id="rc-photo-more"></div>
+      <div class="issue-actions rc-confirm">
+        <button type="button" class="secondary-btn" id="rc-photo-close">關閉</button>
+        <button type="button" class="primary-btn" id="rc-photo-send">上傳照片</button>
+      </div>
+    </dialog>
     <dialog id="issue-cloud-photos" class="issue-photo-dialog" aria-labelledby="issue-cloud-title" aria-describedby="issue-cloud-caption">
       <div class="issue-cloud-heading">
         <h3 id="issue-cloud-title">雲端照片</h3>
@@ -3048,7 +3076,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     if (cloudDialog.open) cloudDialog.close();
   }
 
-  function showCloudGallery(images, count, key) {
+  function showCloudGallery(images, count, key, loadPhoto, request, initial=0) {
     let index = 0, start, zoomed = false;
     const stage = element("div", undefined, "issue-cloud-stage");
     const image = element("img");
@@ -3064,7 +3092,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       zoom.setAttribute("aria-pressed", String(value));
       stage.scrollTop = stage.scrollLeft = 0;
     }
-    function go(i) {
+    async function go(i) {
       if (i < 0 || i >= images.length) return;
       index = i;
       scale(false);
@@ -3072,7 +3100,23 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       next.disabled = index === images.length - 1;
       step.textContent = (index + 1) + " / " + images.length;
       image.alt = key + " 照片 " + (index + 1);
-      image.src = images[index];
+      if (loadPhoto) {
+        image.removeAttribute("src");
+        image.hidden=true;
+        zoom.disabled=true;
+        message("issue-cloud-status","正在讀取第 "+(i+1)+" 張照片…");
+        try {
+          const src=await loadPhoto(i);
+          if (request!==cloudRequest || i!==index || !cloudDialog.open) return;
+          image.src=src;
+          image.hidden=false;
+          zoom.disabled=false;
+          message("issue-cloud-status",count>1?"左右滑動可切換照片，放大後可拖曳查看。":"放大後可拖曳查看。");
+        } catch (err) {
+          if (request===cloudRequest && i===index && cloudDialog.open)
+            message("issue-cloud-status",err.message+" 請關閉後重試。","error");
+        }
+      } else image.src = images[index];
     }
     image.onerror = () => message("issue-cloud-status", "預覽圖無法顯示，請關閉後按更新。", "error");
     stage.append(image);
@@ -3099,7 +3143,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     cloudDialog.classList.add("has-preview");
     message("issue-cloud-status", images.length < count ? "本次只產生前 " + images.length + " 張預覽圖。" :
       (count > 1 ? "左右滑動可切換照片，放大後可拖曳查看。" : "放大後可拖曳查看。"));
-    go(0);
+    go(initial);
   }
 
 // Injected only into the DS test workbench. Reuse its gallery, never a OneDrive browser URL.
@@ -3166,6 +3210,245 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   byId("issue-cloud-close").addEventListener("click", closeCloudPhotos);
   window.addEventListener("pagehide", closeCloudPhotos);
   cloudDialog.addEventListener("close", () => { if (!cloudDialog.open) closeCloudPhotos(); });
+// RC only. Keep drafts in the authenticated frame, never in a URL, the ledger, or browser storage.
+  const photoDesk = (() => {
+    const dialog = byId("rc-photo-dialog"), more = byId("rc-photo-more");
+    const close = byId("rc-photo-close"), send = byId("rc-photo-send");
+    const counts = new Map(), pending = new Map();
+    let selected, busy = false, indexRequest, indexError = "";
+    const api = (op, args) => bridge.issuePhotos(account, op, args);
+    const key = r => r.machine + "/" + r.id;
+    const ticket = r => ({machine:r.machine,id:r.id});
+    const jpeg = "data:image/jpeg;base64,";
+    async function resize(file) {
+      if (file.size > 25*1024*1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+        throw Error("請選擇 25 MB 以內的相片，建議使用 JPG 或 PNG。");
+      const reader = new FileReader();
+      const src = await new Promise((resolve,reject)=>{
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(Error("照片讀取失敗。"));
+        reader.readAsDataURL(file);
+      });
+      const image = new Image();
+      image.src = src;
+      try { await image.decode(); } catch { throw Error("這個瀏覽器無法解碼照片，請改用 JPG 或 PNG。"); }
+      const canvas = element("canvas");
+      const scale = Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth*scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight*scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for (const quality of [.88,.78,.65,.52]) {
+        const url = canvas.toDataURL("image/jpeg", quality);
+        if (url.startsWith(jpeg) && url.length<=2000000) return url;
+      }
+      throw Error("圖片太大，請改選較小的照片。");
+    }
+    function picker(host, queue, update) {
+      const tools = element("div",undefined,"issue-actions");
+      const strip = element("div",undefined,"rc-shots"), note = element("p","","field-hint");
+      const buttons = [];
+      note.setAttribute("role","status");
+      let reading = false;
+      function draw() {
+        buttons.forEach(b=>b.disabled=reading || queue.length>=12);
+        strip.replaceChildren(...queue.map((src,i)=>{
+          const tile=element("div");
+          const btn=action("",()=>{
+            closeCloudPhotos();
+            byId("issue-cloud-title").textContent="待傳照片 · "+queue.length+" 張";
+            byId("issue-cloud-caption").textContent="本機預覽 · 尚未上傳";
+            cloudDialog.showModal();
+            showCloudGallery(queue,queue.length,"待傳",null,null,i);
+          });
+          const remove=action("×",()=>{ queue.splice(i,1); draw(); },"rc-remove");
+          const image = element("img");
+          image.src=src; image.alt="";
+          btn.setAttribute("aria-label","預覽待傳照片 "+(i+1));
+          remove.setAttribute("aria-label","移除待傳照片 "+(i+1));
+          btn.disabled=remove.disabled=reading;
+          btn.append(image);
+          tile.append(btn,remove);
+          return tile;
+        }));
+        note.dataset.error="false";
+        note.textContent=reading?"正在整理照片…":queue.length?"已選 "+queue.length+" 張 · 點圖預覽，點 × 移除。":"每批最多 12 張，轉為 JPG 副本上傳，手機原檔不變。";
+        update(reading);
+      }
+      function choose(camera, label, path) {
+        const input = element("input");
+        input.type="file"; input.accept="image/*"; input.hidden=true;
+        if (camera) input.setAttribute("capture","environment");
+        else input.multiple=true;
+        const button = action(label,()=>input.click());
+        const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+        svg.setAttribute("viewBox","0 0 24 24");
+        svg.setAttribute("aria-hidden","true");
+        const shape=document.createElementNS(svg.namespaceURI,"path");
+        shape.setAttribute("d",path); svg.append(shape); button.prepend(svg);
+        buttons.push(button);
+        input.onchange=async()=>{
+          const files=Array.from(input.files); input.value="";
+          if (reading || !files.length) return;
+          reading=true; draw();
+          let error="";
+          try {
+            if (files.length+queue.length>12) throw Error("每批最多 12 張，請減少張數後重新選取。");
+            for (const file of files) {
+              const url=await resize(file);
+              if (!queue.includes(url)) queue.push(url);
+            }
+          } catch (err) { error=err.message; }
+          finally { reading=false; draw(); }
+          if (error) {
+            note.dataset.error="true";
+            note.textContent=error+" 已選 "+queue.length+" 張，請確認縮圖再送出。";
+          }
+        };
+        tools.append(button,input);
+      }
+      choose(true,"拍照","M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0");
+      choose(false,"選擇照片","M3 4h18v16H3z M3 17l6-6 5 5 3-3 4 4 M17 9a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0");
+      host.replaceChildren(element("strong","異常照片 · OneDrive"),tools,strip,note);
+      draw();
+      return draw;
+    }
+    const draft=[];
+    let preparing=false;
+    const repaint=picker(byId("rc-photo-field"),draft,reading=>{ preparing=reading; });
+    if (!bridge.photoReady) byId("rc-photo-field").append(element("p","RC 照片服務待連線。可先試選照片，未連線時不會送出含照片的異常單。","field-hint"));
+
+    function refreshCounts() {
+      if (!bridge.photoReady) return Promise.reject(Error("RC 照片服務尚未連線。"));
+      if (indexRequest) return indexRequest;
+      indexRequest=api("index").then(result=>{
+        if (!Array.isArray(result.photos)) throw Error("無法確認照片張數。");
+        for (const r of result.photos) {
+          if (Number.isSafeInteger(r.count) && r.count>=0)
+            counts.set(key(r),Math.max(counts.get(key(r)) || 0,r.count));
+        }
+        indexError="";
+      }).catch(err=>{ indexError=err.message; throw err; })
+        .finally(()=>{indexRequest=null; renderLists();});
+      return indexRequest;
+    }
+    function checkVisible() {
+      if (bridge.photoReady && snapshot.items.length &&
+        ((!byId("issue-view").hidden && activeTab!=="workbench") ||
+          (resumeMachine && byId("resume-issues").getClientRects().length)))
+        void refreshCounts().catch(()=>{});
+    }
+    function view(record, count) {
+      if (cloudDialog.open) return;
+      closeCloudPhotos();
+      const req=new AbortController();
+      cloudRequest=req;
+      byId("issue-cloud-title").textContent="異常照片 · "+count+" 張";
+      byId("issue-cloud-caption").textContent=record.machine+" · "+record.id;
+      cloudDialog.showModal();
+      showCloudGallery(new Array(count),count,key(record), async i=>{
+        const data=await api("preview",{...ticket(record),number:i+1});
+        if (data.id!==record.id || data.number!==i+1 || typeof data.image!=="string" ||
+            data.image.length>2000000 || !/^\/9j\/[A-Za-z0-9+/]+=*$/.test(data.image))
+          throw Error("照片資料不符，請重新整理異常單。");
+        return jpeg+data.image;
+      }, req);
+    }
+    function controls(record) {
+      const row=element("div",undefined,"issue-actions rc-attach");
+      const id=key(record), count=counts.get(id), retry=pending.get(id)?.length;
+      if (count) row.append(action("查看照片 · "+count+" 張",()=>view(record,count),"secondary-btn issue-cloud-open"));
+      else if (count===0) row.append(element("span","尚無照片","machine-note"));
+      const add=action(retry?"待傳 "+retry+" 張 · 重試":"補照片",()=>open(record));
+      row.append(add);
+      if (!bridge.photoReady || indexError) row.append(element("span",indexError || "RC 照片服務待連線","field-hint"));
+      return row;
+    }
+    function setBusy(value) {
+      busy=value;
+      close.disabled=send.disabled=value;
+      more.inert=value;
+    }
+    function open(record, queue) {
+      selected=record;
+      const id=key(record);
+      const files=queue || pending.get(id) || [];
+      pending.set(id,files);
+      byId("rc-photo-title").textContent=record.machine+" · "+record.id;
+      message("rc-photo-status",bridge.photoReady?"照片會依本單已有的編號接續歸檔。":"RC 照片服務待連線，僅可在本機預覽。");
+      more.hidden=false;send.hidden=!bridge.photoReady;
+      setBusy(false);
+      send.textContent="上傳照片";
+      picker(more,files,reading=>{ setBusy(reading); send.disabled=reading || !files.length; });
+      if (!dialog.open) dialog.showModal();
+      if (queue) return upload();
+    }
+    async function upload() {
+      if (busy || !selected || !bridge.photoReady) return;
+      const id=key(selected), files=pending.get(id);
+      if (!files?.length) return;
+      setBusy(true);
+      more.hidden=true;
+      let receipt;
+      try {
+        const total=files.length;
+        while (files.length) {
+          message("rc-photo-status","正在上傳 "+(total-files.length+1)+" / "+total+" 張，請勿關閉視窗。");
+          receipt=await api("upload",{...ticket(selected),image:files[0].slice(jpeg.length)});
+          if (receipt.id!==selected.id || !Number.isSafeInteger(receipt.count) ||
+            !Number.isSafeInteger(receipt.number) || receipt.number<1 || receipt.number>receipt.count)
+            throw Error("未收到正確的上傳回覆。");
+          files.shift();
+          counts.set(id,Math.max(counts.get(id)||0,receipt.count));
+        }
+        message("rc-photo-status","本單已歸檔 "+counts.get(id)+" 張 · "+receipt.name,"success");
+        pending.delete(id);
+        more.replaceChildren();
+        send.hidden=true;
+      } catch (err) {
+        message("rc-photo-status",err.message+" 還有 "+files.length+" 張待確認，請重試。單據已存在，不必重新建單。","error");
+        send.textContent="重試待傳照片";
+        more.hidden=false;
+        picker(more,files,reading=>{setBusy(reading);send.disabled=reading || !files.length;});
+      } finally {
+        setBusy(false); renderLists();
+      }
+    }
+    send.onclick=upload;
+    close.onclick=()=>dialog.close();
+    dialog.oncancel=event=>{ if (busy) event.preventDefault(); };
+    dialog.onclose=()=>{
+      if (selected && !pending.get(key(selected))?.length) pending.delete(key(selected));
+      selected=null; more.replaceChildren(); renderLists();
+    };
+    window.addEventListener("beforeunload",event=>{
+      if (draft.length || Array.from(pending.values()).some(files=>files.length)) {
+        event.preventDefault(); event.returnValue="";
+      }
+    });
+    return {
+      controls,checkVisible,
+      async begin() {
+        if (preparing) throw Error("請等照片整理完成再送出。");
+        if (!draft.length) return;
+        setBusy(true); more.hidden=send.hidden=true;
+        byId("rc-photo-title").textContent="建立異常單";
+        message("rc-photo-status","正在確認 RC 照片服務…");
+        dialog.showModal();
+        await api("preflight");
+        message("rc-photo-status","正在建立異常單，取得單號後自動上傳。");
+      },
+      cancel(){ if (dialog.open) { setBusy(false); dialog.close(); } },
+      saved(record) {
+        if (!draft.length) return;
+        const files=draft.splice(0); repaint();
+        return open(record,files);
+      }
+    };
+  })();
+
   function issueCard(record, scope) {
     const article = element("article", undefined, "issue-result");
     const cloudOnly = scope === "cloud";
@@ -3201,6 +3484,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       facts.append(field);
     }
     article.append(header, description, facts);
+    if (!cloudOnly) article.append(photoDesk.controls(record));
 
     if (record.reviewedAt) {
       article.append(element("p", [labels[record.status], formatTime(record.reviewedAt), record.reviewedBy].join(" · "), "machine-note"));
@@ -3277,6 +3561,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         snapshot = { items, canReview, notices, scan };
         renderLists();
         hasIssueSnapshot = true;
+        photoDesk.checkVisible();
         void systemReminders();
         return true;
       } catch {
@@ -3327,6 +3612,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
+  let reportAttempt;
   async function report(event) {
     event.preventDefault();
     const submit = byId("issue-submit");
@@ -3347,13 +3633,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     submit.disabled = true;
     message("issue-report-status", "正在建立異常單…");
     try {
-      if (photoEnabled && fields.type === "部品NG") {
-        Object.assign(fields, dafuIssueAttachments({
-          photoLinks: parseDafuOneDriveLinks(photoField.value),
-          photoFolderLinks: parseDafuOneDriveLinks(photoFolderField.value),
-        }));
-      }
-      const record = await bridge.saveDafuIssue(account, { ...fields, barcode: code(fields.barcode), machine: machine.machine });
+      await photoDesk.begin();
+      const payload = { ...fields, barcode:code(fields.barcode), machine:machine.machine };
+      const fingerprint = JSON.stringify(payload);
+      if (reportAttempt?.fingerprint !== fingerprint) reportAttempt = {fingerprint, id:crypto.randomUUID()};
+      const record = await bridge.saveDafuIssue(account, payload, reportAttempt.id);
+      if (!record?.id || record.machine!==machine.machine) throw Error("請先從異常單清單確認建單結果。");
+      reportAttempt=null;
       form.reset();
       updatePhotoField();
       resetBarcodeLookup();
@@ -3361,7 +3647,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       message("issue-report-status", "已建立 " + record.id + "，待審核。", "success");
       if (shared?.role() === "report") void refreshIssueListAfterEdit("issue-report-status");
       else void refresh();
+      await photoDesk.saved(record);
     } catch (error) {
+      photoDesk.cancel();
       message("issue-report-status", error.message || "建立異常單失敗，請重試。", "error");
     } finally {
       submit.disabled = false;
