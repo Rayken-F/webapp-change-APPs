@@ -6,7 +6,18 @@ export function install(host){
       #fieldBox[hidden],#fieldBox [hidden],#fieldBox:not([hidden]) + #moreGrid.no-other-tools{display:none!important}
       #appShell.module-mode.warehouse-mode .bottom-nav{display:none!important}
       #appShell.module-mode.warehouse-mode .main-view{bottom:0!important}
-      #appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{height:100%!important}
+      #appShell.module-mode.warehouse-mode{max-height:100dvh!important}
+      #appShell.module-mode.warehouse-mode #moduleFrameHost [data-module-key="dafu"]{
+        height:100%!important;
+        background:radial-gradient(ellipse at 16% 10%,#352655,transparent 62%),#18162e;
+      }
+      /* A shorter desktop window can trip the virtual keyboard guard. */
+      @media(hover:hover) and (pointer:fine){
+        html.ds-keyboard-open #appShell.warehouse-mode .ds-module-context-bar,
+        html.ds-keyboard-open #appShell:not(.module-mode):has(#moreModule:not(.hidden) #fieldBox) .bottom-nav{
+          visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:none!important
+        }
+      }
       #fieldBox{margin:12px 0 20px}
 #openField{width:100%;display:flex;align-items:center;gap:18px;background:linear-gradient(115deg,#50398cde,#31286ccb 60%,#293972db);border:1px solid #b8a8ff5c;box-shadow:inset 0 1px 0 #ede9ff22;transition:border-color .18s}
 #openField svg{width:46px;flex:none;color:#d4c1ff}
@@ -146,7 +157,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse-091/warehouse.html?v=091-supplement1&ds_shell=1";
+  const MODULE="./warehouse-091/warehouse.html?v=091-projects05-ds1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
