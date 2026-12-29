@@ -6,6 +6,8 @@ function createWarehouse(host) {
   const cfg = window.DS_PORTAL_CONFIG;
   const PHOTO_DEPLOYMENT = "";
   const PHOTO_SERVICE = "rc-photo-1";
+  const PREVIEW_DEPLOYMENT = "";
+  const PREVIEW_SERVICE = "rc-preview-1";
   const $ = id => document.getElementById(id);
   const messages = {
     DENIED:"帳號未啟用或未開放倉管權限。請確認權限表的 Y 欄。",
@@ -24,6 +26,9 @@ function createWarehouse(host) {
     PHOTO_MISSING:"OneDrive 上找不到這張照片，請洽管理員。",
     PHOTO_INPUT:"照片無法讀取，請改選其他照片。",
     PHOTO_SERVICE:"照片服務暫時無法使用，請稍後重試。",
+    PREVIEW_OFFLINE:"RC 預覽服務尚未完成設定。",
+    PREVIEW_CONFLICT:"這個編號已有不同的預覽圖，未覆蓋。請先核對 OneDrive 檔名。",
+    PREVIEW_MISSING:"未找到這張預覽圖，請更新異常單。",
     COPY_UNAVAILABLE:"無法讀取倉儲測試副本，請確認後端的讀取權限。",
     COPY_HEADER:"測試副本的分頁或欄位已變更，請聯絡管理員。",
     COPY_DATA:"測試副本的筆數或資料格式不符，請聯絡管理員。",
@@ -71,7 +76,8 @@ function createWarehouse(host) {
     requests.add(controller);
     const timeout = setTimeout(()=>controller.abort(),photo?90000:45000);
     try {
-      const endpoint = photo ? "https://script.google.com/macros/s/"+PHOTO_DEPLOYMENT+"/exec" : url;
+      const drive=photo===PREVIEW_SERVICE;
+      const endpoint = photo ? "https://script.google.com/macros/s/"+(drive?PREVIEW_DEPLOYMENT:PHOTO_DEPLOYMENT)+"/exec" : url;
       const response = await fetch(endpoint, {
         method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
         body:JSON.stringify({...args,action,version:VERSION,session_token:s.token}),
@@ -79,8 +85,12 @@ function createWarehouse(host) {
       });
       if (!response.ok) throw failure(photo?"PHOTO_SERVICE":"BACKEND");
       const data = await response.json();
-      if (photo && data?.service!==PHOTO_SERVICE) throw failure("PHOTO_SERVICE");
+      if (photo && data?.service!==(drive?PREVIEW_SERVICE:PHOTO_SERVICE)) throw failure("PHOTO_SERVICE");
       if (data?.version !== VERSION) throw failure("INVALID");
+      if (drive && data.ok!==true) {
+        const codes={PHOTO_AUTH:"PREVIEW_OFFLINE",PHOTO_CONFLICT:"PREVIEW_CONFLICT",PHOTO_MISSING:"PREVIEW_MISSING"};
+        throw failure(Object.hasOwn(codes,data.code)?codes[data.code]:data.code);
+      }
       if (data.ok !== true) throw Object.assign(failure(data.code),{badRow:data.badRow});
       const user=data.user;
       if (!user || typeof user.account !== "string" || !user.account.trim() ||
@@ -383,6 +393,17 @@ function createWarehouse(host) {
         return read(account,"list",force);
       },
       photoReady:!!PHOTO_DEPLOYMENT,
+      previewReady:!!PREVIEW_DEPLOYMENT,
+      async drivePreviews(account,op,args={}) {
+        if (!active() || s.account!==account) throw failure("SESSION");
+        if (!PREVIEW_DEPLOYMENT || !["index","preview","save"].includes(op)) throw failure("PREVIEW_OFFLINE");
+        try {
+          return await query(s,op,{...args,service:PREVIEW_SERVICE,project:"dafu-f18p9-s1",account,role:s.role},PREVIEW_SERVICE);
+        } catch (error) {
+          if (active() && invalidSession(error)) failed(s,error);
+          throw error;
+        }
+      },
       async issuePhotos(account,op,args={}) {
         if(!active() || s.account!==account) throw failure("SESSION");
         if(!PHOTO_DEPLOYMENT || !["index","preflight","upload","preview"].includes(op)) throw failure("PHOTO_AUTH");

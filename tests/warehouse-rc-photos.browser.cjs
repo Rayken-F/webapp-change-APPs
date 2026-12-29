@@ -33,7 +33,8 @@ for(const mode of ["manual","native","connected"])test("RC photo workflow "+mode
       const file=path.join(root,u.pathname,u.pathname.endsWith("/")?"index.html":"");
       if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
       if(u.pathname===rc+"warehouse.js")return route.fulfill({contentType:"application/javascript",
-        body:fs.readFileSync(file,"utf8").replace(/const PHOTO_DEPLOYMENT = "[^"]*"/,
+        body:fs.readFileSync(file,"utf8").replace(/const PREVIEW_DEPLOYMENT = "[^"]*"/,'const PREVIEW_DEPLOYMENT = ""')
+          .replace(/const PHOTO_DEPLOYMENT = "[^"]*"/,
           'const PHOTO_DEPLOYMENT = "'+(connected?endpoint:"")+'"')});
       return route.fulfill({path:file});
     }
@@ -118,7 +119,7 @@ for(const mode of ["manual","native","connected"])test("RC photo workflow "+mode
     const send=l("#rc-photo-send"),done=l("#rc-share-done"),start=l("#rc-share-start");
     const shares=()=>send.evaluate(()=>window.shares);
     const notice=text=>l("#rc-share-notice").filter({hasText:text}).waitFor();
-    const open=()=>l("#issue-record-list .rc-attach button").click();
+    const open=()=>l("#issue-record-list .rc-attach button:not(.rc-import,.rc-thumb)").click();
     await send.waitFor();
     assert.deepEqual(await shares(),[]);
     assert.equal(records.length,1);
@@ -154,7 +155,7 @@ for(const mode of ["manual","native","connected"])test("RC photo workflow "+mode
     await l("#rc-photo-close").click();
     await open();
     if(process.env.RC_SHOTS) await page.screenshot({path:path.join(process.env.RC_SHOTS,"RC-check.png")});
-    await done.click();
+    await done.click();await done.waitFor({state:"hidden"});
     assert.equal(await start.inputValue(),"3");
     assert.equal(await l("#rc-photo-more img").count(),0);
     await l("#rc-photo-close").click();
@@ -169,7 +170,7 @@ for(const mode of ["manual","native","connected"])test("RC photo workflow "+mode
     assert.deepEqual((await shares()).at(-1).names,["WH-000001_12.jpg"]);
     assert.ok(await send.evaluate(()=>![...Object.values(localStorage),...Object.values(sessionStorage)]
       .some(value=>/data:image|\/9j\//.test(value))));
-    await done.click();
+    await done.click();await done.waitFor({state:"hidden"});
     await page.setViewportSize({width:320,height:568});
     await send.evaluate(()=>window.single=true);
     await l("#rc-photo-more input[multiple]").setInputFiles([file,await sample("#6341a6")]);
