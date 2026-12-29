@@ -662,6 +662,16 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 .rc-shots img { width:100%; height:100%; object-fit:cover; }
 .rc-shots .rc-remove { position:absolute; right:-3px; top:-3px; background:#18152cf2; color:white; width:31px; height:31px; min-height:0; border-radius:50%; }
 .rc-attach { border-top:1px solid var(--line); padding-top:10px; }
+.rc-history { flex:1 0 100%; min-width:0; color:#d3c1ff; font-size:.9rem; overflow-wrap:anywhere; }
+.rc-history .rc-shots { gap:6px; }
+.rc-history .rc-shots .rc-thumb { position:relative; width:clamp(60px,19vw,100px); height:clamp(60px,19vw,100px); }
+.rc-thumb span { position:absolute; inset:0; display:grid; place-items:center; background:#140f2b97; color:white; font-weight:800; }
+#rc-import-dialog h3 { margin:0; }
+#rc-import-info { line-height:1.55; overflow-wrap:anywhere; }
+#rc-import-strip { margin-bottom:12px; }
+#rc-import-strip figure { margin:0; text-align:center; font-size:.8rem; color:var(--accent); }
+#rc-import-strip img { display:block; width:74px; height:74px; border-radius:12px; }
+#rc-import-save { padding:10px 16px; min-height:44px; }
 #rc-photo-dialog { width:min(510px,calc(100% - 24px)); }
 #rc-photo-dialog h3 { margin:0 0 8px; }
 #rc-photo-dialog .issue-actions { justify-content:flex-start; }
@@ -2054,6 +2064,15 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
         </div>
       </section>
     </main>
+    <dialog id="rc-import-dialog" class="issue-photo-dialog" aria-labelledby="rc-import-title">
+      <h3 id="rc-import-title"></h3>
+      <p id="rc-import-info" role="status"></p>
+      <div id="rc-import-strip" class="rc-shots"></div>
+      <div class="issue-actions">
+        <button id="rc-import-close" type="button" class="secondary-btn">關閉</button>
+        <button id="rc-import-save" type="button" class="primary-btn">儲存預覽圖</button>
+      </div>
+    </dialog>
     <dialog id="rc-photo-dialog" class="issue-photo-dialog" aria-labelledby="rc-photo-title">
       <h3 id="rc-photo-title"></h3>
       <p id="rc-photo-status" role="status"></p>
@@ -2210,6 +2229,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   </div>
   </div>
 <script src="./projects.js?v=091-projects05-shipping1"></script>
+<script src="./previews.js?v=091-projects05-preview1"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -3241,7 +3261,22 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const key = r => r.machine + "/" + r.id;
     const ticket = r => ({machine:r.machine,id:r.id});
     const jpeg = "data:image/jpeg;base64,";
-    async function resize(file) {
+    // A canvas encoder can add its own EXIF. Keep all APP1/IPTC/comment segments out of Drive.
+    function previewURL(url) {
+      const raw=atob(url.slice(jpeg.length));
+      let out=raw.slice(0,2);
+      for (let i=2;i+4<raw.length;) {
+        const marker=raw.charCodeAt(i+1);
+        if (raw.charCodeAt(i)!==255) break;
+        if (marker===218) return jpeg+btoa(out+raw.slice(i));
+        const len=(raw.charCodeAt(i+2)<<8)+raw.charCodeAt(i+3);
+        if (len<2 || i+2+len>=raw.length) break;
+        if (![225,237,254].includes(marker)) out+=raw.slice(i,i+2+len);
+        i+=2+len;
+      }
+      throw Error("無法產生 JPG 預覽圖，請改選其他照片。");
+    }
+    async function resize(file,preview=false) {
       if (file.size > 25*1024*1024 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
         throw Error("請選擇 25 MB 以內的相片，建議使用 JPG 或 PNG。");
       const reader = new FileReader();
@@ -3254,18 +3289,18 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       image.src = src;
       try { await image.decode(); } catch { throw Error("這個瀏覽器無法解碼照片，請改用 JPG 或 PNG。"); }
       const canvas = element("canvas");
-      const scale = Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight));
+      const scale = Math.min(1,(preview?960:2048)/Math.max(image.naturalWidth,image.naturalHeight));
       canvas.width = Math.max(1, Math.round(image.naturalWidth*scale));
       canvas.height = Math.max(1, Math.round(image.naturalHeight*scale));
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "white";
       ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(image,0,0,canvas.width,canvas.height);
-      for (const quality of [.88,.78,.65,.52]) {
+      for (const quality of (preview?[.82,.70,.55,.40,.30]:[.88,.78,.65,.52])) {
         const url = canvas.toDataURL("image/jpeg", quality);
-        if (url.startsWith(jpeg) && url.length<=2000000) {
+        if (url.startsWith(jpeg) && url.length<=(preview?320000:2000000)) {
           canvas.width=canvas.height=0;
-          return url;
+          return preview?previewURL(url):url;
         }
       }
       throw Error("圖片太大，請改選較小的照片。");
@@ -3339,6 +3374,18 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       draw();
       return draw;
     }
+    const previews=window.createRCPreviews({
+      bridge,account,byId,element,action,resize,render:renderLists,
+      show(record,nums,i,load) {
+        if (cloudDialog.open) return;
+        closeCloudPhotos();
+        const request=cloudRequest=new AbortController();
+        byId("issue-cloud-title").textContent=record.id+" · "+nums.length+" 張";
+        byId("issue-cloud-caption").textContent=record.machine+" · "+(bridge.previewReady?"Google Drive 預覽圖":"本頁預覽");
+        cloudDialog.showModal();
+        showCloudGallery(new Array(nums.length),nums.length,key(record),load,request,i);
+      }
+    });
     const draft=[];
     let preparing=false;
     const repaint=picker(byId("rc-photo-field"),draft,reading=>{ preparing=reading; });
@@ -3359,10 +3406,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       return indexRequest;
     }
     function checkVisible() {
-      if (bridge.photoReady && snapshot.items.length &&
+      if (snapshot.items.length &&
         ((!byId("issue-view").hidden && activeTab!=="workbench") ||
-          (resumeMachine && byId("resume-issues").getClientRects().length)))
-        void refreshCounts().catch(()=>{});
+          (resumeMachine && byId("resume-issues").getClientRects().length))) {
+        if (bridge.photoReady) void refreshCounts().catch(()=>{});
+        else void previews.refresh(snapshot.items);
+      }
     }
     function view(record, count) {
       if (cloudDialog.open) return;
@@ -3387,7 +3436,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       else if (count===0) row.append(element("span","尚無照片","machine-note"));
       const add=action(retry?"待傳 "+retry+" 張 · "+(bridge.photoReady?"重試":"繼續"):"補照片",()=>open(record));
       row.append(add);
-      if (!bridge.photoReady || indexError) row.append(element("span",indexError || "OneDrive · 手機分享","field-hint"));
+      if (!bridge.photoReady) previews.controls(record,row,add);
+      else if (indexError) row.append(element("span",indexError,"field-hint"));
       return row;
     }
     function setBusy(value) {
@@ -3409,13 +3459,14 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
     function shareBatch(record,files) {
       const start=byId("rc-share-start"), details=byId("rc-share-files"), done=byId("rc-share-done");
+      if (previews.cloud) byId("rc-share-help").textContent="依已讀取的預覽圖與本機紀錄接號。分享前請核對 OneDrive 最後一張的編號，避免重名。";
       const storageKey="ds-rc-photo-next:"+JSON.stringify([account,key(record)]);
       function nextNumber() {
         try {
           const n=Number(localStorage.getItem(storageKey));
-          if (Number.isInteger(n) && n>0 && n<=999999) return n;
+          if (Number.isInteger(n) && n>0 && n<=999999) return Math.max(n,previews.next(record));
         } catch {}
-        return 1;
+        return previews.next(record);
       }
       const batch=batchState.get(files) || {first:String(nextNumber())};
       batchState.set(files,batch);
@@ -3426,11 +3477,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         done.hidden=false;
         send.textContent="再次分享";
         send.className="secondary-btn";
-        notice("請先在 OneDrive 核對全部 "+files.length+" 張與檔名。RC 無法自動確認是否存好。");
+        notice("請先在 OneDrive 核對全部 "+files.length+" 張與檔名。RC 無法自動確認是否存好。"+
+          (previews.cloud?"核對後會將預覽圖存至私人 Google Drive。":"預覽圖僅保留在本分頁。"));
       }
       const copies=new Map();
       function updateNames() {
         batch.first=start.value;
+        done.textContent="已核對整批，完成並接號";
         done.hidden=details.hidden=send.disabled=true;
         send.onclick=null;
         send.className="primary-btn";
@@ -3439,7 +3492,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         notice("");
         if (!files.length) return;
         const first=Number(start.value);
-        if (!/^\d+$/.test(start.value) || first<1 || first+files.length>999999)
+        if (!/^\d+$/.test(start.value) || first<1 || first+files.length-1>999999)
           return notice("請輸入有效的起始編號，從 1 開始。",true);
         if (!/^WH-\d+$/i.test(record.id)) return notice("單號格式不符，請先確認異常單。",true);
         const named=files.map((src,i)=>new File([copies.get(src)],record.id+"_"+pad(first+i)+".jpg",{type:"image/jpeg"}));
@@ -3476,15 +3529,29 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       }
       start.value=batch.first;
       start.oninput=()=>{ batch.check=false; updateNames(); };
-      done.onclick=()=>{
+      done.onclick=async()=>{
         if (busy || !batch.check || !files.length) return;
+        setBusy(true);
+        try {
+          const rows=[];
+          for (const src of files) {
+            const blob=copies.get(src);
+            rows.push({number:Number(start.value)+rows.length,url:await resize(blob,true)});
+          }
+          await previews.save(record,rows,notice);
+        } catch (err) {
+          notice(err.message+" 已保留照片，請重試儲存預覽圖，不必重新分享原圖。",true);
+          done.textContent="重試儲存預覽圖";
+          return;
+        } finally { setBusy(false); }
+        done.textContent="已核對整批，完成並接號";
         const next=Math.max(nextNumber(),Number(start.value)+files.length);
         let stored=false;
         try { localStorage.setItem(storageKey,String(next)); stored=true; } catch {}
         files.length=0;
         batch.first=start.value=String(next);
         draw();
-        notice(stored?"本機已記錄，下批從 "+pad(next)+" 開始。":"無法記住編號。下批請手動從 "+pad(next)+" 開始。",!stored);
+        notice((previews.cloud?"已儲存預覽圖。":"預覽圖僅限本頁。")+(stored?"本機已記錄，下批從 "+pad(next)+" 開始。":"無法記住編號。下批請手動從 "+pad(next)+" 開始。"),!stored);
       };
       details.open=false;
       let initial=true;
@@ -3568,7 +3635,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       }
     });
     return {
-      controls,checkVisible,
+      controls,checkVisible,resetCards:previews.resetCards,
       async begin() {
         if (preparing) throw Error("請等照片整理完成再送出。");
         if (!draft.length) return;
@@ -3685,6 +3752,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   }
 
   function renderLists() {
+    photoDesk.resetCards();
     byId("issue-tab-review").hidden = !snapshot.canReview;
     if (!snapshot.canReview && activeTab === "review") selectTab("records");
     renderUnreadCounts();
