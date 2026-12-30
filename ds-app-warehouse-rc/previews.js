@@ -226,12 +226,16 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
   }
   // Only a batch ID and its minimum survive a refresh in this tab. Never store JPEGs.
   // Include the ordered content, account and exact ledger incarnation in the key.
-  async function reserve(r,files,minimum,state) {
+  async function reserve(r,files,minimum,state,current,onIdentified) {
     const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
     const hash=data=>crypto.subtle.digest("SHA-256",new TextEncoder().encode(data)).then(hex);
     const parts=[account,role,key(r)];
-    for (const src of files) parts.push(await hash(src));
+    for (const src of files) {
+      if (!current()) return;
+      parts.push(await hash(src));
+    }
     const storage="ds-rc-hold:"+await hash(JSON.stringify(parts));
+    if (!current()) return;
     if (!signedIn()) throw Error("請重新登入後再試。");
     if (state.storage!==storage) {
       let saved;
@@ -246,9 +250,15 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
       state.remember=()=>{
         try { sessionStorage.setItem(storage,JSON.stringify({batch:state.batch,minimum:state.minimum,check:state.check})); } catch {}
       };
-      state.finish=()=>{try { sessionStorage.removeItem(storage); } catch {}};
+      state.finish=()=>{
+        try {
+          if (JSON.parse(sessionStorage.getItem(storage))?.batch===state.batch)
+            sessionStorage.removeItem(storage);
+        } catch {}
+      };
       state.remember();
     }
+    onIdentified();
     const data=await call("reserve",{...identity(r),batch:state.batch,minimum:state.minimum,count:files.length});
     if (!signedIn() || !matches(r,data) || data.batch!==state.batch || data.count!==files.length ||
         !valid(data.first) || data.first<state.minimum || !valid(data.first+data.count-1))

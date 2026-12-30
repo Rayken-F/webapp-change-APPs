@@ -3584,7 +3584,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       const pad=n=>String(n).padStart(2,"0");
       const reset=byId("rc-share-reset");
       reset.onclick=()=>{
-        if (busy || !confirm("放棄這批待傳照片？已存檔案會保留，預留編號不再使用。")) return;
+        if (busy || reset.disabled || !confirm("放棄這批待傳照片？已存檔案會保留，預留編號不再使用。")) return;
         hold?.finish?.();
         files.length=0;
         done.hidden=true;
@@ -3600,6 +3600,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         if (!previews.cloud) return updateNames();
         start.readOnly=!!files.length;
         reset.hidden=!files.length;
+        reset.disabled=false;
         done.hidden=details.hidden=send.disabled=true;
         details.lastElementChild.replaceChildren();
         send.onclick=null;
@@ -3615,9 +3616,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
           hold=batch.hold={minimum:Number(start.value),manualFloor:batch.manualFloor,snapshot:files.slice()};
         }
         const pending=hold;
+        // Before the file fingerprints are known we cannot forget the correct
+        // batch on this tab. Re-enable abandonment before the network wait.
+        reset.disabled=true;
         notice("正在預留 "+files.length+" 個編號…");
         try {
-          const first=await previews.reserve(record,files.slice(),pending.minimum,pending);
+          const first=await previews.reserve(record,files.slice(),pending.minimum,pending,
+            current,()=>{reset.disabled=false;});
           if (!current()) return;
           start.value=String(first);
           batch.check=pending.check;
@@ -3626,6 +3631,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
           updateNames();
         } catch(err) {
           if (!current()) return;
+          reset.disabled=false;
           notice(err.message+" 未開放分享，請重試取號。",true);
           send.textContent="重試取號";
           send.disabled=false;
