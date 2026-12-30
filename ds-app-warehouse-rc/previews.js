@@ -236,7 +236,9 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
     if (state.storage!==storage) {
       let saved;
       try { saved=JSON.parse(sessionStorage.getItem(storage)); } catch {}
-      if (!saved || !/^\d{13}-[a-f0-9]{32}$/.test(saved.batch) || !valid(saved.minimum) ||
+      // A user-entered floor protects unindexed OneDrive originals. A higher
+      // automatic default after a partial save must still resume the same batch.
+      if (!saved || (state.manualFloor && minimum>saved.minimum) || !/^\d{13}-[a-f0-9]{32}$/.test(saved.batch) || !valid(saved.minimum) ||
           Date.now()-Number(saved.batch.slice(0,13))>=86400000) {
         saved={batch:Date.now()+"-"+hex(crypto.getRandomValues(new Uint8Array(16))),minimum};
       }

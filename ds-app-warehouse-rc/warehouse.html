@@ -2257,7 +2257,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   </div>
   </div>
 <script src="./projects.js?v=091-projects05-shipping1"></script>
-<script src="./previews.js?v=091-projects05-reserve1"></script>
+<script src="./previews.js?v=091-projects05-reserve2"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -3612,7 +3612,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
             start.readOnly=false;
             return notice("請輸入可容納整批照片的起始編號。",true);
           }
-          hold=batch.hold={minimum:Number(start.value),snapshot:files.slice()};
+          hold=batch.hold={minimum:Number(start.value),manualFloor:batch.manualFloor,snapshot:files.slice()};
         }
         const pending=hold;
         notice("正在預留 "+files.length+" 個編號…");
@@ -3701,7 +3701,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       start.value=batch.first;
       done.hidden=true;
       more.inert=false;
-      start.oninput=()=>{ if (!start.readOnly) { batch.check=false; prepare(); } };
+      start.oninput=()=>{
+        if (start.readOnly) return;
+        batch.check=false;
+        batch.manualFloor=true;
+        batch.first=start.value;
+        prepare();
+      };
       done.onclick=async()=>{
         if (busy || !batch.check || !files.length) return;
         setBusy(true);
@@ -3724,6 +3730,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         try { localStorage.setItem(storageKey,String(next)); stored=true; } catch {}
         hold?.finish();
         files.length=0;
+        batch.manualFloor=false;
         batch.first=start.value=String(next);
         draw();
         if (previews.cloud) return notice("已儲存預覽圖。下批將自動接號。");
