@@ -224,6 +224,35 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
     };
     lazy.observe(block);
   }
+  // Only a batch ID and its minimum survive a refresh in this tab. Never store JPEGs.
+  // Include the ordered content, account and exact ledger incarnation in the key.
+  async function reserve(r,files,minimum,state) {
+    const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+    const hash=data=>crypto.subtle.digest("SHA-256",new TextEncoder().encode(data)).then(hex);
+    const parts=[account,role,key(r)];
+    for (const src of files) parts.push(await hash(src));
+    const storage="ds-rc-hold:"+await hash(JSON.stringify(parts));
+    if (!signedIn()) throw Error("請重新登入後再試。");
+    if (state.storage!==storage) {
+      let saved;
+      try { saved=JSON.parse(sessionStorage.getItem(storage)); } catch {}
+      if (!saved || !/^\d{13}-[a-f0-9]{32}$/.test(saved.batch) || !valid(saved.minimum) ||
+          Date.now()-Number(saved.batch.slice(0,13))>=86400000) {
+        saved={batch:Date.now()+"-"+hex(crypto.getRandomValues(new Uint8Array(16))),minimum};
+      }
+      Object.assign(state,{storage,batch:saved.batch,minimum:saved.minimum,check:saved.check===true});
+      state.remember=()=>{
+        try { sessionStorage.setItem(storage,JSON.stringify({batch:state.batch,minimum:state.minimum,check:state.check})); } catch {}
+      };
+      state.finish=()=>{try { sessionStorage.removeItem(storage); } catch {}};
+      state.remember();
+    }
+    const data=await call("reserve",{...identity(r),batch:state.batch,minimum:state.minimum,count:files.length});
+    if (!signedIn() || !matches(r,data) || data.batch!==state.batch || data.count!==files.length ||
+        !valid(data.first) || data.first<state.minimum || !valid(data.first+data.count-1))
+      throw Error("未能核對預留編號。");
+    return data.first;
+  }
   async function save(r,rows,progress) {
     if (saving) throw Error("正在儲存上一批預覽圖。");
     if (loading) throw Error("正在核對照片編號，請稍後重試。");
@@ -236,7 +265,7 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
         if (cloud) {
           if (!row.confirmed) {
             try {
-              const data=await call("save",{...identity(r),name,number,image:url.slice(jpeg.length)});
+              const data=await call("save",{...identity(r),name,number,batch:row.batch,image:url.slice(jpeg.length)});
               if (!matches(r,data) || data.number!==number || data.name!==name)
                 throw Error("沒有收到正確的預覽圖回覆。");
               row.confirmed=true;
@@ -314,5 +343,5 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
       }
     };
   }
-  return {refresh,controls,next,save,cloud,resetCards:()=>lazy.disconnect()};
+  return {refresh,controls,next,reserve,save,cloud,resetCards:()=>lazy.disconnect()};
 };

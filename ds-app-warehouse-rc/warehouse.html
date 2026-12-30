@@ -2113,6 +2113,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
           <summary></summary>
           <div></div>
         </details>
+        <button type="button" class="secondary-btn" id="rc-share-reset" hidden>放棄這批</button>
         <p id="rc-share-notice" role="status"></p>
         <button type="button" class="primary-btn" id="rc-share-done" hidden>已核對整批，完成並接號</button>
       </div>
@@ -2256,7 +2257,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   </div>
   </div>
 <script src="./projects.js?v=091-projects05-shipping1"></script>
-<script src="./previews.js?v=091-projects05-preview4"></script>
+<script src="./previews.js?v=091-projects05-reserve1"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -3367,7 +3368,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const counts = new Map(), pending = new Map();
     let selected, busy = false, indexRequest, indexError = "";
     const api = (op, args) => bridge.issuePhotos(account, op, args);
-    const key = r => r.machine + "/" + r.id;
+    const key = r => r.machine + "/" + r.id + (bridge.previewReady ? "/"+r.at : "");
     const ticket = r => ({machine:r.machine,id:r.id});
     const jpeg = "data:image/jpeg;base64,";
     // A canvas encoder can add its own EXIF. Keep all APP1/IPTC/comment segments out of Drive.
@@ -3550,11 +3551,12 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     function setBusy(value) {
       busy=value;
       close.disabled=send.disabled=value;
-      more.inert=value;
+      more.inert=value || (bridge.previewReady && !bridge.photoReady && !byId("rc-share-done").hidden);
       byId("rc-share").inert=value;
     }
     // Share only local JPG copies. A resolved Web Share promise is not a OneDrive receipt.
     const batchState=new WeakMap();
+    let shareView=0;
     function jpegBlob(src) {
       const raw=atob(src.slice(jpeg.length)), bytes=new Uint8Array(raw.length);
       for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
@@ -3566,8 +3568,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
     function shareBatch(record,files) {
       const start=byId("rc-share-start"), details=byId("rc-share-files"), done=byId("rc-share-done");
-      if (previews.cloud) byId("rc-share-help").textContent="依已讀取的預覽圖與本機紀錄接號。分享前請核對 OneDrive 最後一張的編號，避免重名。";
-      const storageKey="ds-rc-photo-next:"+JSON.stringify([account,key(record)]);
+      if (previews.cloud) byId("rc-share-help").textContent="選好照片後自動取號。若 OneDrive 有尚未匯入的舊照，請先調高起始編號。取消後可能跳號。";
+      // Retain the pre-reservation local floor for originals that had no preview.
+      const storageKey="ds-rc-photo-next:"+JSON.stringify([account,record.machine+"/"+record.id]);
       function nextNumber() {
         try {
           const n=Number(localStorage.getItem(storageKey));
@@ -3579,7 +3582,62 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       batchState.set(files,batch);
       const notice=(text,error=false)=>message("rc-share-notice",text,error?"error":"");
       const pad=n=>String(n).padStart(2,"0");
+      const reset=byId("rc-share-reset");
+      reset.onclick=()=>{
+        if (busy || !confirm("放棄這批待傳照片？已存檔案會保留，預留編號不再使用。")) return;
+        hold?.finish?.();
+        files.length=0;
+        done.hidden=true;
+        more.inert=false;
+        draw();
+      };
+      let hold=batch.hold;
+      const run=++shareView;
+      let revision=0;
+      async function prepare() {
+        const rev=++revision;
+        const current=()=>run===shareView && rev===revision && selected===record;
+        if (!previews.cloud) return updateNames();
+        start.readOnly=!!files.length;
+        reset.hidden=!files.length;
+        done.hidden=details.hidden=send.disabled=true;
+        details.lastElementChild.replaceChildren();
+        send.onclick=null;
+        send.textContent="分享至 OneDrive";
+        send.className="primary-btn";
+        notice("");
+        if (!files.length) return;
+        if (!hold) {
+          if (!/^\d+$/.test(start.value) || Number(start.value)<1 || Number(start.value)+files.length-1>999999) {
+            start.readOnly=false;
+            return notice("請輸入可容納整批照片的起始編號。",true);
+          }
+          hold=batch.hold={minimum:Number(start.value),snapshot:files.slice()};
+        }
+        const pending=hold;
+        notice("正在預留 "+files.length+" 個編號…");
+        try {
+          const first=await previews.reserve(record,files.slice(),pending.minimum,pending);
+          if (!current()) return;
+          start.value=String(first);
+          batch.check=pending.check;
+          const until=new Date(Number(hold.batch.slice(0,13))+86400000);
+          notice("已預留 "+pad(first)+(files.length>1?"–"+pad(first+files.length-1):"")+" 號，請在 "+until.toLocaleString("zh-TW")+" 前完成。");
+          updateNames();
+        } catch(err) {
+          if (!current()) return;
+          notice(err.message+" 未開放分享，請重試取號。",true);
+          send.textContent="重試取號";
+          send.disabled=false;
+          send.onclick=prepare;
+        }
+      }
       function checkSaved() {
+        if (hold) {
+          hold.check=true;
+          hold.remember();
+          more.inert=true;
+        }
         batch.check=true;
         done.hidden=false;
         send.textContent="再次分享";
@@ -3596,20 +3654,26 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         send.className="primary-btn";
         send.textContent="分享至 OneDrive";
         details.lastElementChild.replaceChildren();
-        notice("");
+        if (!previews.cloud) notice("");
         if (!files.length) return;
         const first=Number(start.value);
+        if (hold) hold.first=first;
         if (!/^\d+$/.test(start.value) || first<1 || first+files.length-1>999999)
           return notice("請輸入有效的起始編號，從 1 開始。",true);
         if (!/^WH-\d+$/i.test(record.id)) return notice("單號格式不符，請先確認異常單。",true);
         const named=files.map((src,i)=>new File([copies.get(src)],record.id+"_"+pad(first+i)+".jpg",{type:"image/jpeg"}));
         details.hidden=false;
         details.firstElementChild.textContent=named[0].name+(named.length>1?" 至 "+pad(first+named.length-1)+".jpg":"")+" · 逐張下載";
+        function expired() {
+          if (!hold || Date.now()-Number(hold.batch.slice(0,13))<86400000) return false;
+          notice("預留已逾期。請核對 OneDrive，已分享的檔案可用「匯入舊照」補預覽圖。",true);
+          return true;
+        }
         named.forEach((file,i)=>{
           const link=element("a","下載 "+file.name);
           link.download=file.name;
           link.href=files[i];
-          link.onclick=checkSaved;
+          link.onclick=event=>{ if (expired()) event.preventDefault(); else checkSaved(); };
           details.lastElementChild.append(link);
         });
         if (batch.check) checkSaved();
@@ -3622,7 +3686,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         }
         send.disabled=false;
         send.onclick=async()=>{
-          if (busy || send.disabled) return;
+          if (busy || send.disabled || expired()) return;
           setBusy(true);
           try {
             // iOS requires share() in this tap, with no intervening async work.
@@ -3635,15 +3699,17 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         };
       }
       start.value=batch.first;
-      start.oninput=()=>{ batch.check=false; updateNames(); };
+      done.hidden=true;
+      more.inert=false;
+      start.oninput=()=>{ if (!start.readOnly) { batch.check=false; prepare(); } };
       done.onclick=async()=>{
         if (busy || !batch.check || !files.length) return;
         setBusy(true);
         try {
-          const rows=[];
-          for (const src of files) {
+          const rows=hold ? (hold.rows ||= []) : [];
+          for (const src of files.slice(rows.length)) {
             const blob=copies.get(src);
-            rows.push({number:Number(start.value)+rows.length,url:await resize(blob,true)});
+            rows.push({number:(hold?.first ?? Number(start.value))+rows.length,url:await resize(blob,true),batch:hold?.batch});
           }
           await previews.save(record,rows,notice);
         } catch (err) {
@@ -3652,24 +3718,32 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
           return;
         } finally { setBusy(false); }
         done.textContent="已核對整批，完成並接號";
-        const next=Math.max(nextNumber(),Number(start.value)+files.length);
+        const next=Math.max(nextNumber(),(hold?.first ?? Number(start.value))+files.length);
+        done.hidden=true; more.inert=false;
         let stored=false;
         try { localStorage.setItem(storageKey,String(next)); stored=true; } catch {}
+        hold?.finish();
         files.length=0;
         batch.first=start.value=String(next);
         draw();
-        notice((previews.cloud?"已儲存預覽圖。":"預覽圖僅限本頁。")+(stored?"本機已記錄，下批從 "+pad(next)+" 開始。":"無法記住編號。下批請手動從 "+pad(next)+" 開始。"),!stored);
+        if (previews.cloud) return notice("已儲存預覽圖。下批將自動接號。");
+        notice("預覽圖僅限本頁。"+(stored?"本機已記錄，下批從 "+pad(next)+" 開始。":"無法記住編號。下批請手動從 "+pad(next)+" 開始。"),!stored);
       };
       details.open=false;
       let initial=true;
       const draw=picker(more,files,reading=>{
         setBusy(reading);
-        if (!initial) batch.check=false;
-        initial=false;
+        ++revision;
         if (reading) return;
+        if (!initial && (!hold || hold.snapshot?.length!==files.length || files.some((src,i)=>src!==hold.snapshot[i]))) {
+          if (hold) start.value=String(Math.max(hold.minimum,nextNumber()));
+          hold=batch.hold=null;
+          batch.check=false;
+        }
+        initial=false;
         for (const src of copies.keys()) if (!files.includes(src)) copies.delete(src);
         for (const src of files) if (!copies.has(src)) copies.set(src,jpegBlob(src));
-        updateNames();
+        prepare();
       });
     }
     function open(record, queue) {
@@ -3729,10 +3803,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     dialog.oncancel=event=>{ if (busy) event.preventDefault(); };
     dialog.onclose=()=>{
       if (dialog.open) return;
+      ++shareView;
       if (selected && !pending.get(key(selected))?.length) pending.delete(key(selected));
       if (!bridge.photoReady) {
         byId("rc-share-files").lastElementChild.replaceChildren();
-        byId("rc-share-start").oninput=byId("rc-share-done").onclick=send.onclick=null;
+        byId("rc-share-reset").onclick=byId("rc-share-start").oninput=byId("rc-share-done").onclick=send.onclick=null;
       }
       selected=null; more.replaceChildren(); renderLists();
     };
