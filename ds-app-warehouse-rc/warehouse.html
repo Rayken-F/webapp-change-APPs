@@ -2257,7 +2257,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   </div>
   </div>
 <script src="./projects.js?v=091-projects05-shipping1"></script>
-<script src="./previews.js?v=091-projects05-reserve1"></script>
+<script src="./previews.js?v=091-projects05-reserve2"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -3584,7 +3584,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       const pad=n=>String(n).padStart(2,"0");
       const reset=byId("rc-share-reset");
       reset.onclick=()=>{
-        if (busy || !confirm("放棄這批待傳照片？已存檔案會保留，預留編號不再使用。")) return;
+        if (busy || reset.disabled || !confirm("放棄這批待傳照片？已存檔案會保留，預留編號不再使用。")) return;
         hold?.finish?.();
         files.length=0;
         done.hidden=true;
@@ -3600,6 +3600,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         if (!previews.cloud) return updateNames();
         start.readOnly=!!files.length;
         reset.hidden=!files.length;
+        reset.disabled=false;
         done.hidden=details.hidden=send.disabled=true;
         details.lastElementChild.replaceChildren();
         send.onclick=null;
@@ -3612,12 +3613,16 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
             start.readOnly=false;
             return notice("請輸入可容納整批照片的起始編號。",true);
           }
-          hold=batch.hold={minimum:Number(start.value),snapshot:files.slice()};
+          hold=batch.hold={minimum:Number(start.value),manualFloor:batch.manualFloor,snapshot:files.slice()};
         }
         const pending=hold;
+        // Before the file fingerprints are known we cannot forget the correct
+        // batch on this tab. Re-enable abandonment before the network wait.
+        reset.disabled=true;
         notice("正在預留 "+files.length+" 個編號…");
         try {
-          const first=await previews.reserve(record,files.slice(),pending.minimum,pending);
+          const first=await previews.reserve(record,files.slice(),pending.minimum,pending,
+            current,()=>{reset.disabled=false;});
           if (!current()) return;
           start.value=String(first);
           batch.check=pending.check;
@@ -3626,6 +3631,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
           updateNames();
         } catch(err) {
           if (!current()) return;
+          reset.disabled=false;
           notice(err.message+" 未開放分享，請重試取號。",true);
           send.textContent="重試取號";
           send.disabled=false;
@@ -3701,7 +3707,13 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       start.value=batch.first;
       done.hidden=true;
       more.inert=false;
-      start.oninput=()=>{ if (!start.readOnly) { batch.check=false; prepare(); } };
+      start.oninput=()=>{
+        if (start.readOnly) return;
+        batch.check=false;
+        batch.manualFloor=true;
+        batch.first=start.value;
+        prepare();
+      };
       done.onclick=async()=>{
         if (busy || !batch.check || !files.length) return;
         setBusy(true);
@@ -3724,6 +3736,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         try { localStorage.setItem(storageKey,String(next)); stored=true; } catch {}
         hold?.finish();
         files.length=0;
+        batch.manualFloor=false;
         batch.first=start.value=String(next);
         draw();
         if (previews.cloud) return notice("已儲存預覽圖。下批將自動接號。");
