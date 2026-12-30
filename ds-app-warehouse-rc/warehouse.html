@@ -663,7 +663,7 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 .rc-shots .rc-remove { position:absolute; right:-3px; top:-3px; background:#18152cf2; color:white; width:31px; height:31px; min-height:0; border-radius:50%; }
 .rc-attach { border-top:1px solid var(--line); padding-top:10px; }
 .rc-history { flex:1 0 100%; min-width:0; color:#d3c1ff; font-size:.9rem; overflow-wrap:anywhere; }
-.rc-history .rc-shots { gap:6px; }
+.rc-history .rc-shots { gap:6px; margin-top:12px; min-height:clamp(60px,19vw,100px); }
 .rc-history .rc-shots .rc-thumb { position:relative; width:clamp(60px,19vw,100px); height:clamp(60px,19vw,100px); }
 .rc-thumb span { position:absolute; inset:0; display:grid; place-items:center; background:#140f2b97; color:white; font-weight:800; }
 #rc-import-dialog h3 { margin:0; }
@@ -834,41 +834,68 @@ html:has(.warehouse-sidebar[open]) { overflow: hidden; }
 #issue-cloud-links a span { font-size: .9em; color: #e0d0ff; }
 #issue-cloud-links a:is(:focus-visible, :hover), .issue-cloud-open:hover { background: rgba(141, 99, 230, .42); }
 #issue-cloud-links a:focus-visible { outline-offset: -3px; }
-#issue-cloud-photos.has-preview { width: min(800px, calc(100% - 16px)); padding: 14px; }
-#issue-cloud-gallery { margin-top: 12px; }
+#issue-cloud-photos.has-preview {
+  width: min(880px, calc(100% - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: clamp(10px, 2vw, 16px);
+  background: linear-gradient(155deg, #342953, #221e3c 72%);
+}
+#issue-cloud-photos.has-preview[open] { display:flex; flex-direction:column; }
+.has-preview #issue-cloud-caption { font-size:.88rem; margin:0 0 4px; color:#ded4fa; }
+.has-preview #issue-cloud-status { margin:0; }
+#issue-cloud-gallery { margin-top:10px; min-height:0; display:flex; flex-direction:column; gap:10px; }
 .issue-cloud-stage {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: min(54dvh, 620px);
-  min-height: 150px;
-  background: #100e1c;
-  border-radius: 12px;
-  overflow: hidden;
-  touch-action: pan-y pinch-zoom;
+  position:relative;
+  width:100%;
+  height:min(64dvh, 640px);
+  min-height:100px;
+  background:#100e1c;
+  border-radius:12px;
+  overflow:hidden;
+  overflow:clip;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
 }
-.issue-cloud-stage img { display: block; min-width: 0; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-.issue-cloud-stage.zoomed {
-  display: block;
-  overflow: auto;
-  touch-action: auto;
-  overscroll-behavior: contain;
+.issue-cloud-stage img {
+  display:block;
+  position:absolute;
+  inset:0;
+  margin:auto;
+  max-width:none;
+  max-height:none;
+  pointer-events:none;
+  object-fit:contain;
 }
-.issue-cloud-stage.zoomed img { width: 200%; max-width: none; height: auto; }
+.issue-cloud-stage.zoomed { cursor:grab; }
+.issue-cloud-stage.zoomed:active { cursor:grabbing; }
 .issue-cloud-controls {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr .85fr;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  margin: 12px 0 4px;
-  font-variant-numeric: tabular-nums;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  font-variant-numeric:tabular-nums;
+  gap:8px;
 }
-.issue-cloud-controls button { min-height: 46px; padding: 6px 4px; font-size: .9rem; }
-.issue-cloud-controls button:disabled { opacity: .45; }
-#issue-cloud-gallery .text-btn { min-height: 44px; display: block; margin: 0 auto; font-size: .85rem; }
-@media (max-width: 385px) {
-  .issue-cloud-controls { gap: 4px; font-size: .84rem; }
+.issue-cloud-controls > div { display:flex; align-items:center; gap:6px; }
+.issue-cloud-position { min-width:4.2em; text-align:center; white-space:nowrap; }
+.issue-cloud-controls button { min-height:44px; min-width:44px; padding:6px 14px; font-size:.9rem; touch-action:manipulation; }
+.issue-cloud-controls button:disabled { opacity:.45; }
+.issue-cloud-controls .rc-zoom { font-size:1.3rem; padding:0; }
+.issue-cloud-controls .rc-scale { min-width:7.4em; background:#8461d533; color:#eee6ff; }
+@media (max-width:540px) {
+  .issue-cloud-controls { flex-direction:column; gap:6px; }
+  .issue-cloud-controls > div { width:100%; }
+  .issue-cloud-controls button { flex:1; padding-inline:4px; }
+  .issue-cloud-controls .rc-scale { flex:1.65; }
+}
+@media (max-height:490px) {
+  #issue-cloud-photos.has-preview { padding:8px; }
+  .has-preview #issue-cloud-caption { display:none; }
+  .has-preview #issue-cloud-status:not([data-error="true"]) { font-size:.78rem; }
+  #issue-cloud-gallery { gap:6px; margin-top:5px; }
+  .issue-cloud-controls { flex-direction:row; font-size:.8rem; }
+  .issue-cloud-controls > div { width:auto; gap:3px; }
+  .issue-cloud-controls button { padding-inline:4px; }
 }
 
 :root {
@@ -2229,7 +2256,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   </div>
   </div>
 <script src="./projects.js?v=091-projects05-shipping1"></script>
-<script src="./previews.js?v=091-projects05-preview3"></script>
+<script src="./previews.js?v=091-projects05-preview4"></script>
 <script>(() => {
 function fieldBridge() {
   const $=id=>document.getElementById(id);
@@ -3106,7 +3133,10 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     return { links: [...photoLinks, ...saved, ...automatic], savedCount: photoLinks.length + saved.length };
   }
 
+  let gallerySize;
   function closeCloudPhotos() {
+    gallerySize?.disconnect();
+    gallerySize=null;
     cloudRequest?.abort();
     cloudRequest = null;
     gallery.replaceChildren();
@@ -3118,72 +3148,151 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
   }
 
   function showCloudGallery(images, count, key, loadPhoto, request, initial=0) {
-    let index = 0, start, zoomed = false;
+    let index=0, version=0, zoom=1, x=0, y=0, swipe;
     const stage = element("div", undefined, "issue-cloud-stage");
     const image = element("img");
+    image.draggable=false;
+    stage.tabIndex=0;
+    stage.setAttribute("aria-label","照片範圍，方向鍵換張或平移，按 0 還原");
     const step = element("span", "", "issue-cloud-position");
     step.setAttribute("aria-live", "polite");
     const prev = action("上一張", () => go(index - 1));
     const next = action("下一張", () => go(index + 1));
-    const zoom = action("放大", () => scale(!zoomed));
-    function scale(value) {
-      zoomed = value;
-      stage.classList.toggle("zoomed", value);
-      zoom.textContent = value ? "還原" : "放大";
-      zoom.setAttribute("aria-pressed", String(value));
-      stage.scrollTop = stage.scrollLeft = 0;
+    const smaller=action("−",()=>scale(zoom-.25),"secondary-btn rc-zoom");
+    const bigger=action("＋",()=>scale(zoom+.25),"secondary-btn rc-zoom");
+    const reset=action("",()=>scale(1),"secondary-btn rc-scale");
+    smaller.setAttribute("aria-label","縮小");
+    bigger.setAttribute("aria-label","放大");
+    reset.title="還原完整照片";
+    const points=new Map();
+    const clamp=(v,max)=>Math.max(-max,Math.min(max,v));
+    function paint() {
+      const ready=!image.hidden && image.naturalWidth>0;
+      smaller.disabled=reset.disabled=!ready || zoom===1;
+      bigger.disabled=!ready || zoom===3;
+      reset.textContent=Math.round(zoom*100)+"% · 還原";
+      stage.classList.toggle("zoomed",zoom>1);
+      if (!ready) return;
+      // Base every zoom step on the fitted photo, not on the width of the dialog.
+      const w=stage.clientWidth, h=stage.clientHeight;
+      const fit=Math.min(w/image.naturalWidth,h/image.naturalHeight);
+      const width=image.naturalWidth*fit, height=image.naturalHeight*fit;
+      x=clamp(x,Math.max(0,(width*zoom-w)/2));
+      y=clamp(y,Math.max(0,(height*zoom-h)/2));
+      image.style.width=width+"px";
+      image.style.height=height+"px";
+      image.style.transform="translate("+x+"px,"+y+"px) scale("+zoom+")";
     }
+    function scale(to,focusX=0,focusY=0) {
+      if (image.hidden) return;
+      const value=Math.max(1,Math.min(3,to));
+      x=focusX+(x-focusX)*value/zoom;
+      y=focusY+(y-focusY)*value/zoom;
+      zoom=value;
+      paint();
+    }
+    const hint=images.length<count ? "本次只產生前 "+images.length+" 張預覽圖。" :
+      (count>1?"左右滑動換張，":"")+"放大後可拖曳，點倍率還原。";
     async function go(i) {
-      if (i < 0 || i >= images.length) return;
-      index = i;
-      scale(false);
+      if (i<0 || i>=images.length) return;
+      index=i;
+      const ticket=++version;
+      const current=()=>version===ticket && cloudDialog.open && stage.isConnected && (!loadPhoto || request===cloudRequest);
+      points.clear(); swipe=null;
+      zoom=1; x=y=0;
       prev.disabled = index === 0;
       next.disabled = index === images.length - 1;
       step.textContent = (index + 1) + " / " + images.length;
+      image.hidden=true;
+      image.removeAttribute("src");
       image.alt = key + " 照片 " + (index + 1);
-      if (loadPhoto) {
-        image.removeAttribute("src");
-        image.hidden=true;
-        zoom.disabled=true;
-        message("issue-cloud-status","正在讀取第 "+(i+1)+" 張照片…");
-        try {
-          const src=await loadPhoto(i);
-          if (request!==cloudRequest || i!==index || !cloudDialog.open) return;
-          image.src=src;
-          image.hidden=false;
-          zoom.disabled=false;
-          message("issue-cloud-status",count>1?"左右滑動可切換照片，放大後可拖曳查看。":"放大後可拖曳查看。");
-        } catch (err) {
-          if (request===cloudRequest && i===index && cloudDialog.open)
-            message("issue-cloud-status",err.message+" 請關閉後重試。","error");
-        }
-      } else image.src = images[index];
+      paint();
+      message("issue-cloud-status","正在讀取第 "+(i+1)+" 張照片…");
+      try {
+        const src=loadPhoto ? await loadPhoto(i,current) : images[i];
+        if (!current()) return;
+        image.src=src;
+        await image.decode();
+        if (!current()) return;
+        message("issue-cloud-status",hint);
+        image.hidden=false;
+        paint();
+      } catch (err) {
+        if (current()) message("issue-cloud-status",image.hasAttribute("src") ?
+          "預覽圖無法顯示，請關閉後按更新。" : err.message+" 請關閉後重試。","error");
+      }
     }
-    image.onerror = () => message("issue-cloud-status", "預覽圖無法顯示，請關閉後按更新。", "error");
     stage.append(image);
-    stage.addEventListener("touchstart", event => {
-      start = !zoomed && event.touches.length === 1 ? event.touches[0] : null;
-    }, { passive:true });
-    stage.addEventListener("touchend", event => {
-      if (!start || zoomed || event.touches.length) return;
-      const dx = event.changedTouches[0].clientX - start.clientX;
-      const dy = event.changedTouches[0].clientY - start.clientY;
-      start = null;
-      if (Math.abs(dx) > Math.max(40, Math.abs(dy))) go(index + (dx < 0 ? 1 : -1));
-    }, { passive:true });
-    cloudDialog.onkeydown = event => {
-      if (!zoomed && ["ArrowLeft","ArrowRight"].includes(event.key)) {
-        event.preventDefault();
-        go(index + (event.key === "ArrowRight" ? 1 : -1));
+    const point=e=>({x:e.clientX,y:e.clientY});
+    stage.onpointerdown=e=>{
+      if (e.button!==0 || image.hidden || points.size>=2) return;
+      stage.setPointerCapture(e.pointerId);
+      points.set(e.pointerId,point(e));
+      swipe=points.size===1 && zoom===1 ? point(e) : null;
+    };
+    stage.onpointermove=e=>{
+      const old=points.get(e.pointerId);
+      if (!old) return;
+      const p=point(e);
+      points.set(e.pointerId,p);
+      if (points.size===2) {
+        const other=[...points.values()].find(v=>v!==p);
+        const distance=v=>Math.hypot(v.x-other.x,v.y-other.y);
+        const box=stage.getBoundingClientRect();
+        const cx=(p.x+other.x-box.width)/2-box.left, cy=(p.y+other.y-box.height)/2-box.top;
+        x+=(p.x-old.x)/2; y+=(p.y-old.y)/2;
+        scale(zoom*distance(p)/Math.max(1,distance(old)),cx,cy);
+      } else if (zoom>1) {
+        x+=p.x-old.x; y+=p.y-old.y;
+        paint();
       }
     };
-    const controls = element("div", undefined, "issue-cloud-controls");
-    controls.append(prev, step, next, zoom);
+    stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>{
+      if (!points.delete(e.pointerId)) return;
+      const start=swipe;
+      swipe=null;
+      if (e.type!=="pointerup" || !start || zoom!==1) return;
+      const dx=e.clientX-start.x, dy=e.clientY-start.y;
+      if (Math.abs(dx)>Math.max(40,Math.abs(dy))) go(index+(dx<0?1:-1));
+    };
+    cloudDialog.onkeydown = event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const k=event.key;
+      if (k==="+" || k==="=") scale(zoom+.25);
+      else if (k==="-") scale(zoom-.25);
+      else if (k==="0") scale(1);
+      else if (zoom>1 && k.startsWith("Arrow")) {
+        x+=k==="ArrowLeft"?48:k==="ArrowRight"?-48:0;
+        y+=k==="ArrowUp"?48:k==="ArrowDown"?-48:0;
+        paint();
+      } else if (k==="ArrowLeft" || k==="ArrowRight") go(index+(k==="ArrowRight"?1:-1));
+      else return;
+      event.preventDefault();
+    };
+    const controls=element("div",undefined,"issue-cloud-controls");
+    const navigation=element("div"), magnification=element("div");
+    navigation.append(prev,step,next);
+    magnification.append(smaller,reset,bigger);
+    controls.append(navigation,magnification);
+    controls.onclick=e=>{ if (e.target.disabled) stage.focus({preventScroll:true}); };
+    // Some touch browsers suppress the next synthetic click after a pinch or drag.
+    let tap;
+    controls.ontouchstart=e=>{
+      tap=e.touches.length===1 && e.target.matches("button") ? e.touches[0] : null;
+    };
+    controls.ontouchend=e=>{
+      const start=tap, end=e.changedTouches[0];
+      tap=null;
+      if (!start || !e.cancelable || e.touches.length || start.target!==end.target ||
+          Math.hypot(end.clientX-start.clientX,end.clientY-start.clientY)>10) return;
+      e.preventDefault();
+      start.target.click();
+    };
     gallery.replaceChildren(stage,controls);
-    gallery.hidden = false;
+    gallery.hidden=false;
     cloudDialog.classList.add("has-preview");
-    message("issue-cloud-status", images.length < count ? "本次只產生前 " + images.length + " 張預覽圖。" :
-      (count > 1 ? "左右滑動可切換照片，放大後可拖曳查看。" : "放大後可拖曳查看。"));
+    gallerySize=new ResizeObserver(paint);
+    gallerySize.observe(stage);
     go(initial);
   }
 
@@ -3405,13 +3514,11 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         .finally(()=>{indexRequest=null; renderLists();});
       return indexRequest;
     }
-    function checkVisible() {
-      if (snapshot.items.length &&
-        ((!byId("issue-view").hidden && activeTab!=="workbench") ||
-          (resumeMachine && byId("resume-issues").getClientRects().length))) {
-        if (bridge.photoReady) void refreshCounts().catch(()=>{});
-        else void previews.refresh(snapshot.items);
-      }
+    function checkVisible(forceIndex) {
+      const visible=(!byId("issue-view").hidden && activeTab!=="workbench" && !byId("live-project").hidden) ||
+        !!(resumeMachine && byId("resume-issues").getClientRects().length);
+      if (!bridge.photoReady) void previews.refresh(snapshot.items,forceIndex,visible);
+      else if (visible && snapshot.items.length) void refreshCounts().catch(()=>{});
     }
     function view(record, count) {
       if (cloudDialog.open) return;
@@ -3764,7 +3871,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     }
   }
 
-  function refresh(force=false) {
+  function refresh(force=false,forceIndex=false) {
     if (!available) {
       renderLists();
       return Promise.resolve(false);
@@ -3774,9 +3881,9 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
         const { items, canReview, notices = [], scan } = await bridge.listDafuIssues(account,force);
         if (request !== latestRefresh) return latestRefresh;
         snapshot = { items, canReview, notices, scan };
+        photoDesk.checkVisible(forceIndex);
         renderLists();
         hasIssueSnapshot = true;
-        photoDesk.checkVisible();
         void systemReminders();
         return true;
       } catch {
@@ -3794,7 +3901,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     return request;
   }
 
-  const refreshIssueList = mode => refresh(mode === "refresh");
+  const refreshIssueList = mode => refresh(mode === "refresh",mode === "refresh");
   async function refreshFromButton(button) {
     const scope = button.dataset.scope;
     const statusId = "issue-" + scope + "-refresh-status";
