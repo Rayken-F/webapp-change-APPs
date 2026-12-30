@@ -544,7 +544,9 @@
     -webkit-tap-highlight-color:transparent;
   }
   .projects.drawer {--reveal:1;overscroll-behavior:none}
-  #shell,#rail,#shade {touch-action:pan-y pinch-zoom}
+  /* Touch arbitration stops at the inner scroller. Keep vertical scroll and
+     pinch native even when a horizontal swipe starts on a menu button. */
+  #shell,#rail,#shade,#sideList,#sideList button {touch-action:pan-y pinch-zoom}
   #mast {height:calc(var(--top) + var(--insetTop));padding-top:var(--insetTop);
     padding-left:max(var(--space),env(safe-area-inset-left));padding-right:max(var(--space),env(safe-area-inset-right))}
   #mast #menu,#rail #dismiss {
