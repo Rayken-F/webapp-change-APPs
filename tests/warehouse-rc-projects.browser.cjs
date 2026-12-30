@@ -60,14 +60,18 @@ async function checkProjectMotion(page,l){
     const animations=el.getAnimations({subtree:true});
     for(const a of animations){a.pause();a.currentTime=180;}
     await frame();await frame();
-    const remaining=el.offsetHeight,before=scrollY;
+    const remaining=el.offsetHeight,before=scrollY,shell=root.querySelector(".projects");
+    const fold=animations.find(a=>a.transitionProperty==="grid-template-rows");
     for(const a of animations) a.finish();
+    await fold.finished;
+    const atFinish=shell.style.overflowAnchor;
     await frame();await frame();await frame();
-    return {remaining,before,y:scrollY,height:el.offsetHeight,anchor:root.querySelector(".projects").style.overflowAnchor};
+    return {remaining,before,y:scrollY,height:el.offsetHeight,atFinish,anchor:shell.style.overflowAnchor};
   });
   assert.ok(settled.remaining>0 && settled.remaining<open[0]);
   assert.equal(settled.before,y);
   assert.equal(settled.y,y,"Scroll changed after the last fold frame");
+  assert.equal(settled.atFinish,"none","The final frame must remain protected until paint");
   assert.equal(settled.height,0);
   assert.equal(settled.anchor,"");
   await page.emulateMedia({reducedMotion:"reduce"});

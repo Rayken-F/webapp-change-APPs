@@ -246,14 +246,14 @@ function createWarehouseProjects(host,identity,back) {
       if (fold) {
         closingFold=fold;
         root.style.overflowAnchor="none";
-        const restore=()=>{
+        // finished may run before layout and scroll anchoring for the last
+        // frame. Keep the guard through that paint, even after a long task.
+        // Never scroll again here: the user may have moved in the meantime.
+        const restore=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
           if (closingFold!==fold) return;
-          // finished can run before the final grid layout. Commit it while
-          // anchoring is still off, without scrolling over newer user input.
-          void selector.offsetHeight;
           root.style.overflowAnchor="";
           closingFold=null;
-        };
+        }));
         fold.finished.then(restore,restore);
       }
     }
