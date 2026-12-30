@@ -8,11 +8,11 @@ const user={account:"DEMO",role:"OPERATOR",displayName:"測試人員"};
 const base={ok:true,user,version:"0.9.1",canReview:false};
 const tickets=Array.from({length:60},(_,i)=>({id:"WH-"+String(i+1).padStart(6,"0"),
   machine:"MC1",at:"2026-12-01T00:00:00.000Z",status:"returned",type:"其他",description:"RC 照片測試",reportedBy:"測試人員"}));
-async function device(t,mobile=false,initial=tickets.slice(0,1)) {
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
+async function device(t,mobile=false,initial=tickets.slice(0,1),safari=false) {
+  const browser=safari?await require("playwright").webkit.launch():await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1280,height:560},
-    isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    isMobile:mobile,hasTouch:mobile,...(safari?require("playwright").devices["iPhone 13"]:{}),serviceWorkers:"block"});
   page.setDefaultTimeout(6000);
   const errors=[],s={tickets:initial,numbers:[1,2],reads:[],indexes:0,active:0,peak:0,errors};
   page.on("pageerror",e=>errors.push(e.message));
@@ -115,32 +115,109 @@ test("RC gallery fits both orientations, steps from fit, drags to both edges and
   assert.deepEqual(s.reads,[[tickets[0].id,1,2]]);
   assert.deepEqual(s.errors,[]);
 });
+// A rotation can change the shell inset between two Playwright calls.
+// Check both rectangles in one frame and reject even a temporary loss of the bar.
+async function rotatePhoto(page,l,width,height,inset) {
+  await page.setViewportSize({width,height});
+  await page.waitForFunction(w=>document.querySelector('iframe[data-module-key="dafu"]').contentWindow.innerWidth===w,width);
+  const metrics=await l(".issue-cloud-stage").evaluate(async stage=>{
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    const box=stage.getBoundingClientRect(),img=stage.querySelector("img").getBoundingClientRect();
+    const d=stage.closest("dialog");
+    return {inset:window.frameElement.getBoundingClientRect().top,w:innerWidth,h:innerHeight,
+      dx:img.x+img.width/2-box.x-box.width/2,dy:img.y+img.height/2-box.y-box.height/2,
+      fits:img.width>0 && img.height>0 && img.width<=box.width+1 && img.height<=box.height+1,
+      overflow:d.scrollHeight>d.clientHeight+1 || d.scrollWidth>d.clientWidth+1};
+  });
+  assert.equal(metrics.inset,inset);
+  assert.equal(metrics.w,width);
+  near(metrics.h,height-inset);
+  near(metrics.dx,0);near(metrics.dy,0);
+  assert.ok(metrics.fits && !metrics.overflow);
+  assert.equal(await l(".issue-cloud-position").innerText(),"2 / 2");
+  assert.equal(await l(".rc-scale").innerText(),"100% · 還原");
+}
 test("RC touch pinch and horizontal pan, swipe at fit, rotate to landscape",async t=>{
   const {page,s,l,open,shots,shot}=await device(t,true);
+  let phase="records";
+  try {
+    const inset=await page.locator("#dsModuleContextBar").evaluate(e=>e.getBoundingClientRect().height);
+    assert.ok(inset>0);
+    await open();
+    await page.locator("#toast").waitFor({state:"hidden"});
+    phase="scroll";
+    const cdp=await page.context().newCDPSession(page);
+    await shots.first().scrollIntoViewIfNeeded();
+    const thumb=await shots.first().boundingBox();
+    const overThumb=(type,dy)=>cdp.send("Input.dispatchTouchEvent",{type:"touch"+type,touchPoints:
+      type==="End"?[]:[{id:0,x:thumb.x+thumb.width/2,y:thumb.y+thumb.height/2+dy}]});
+    await overThumb("Start",0);await overThumb("Move",-50);await overThumb("End");
+    assert.equal(await l("#issue-cloud-photos").isVisible(),false);
+    phase="open";
+    await shots.first().tap();
+    const {box,img}=await layout(l);
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    const touch=(type,...xs)=>cdp.send("Input.dispatchTouchEvent",{type:"touch"+type,touchPoints:xs.map((x,id)=>({id,x,y}))});
+    phase="pinch";
+    await touch("Start",x-40);
+    await touch("Start",x-40,x+40);
+    await touch("Move",x-60,x+60);
+    await touch("Move",x-80,x+80);
+    await touch("End");
+    await l(".rc-scale").filter({hasText:"200%"}).waitFor();
+    phase="pan";
+    await touch("Start",x-95);await touch("Move",x+115);await touch("End");
+    near((await img.boundingBox()).x,box.x);
+    assert.equal(await l(".issue-cloud-position").innerText(),"1 / 2");
+    await shot("rc-pan-mobile");
+    phase="reset";
+    await l(".rc-scale").tap();
+    await l(".rc-scale").filter({hasText:"100%"}).waitFor();
+    phase="swipe";
+    await touch("Start",x+90);await touch("Move",x-90);await touch("End");
+    await l(".issue-cloud-position").filter({hasText:"2 / 2"}).waitFor();
+    await layout(l);await shot("rc-fit-mobile");
+    phase="landscape";
+    await rotatePhoto(page,l,844,390,inset);
+    phase="narrow";
+    await rotatePhoto(page,l,320,640,inset);
+    phase="close";
+    await l("#issue-cloud-close").tap();
+    await l("#issue-cloud-photos").waitFor({state:"hidden"});
+    assert.equal(await page.locator("iframe[data-rc-gallery]").count(),0);
+    phase="reopen";
+    await page.setViewportSize({width:390,height:844});
+    // Suppress the browser's compatibility click following touchend.
+    await shots.first().evaluate(b=>b.addEventListener("touchend",e=>e.preventDefault(),{once:true}));
+    await shots.first().tap();
+    await layout(l);
+    assert.equal(await l(".issue-cloud-position").innerText(),"1 / 2");
+    assert.deepEqual(s.errors,[]);
+  } catch (error) {
+    t.diagnostic("U02 stage "+phase);
+    if(process.env.RC_PROJECT_EVIDENCE) await page.screenshot({
+      path:path.join(process.env.RC_PROJECT_EVIDENCE,"gallery-touch.png"),timeout:2500
+    }).catch(()=>{});
+    throw error;
+  }
+});
+// Additional WebKit simulation uses native taps. The two-finger test above stays Chromium-only.
+if(process.env.RC_GALLERY_WEBKIT==="1")test("RC WebKit photo taps and rotation",async t=>{
+  const {page,s,l,open,shots}=await device(t,true,undefined,true);
   await open();
   await page.locator("#toast").waitFor({state:"hidden"});
-  await shots.first().tap();
-  const {box,img}=await layout(l);
-  const x=box.x+box.width/2,y=box.y+box.height/2;
-  const cdp=await page.context().newCDPSession(page);
-  const touch=(type,...xs)=>cdp.send("Input.dispatchTouchEvent",{type:"touch"+type,touchPoints:xs.map((x,id)=>({id,x,y}))});
-  await touch("Start",x-40);
-  await touch("Start",x-40,x+40);
-  await touch("Move",x-60,x+60);
-  await touch("Move",x-80,x+80);
-  await touch("End");
-  await l(".rc-scale").filter({hasText:"200%"}).waitFor();
-  await touch("Start",x-95);await touch("Move",x+115);await touch("End");
-  near((await img.boundingBox()).x,box.x);
-  assert.equal(await l(".issue-cloud-position").innerText(),"1 / 2");
-  await shot("rc-pan-mobile");
+  await shots.first().tap();await layout(l);
+  const inset=await page.locator("#dsModuleContextBar").evaluate(e=>e.getBoundingClientRect().height);
+  assert.ok(inset>0);
+  await l('[aria-label="放大"].rc-zoom').tap();
+  assert.equal(await l(".rc-scale").innerText(),"125% · 還原");
   await l(".rc-scale").tap();
-  await l(".rc-scale").filter({hasText:"100%"}).waitFor();
-  await touch("Start",x+90);await touch("Move",x-90);await touch("End");
-  await l(".issue-cloud-position").filter({hasText:"2 / 2"}).waitFor();
-  await layout(l);await shot("rc-fit-mobile");
-  await page.setViewportSize({width:844,height:390});await page.waitForTimeout(200);await layout(l);
-  await page.setViewportSize({width:320,height:640});await page.waitForTimeout(200);await layout(l);
+  await l(".issue-cloud-controls button").filter({hasText:"下一張"}).tap();
+  await layout(l);
+  await rotatePhoto(page,l,844,390,inset);
+  await rotatePhoto(page,l,320,640,inset);
+  await l("#issue-cloud-close").tap();
+  await shots.first().tap();await layout(l);
   assert.deepEqual(s.errors,[]);
 });
 test("slow index and 13 s photo read survive leaving and returning without duplicate requests",async t=>{

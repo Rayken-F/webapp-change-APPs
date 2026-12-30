@@ -3040,6 +3040,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     const button = element("button", text, style);
     button.type = "button";
     button.addEventListener("click", callback);
+    if (style==="rc-thumb") photoTaps(button);
     return button;
   }
 
@@ -3134,6 +3135,32 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     return { links: [...photoLinks, ...saved, ...automatic], savedCount: photoLinks.length + saved.length };
   }
 
+  // Chromium may suppress the compatibility click after a pinch or a viewport
+  // change. Handle only a stationary, single-finger release on the same button.
+  function photoTaps(host) {
+    let tap;
+    const cancel=()=>{tap=null;};
+    const moved=p=>p.identifier!==tap.id || Math.hypot(p.clientX-tap.x,p.clientY-tap.y)>10;
+    host.addEventListener("touchstart",e=>{
+      const p=e.touches[0], button=e.target.closest("button");
+      tap=e.touches.length===1 && button && !button.disabled ?
+        {id:p.identifier,x:p.clientX,y:p.clientY,button,time:e.timeStamp} : null;
+    },{passive:true});
+    host.addEventListener("touchmove",e=>{
+      if (tap && (e.touches.length!==1 || moved(e.touches[0]))) cancel();
+    },{passive:true});
+    host.addEventListener("touchcancel",cancel);
+    host.addEventListener("touchend",e=>{
+      const end=e.changedTouches[0], button=tap?.button;
+      const valid=button && e.cancelable && !e.touches.length && e.timeStamp-tap.time<500 &&
+        end && !moved(end) && button.contains(document.elementFromPoint(end.clientX,end.clientY));
+      cancel();
+      if (!valid) return;
+      e.preventDefault();
+      button.click();
+    },{passive:false});
+  }
+
   let gallerySize;
   function closeCloudPhotos() {
     gallerySize?.disconnect();
@@ -3143,6 +3170,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     gallery.replaceChildren();
     gallery.hidden = true;
     cloudDialog.classList.remove("has-preview");
+    window.frameElement?.removeAttribute("data-rc-gallery");
     cloudDialog.onkeydown = null;
     cloudLinks.replaceChildren();
     if (cloudDialog.open) cloudDialog.close();
@@ -3276,19 +3304,8 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
     magnification.append(smaller,reset,bigger);
     controls.append(navigation,magnification);
     controls.onclick=e=>{ if (e.target.disabled) stage.focus({preventScroll:true}); };
-    // Some touch browsers suppress the next synthetic click after a pinch or drag.
-    let tap;
-    controls.ontouchstart=e=>{
-      tap=e.touches.length===1 && e.target.matches("button") ? e.touches[0] : null;
-    };
-    controls.ontouchend=e=>{
-      const start=tap, end=e.changedTouches[0];
-      tap=null;
-      if (!start || !e.cancelable || e.touches.length || start.target!==end.target ||
-          Math.hypot(end.clientX-start.clientX,end.clientY-start.clientY)>10) return;
-      e.preventDefault();
-      start.target.click();
-    };
+    photoTaps(controls);
+    window.frameElement?.setAttribute("data-rc-gallery","");
     gallery.replaceChildren(stage,controls);
     gallery.hidden=false;
     cloudDialog.classList.add("has-preview");
@@ -3358,6 +3375,7 @@ window.createDafuIssueWorkbench = function ({ byId, element, access, machines, r
       if (cloudRequest === request && cloudDialog.open) message("issue-cloud-status", error.message, "error");
     }
   }
+  photoTaps(byId("issue-cloud-close"));
   byId("issue-cloud-close").addEventListener("click", closeCloudPhotos);
   window.addEventListener("pagehide", closeCloudPhotos);
   cloudDialog.addEventListener("close", () => { if (!cloudDialog.open) closeCloudPhotos(); });

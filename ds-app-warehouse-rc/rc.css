@@ -38,3 +38,17 @@
     visibility:visible!important;opacity:1!important;pointer-events:auto!important;transform:none!important
   }
 }
+
+/* A photo dialog has no text entry. Rotation can trip the shared keyboard
+   heuristic until it samples the new height. Keep the frame stable throughout. */
+#appShell.warehouse-mode:has(iframe[data-rc-gallery]) {
+  height:100dvh!important;
+}
+html.ds-keyboard-open #appShell.warehouse-mode:has(iframe[data-rc-gallery]) .main-view {
+  top:var(--ds-module-context-h)!important;
+}
+html.ds-keyboard-open #appShell.warehouse-mode:has(iframe[data-rc-gallery]) .ds-module-context-bar {
+  visibility:visible!important;
+  opacity:1!important;
+  pointer-events:auto!important;
+}
