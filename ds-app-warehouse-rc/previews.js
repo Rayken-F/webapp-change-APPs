@@ -8,59 +8,167 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
   const filename=(r,n)=>r.id+"_"+String(n).padStart(2,"0")+".jpg";
   const valid=n=>Number.isInteger(n) && n>0 && n<=999999;
   const matches=(r,data)=>key(r)===key(data);
-  const index=new Map(), cache=new Map();
-  let revision=0, loading=false, issue="", saving=false, deferred;
+  // This instance belongs to one signed-in Dafu iframe. Never persist photo bytes.
+  const index=new Map(), cache=new Map(), pending=new Map(), queue=[];
+  const MAX_IMAGES=18, IMAGE_MS=300000, INDEX_MS=60000, MAX_READS=2;
+  const slot=(r,n)=>key(r)+"/"+n;
+  const role=bridge.getSessionContext()?.profile.user.role;
+  function signedIn() {
+    const ctx=bridge.getSessionContext();
+    return ctx?.token && ctx.profile.user.account===account && ctx.profile.user.role===role &&
+      ctx.profile.permissions.dafu_warehouse_enabled;
+  }
+  let allowed=new Set(), checked=0, revision=0, reading=0, loading=false, issue="", saving=false, deferred;
+  const recent=new Map();
   function list(r) { return index.get(key(r)) || []; }
   function next(r) { return (list(r).at(-1)||0)+1; }
+  function prune() {
+    const now=Date.now();
+    for (const [id,p] of cache) {
+      if (now<p.at || now-p.at>=IMAGE_MS || !index.get(p.ticket)?.includes(p.n)) cache.delete(id);
+    }
+  }
+  function keep(r,n,url) {
+    const id=slot(r,n);
+    cache.delete(id);
+    cache.set(id,{ticket:key(r),n,url,at:Date.now()});
+    // Without Drive the local copies are the only previews in this tab.
+    if (cloud && cache.size>MAX_IMAGES) cache.delete(cache.keys().next().value);
+  }
   function remember(r,n,url) {
     const nums=new Set(list(r));
     nums.add(n);
     index.set(key(r),[...nums].sort((a,b)=>a-b));
-    cache.set(key(r)+"/"+n,url);
+    keep(r,n,url);
   }
-  async function refresh(records) {
+  function discard() {
+    revision++; checked=0; loading=false;
+    recent.clear(); index.clear(); cache.clear();
+    for (const job of queue.splice(0)) job.cancel();
+    pending.clear();
+  }
+  window.addEventListener("pagehide",()=>{
     if (!cloud) return;
-    if (saving) { deferred=records; return; }
-    const version=++revision;
-    loading=true; issue=""; index.clear(); cache.clear();
+    discard();
+    if (byId("issue-cloud-photos").open) byId("issue-cloud-photos").close();
     render();
+  });
+  // A tab change may replace every card, but does not invalidate the signed-in read.
+  async function refresh(records,force=false,visible=true) {
+    if (!cloud) return;
+    if (!signedIn()) { discard(); return; }
+    const keys=new Set(records.map(key));
+    if (allowed.size!==keys.size || [...keys].some(id=>!allowed.has(id))) {
+      allowed=keys;
+      checked=0;
+      for (const id of index.keys()) if (!keys.has(id)) index.delete(id);
+      prune();
+    }
+    if (!keys.size) { discard(); return; }
+    if (!visible || loading) return;
+    if (saving) { deferred={records,force}; return; }
+    const age=Date.now()-checked;
+    if (!force && checked && age>=0 && age<INDEX_MS) return;
+    const version=revision;
+    loading=true; issue="";
     try {
       const data=await call("index");
       if (version!==revision) return;
+      if (!signedIn()) { discard(); render(); return; }
       if (!Array.isArray(data.photos)) throw Error("無法確認預覽圖清單。");
+      const updated=new Map();
       for (const row of data.photos) {
-        if (!records.some(r=>matches(r,row))) continue;
+        const id=key(row);
+        if (!allowed.has(id)) continue;
         if (!Array.isArray(row.numbers) || !row.numbers.every((n,i)=>valid(n) && (!i || row.numbers[i-1]<n)))
           throw Error("預覽圖序號不符，請更新異常單。");
-        index.set(key(row),row.numbers);
+        updated.set(id,row.numbers);
+      }
+      index.clear();
+      for (const [id,nums] of updated) index.set(id,nums);
+      checked=Date.now();
+      prune();
+      // Finish just the cards the user saw before navigating away during the index call.
+      for (const r of recent.values()) {
+        const nums=list(r).slice(0,3);
+        if (nums.length) void images(r,nums).catch(()=>{});
       }
     } catch (err) {
-      if (version===revision) { index.clear(); issue=err.message; }
+      if (version===revision) { discard(); issue=err.message; render(); }
     } finally {
-      if (version===revision) { loading=false; render(); }
+      if (version===revision) { recent.clear(); loading=false; render(); }
     }
   }
-  async function images(r,numbers) {
-    const missing=numbers.filter(n=>!cache.has(key(r)+"/"+n));
+
+  function pump() {
+    while (reading<MAX_READS && queue.length) {
+      const job=queue.shift();
+      if (!job.wanted()) { job.cancel(); continue; }
+      reading++;
+      job.run().finally(()=>{ reading--; pump(); });
+    }
+  }
+  function fetchMissing(r,nums,wanted,priority) {
+    const version=revision, ids=nums.map(n=>slot(r,n));
+    const current=()=>version===revision && signedIn() && nums.every(n=>list(r).includes(n));
+    let resolve,reject;
+    const promise=new Promise((ok,fail)=>{ resolve=ok; reject=fail; });
+    const changed=()=>Error("預覽圖已更新，請重新開啟。");
+    function release() {
+      for (const id of ids) if (pending.get(id)===job) pending.delete(id);
+    }
+    const job={
+      promise, wanted,
+      cancel() { release(); reject(changed()); },
+      async run() {
+        try {
+          if (!current()) throw changed();
+          const data=await call("preview",{...identity(r),numbers:nums});
+          if (!current() || !matches(r,data) || !Array.isArray(data.images) ||
+            data.images.length!==nums.length || !data.images.every((p,i)=>p.number===nums[i] &&
+              typeof p.image==="string" && p.image.length<=320000 && /^\/9j\/[a-z0-9+/]+=*$/i.test(p.image)))
+            throw changed();
+          for (const p of data.images) keep(r,p.number,jpeg+p.image);
+          resolve();
+        } catch (err) { reject(err); }
+        finally { release(); }
+      }
+    };
+    for (const id of ids) pending.set(id,job);
+    if (priority) queue.unshift(job); else queue.push(job);
+    pump();
+    return promise;
+  }
+  async function images(r,numbers,wanted=()=>true,priority=false) {
+    if (!signedIn()) { discard(); throw Error("請重新登入。"); }
+    if (cloud) prune();
+    const ids=numbers.map(n=>slot(r,n)), waits=new Set(), missing=[];
+    for (const [i,id] of ids.entries()) {
+      if (cache.has(id)) continue;
+      const job=pending.get(id);
+      if (job) {
+        if (!job.wanted() || priority) job.wanted=wanted;
+        waits.add(job.promise);
+      } else missing.push(numbers[i]);
+    }
+    // Fast scrolling or rapid next/previous clicks must not build an unbounded backlog.
+    for (let i=queue.length-1;i>=0;i--) if (!queue[i].wanted()) queue.splice(i,1)[0].cancel();
     if (missing.length) {
       if (!cloud) throw Error("請重新匯入這批照片。");
-      const version=revision;
-      const data=await call("preview",{...identity(r),numbers:missing});
-      if (version!==revision || !matches(r,data) || !Array.isArray(data.images) ||
-        data.images.length!==missing.length || !data.images.every((p,i)=>p.number===missing[i] &&
-          typeof p.image==="string" && p.image.length<=320000 && /^\/9j\/[a-z0-9+/]+=*$/i.test(p.image)))
-        throw Error("預覽圖已更新，請重新開啟。");
-      for (const p of data.images) cache.set(key(r)+"/"+p.number,jpeg+p.image);
+      waits.add(fetchMissing(r,missing,wanted,priority));
     }
-    return numbers.map(n=>cache.get(key(r)+"/"+n));
+    if (waits.size) await Promise.all(waits);
+    return ids.map(id=>{
+      const p=cache.get(id);
+      if (!p || !signedIn()) throw Error("預覽圖已更新，請重新開啟。");
+      cache.delete(id); cache.set(id,p);
+      return p.url;
+    });
   }
-  // Only pull thumbnails for visible cards. A failed Drive call must not hide the ticket.
+  // Keep only nearby thumbnails mounted. A detached card cannot paint a late reply.
   const lazy=new IntersectionObserver(entries=>{
-    for (const e of entries) if (e.isIntersecting && e.target.isConnected) {
-      lazy.unobserve(e.target);
-      e.target.loadPhotos();
-    }
-  });
+    for (const e of entries) if (e.target.isConnected) e.target.onVisibility(e.isIntersecting);
+  },{rootMargin:"260px 0px"});
   function controls(r,row,add) {
     const nums=list(r);
     const input=element("input");
@@ -70,21 +178,37 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
     // Wait for existing cloud numbers before proposing the first filename.
     if (loading) add.disabled=choose.disabled=true;
     row.append(choose,input);
-    const info=loading?"讀取預覽圖…":issue || (cloud?"":"僅本頁預覽 · 雲端尚未連線");
+    const info=loading?"讀取預覽圖清單中，可切換頁面。":issue || (cloud?"":"僅本頁預覽 · 雲端尚未連線");
     if (info) row.append(element("span",info,"field-hint"));
-    if (!nums.length) return;
+    if (!nums.length) {
+      if (loading) {
+        row.onVisibility=visible=>{
+          if (!visible || !loading) return;
+          recent.set(key(r),r);
+          if (recent.size>MAX_READS) recent.delete(recent.keys().next().value);
+        };
+        lazy.observe(row);
+      }
+      return;
+    }
     const block=element("div",undefined,"rc-history");
-    const heading=element("strong","異常照片 · "+nums.length+" 張");
+    const title="異常照片 · "+nums.length+" 張";
+    const heading=element("strong",title);
     const strip=element("div",undefined,"rc-shots");
     block.append(heading,strip);
     row.append(block);
-    const view=i=>show(r,nums,i,async position=>(await images(r,[nums[position]]))[0]);
-    block.loadPhotos=async()=>{
-      heading.textContent="讀取照片中…";
+    const view=i=>show(r,nums,i,async (position,wanted)=>(await images(r,[nums[position]],wanted,true))[0]);
+    let generation=0;
+    block.onVisibility=async visible=>{
+      const version=++generation;
+      const wanted=()=>version===generation && block.isConnected;
+      strip.replaceChildren();
+      if (!visible) { heading.textContent=title; return; }
+      heading.textContent="讀取照片中，可切換頁面。";
       try {
-        const urls=await images(r,nums.slice(0,3));
-        if (!block.isConnected) return;
-        heading.textContent="異常照片 · "+nums.length+" 張";
+        const urls=await images(r,nums.slice(0,3),wanted);
+        if (!wanted()) return;
+        heading.textContent=title;
         urls.forEach((src,i)=>{
           const button=action("",()=>view(i),"rc-thumb"), img=element("img");
           img.src=src; img.alt=filename(r,nums[i]);
@@ -93,8 +217,9 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
           strip.append(button);
         });
       } catch (err) {
+        if (!wanted()) return;
         heading.textContent=err.message;
-        strip.replaceChildren(action("重試預覽",()=>{strip.replaceChildren(); void block.loadPhotos();}));
+        strip.replaceChildren(action("重試預覽",()=>void block.onVisibility(true)));
       }
     };
     lazy.observe(block);
@@ -119,7 +244,7 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
               throw Error(name+" 尚未確認，已確認 "+i+" / "+rows.length+" 張。"+err.message);
             }
           }
-        } else if (list(r).includes(number) && cache.get(key(r)+"/"+number)!==url) {
+        } else if (list(r).includes(number) && cache.get(slot(r,number))?.url!==url) {
           throw Error(name+" 已有不同的預覽圖，未覆蓋。");
         }
         remember(r,number,url);
@@ -127,10 +252,11 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
     } finally {
       saving=false;
       if (deferred) {
-        const records=deferred;
+        const {records,force}=deferred;
         deferred=null;
-        void refresh(records);
-      } else render();
+        void refresh(records,force);
+      }
+      render();
     }
   }
 
