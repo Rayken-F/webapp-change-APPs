@@ -226,6 +226,7 @@ function createWarehouseProjects(host,identity,back) {
     $("collapse").setAttribute("aria-label",word);
   };
   const selector=$("selector"),switchButton=$("switch");
+  let closingFold;
   function picker(open){
     if (open === !selector.inert) return;
     if(open){
@@ -243,8 +244,16 @@ function createWarehouseProjects(host,identity,back) {
     if (!open) {
       const fold=selector.getAnimations().find(a=>a.transitionProperty==="grid-template-rows");
       if (fold) {
+        closingFold=fold;
         root.style.overflowAnchor="none";
-        const restore=()=>{root.style.overflowAnchor="";};
+        const restore=()=>{
+          if (closingFold!==fold) return;
+          // finished can run before the final grid layout. Commit it while
+          // anchoring is still off, without scrolling over newer user input.
+          void selector.offsetHeight;
+          root.style.overflowAnchor="";
+          closingFold=null;
+        };
         fold.finished.then(restore,restore);
       }
     }

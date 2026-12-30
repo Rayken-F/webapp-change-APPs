@@ -48,6 +48,28 @@ async function checkProjectMotion(page,l){
   await l("#hidePicker").click();
   await panel.waitFor({state:"hidden"});
   assert.equal(await l("body").evaluate(()=>scrollY),y);
+  // Simulate the browser missing the last frames of a fold. Do not measure
+  // layout between finish() and the next frame, which would hide the bug.
+  const settled=await toggle.evaluate(async btn=>{
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    const root=btn.getRootNode(),el=root.getElementById("selector");
+    btn.click();
+    for(const a of el.getAnimations({subtree:true})) a.finish();
+    await frame();await frame();
+    root.getElementById("hidePicker").click();
+    const animations=el.getAnimations({subtree:true});
+    for(const a of animations){a.pause();a.currentTime=180;}
+    await frame();await frame();
+    const remaining=el.offsetHeight,before=scrollY;
+    for(const a of animations) a.finish();
+    await frame();await frame();await frame();
+    return {remaining,before,y:scrollY,height:el.offsetHeight,anchor:root.querySelector(".projects").style.overflowAnchor};
+  });
+  assert.ok(settled.remaining>0 && settled.remaining<open[0]);
+  assert.equal(settled.before,y);
+  assert.equal(settled.y,y,"Scroll changed after the last fold frame");
+  assert.equal(settled.height,0);
+  assert.equal(settled.anchor,"");
   await page.emulateMedia({reducedMotion:"reduce"});
   const [,immediate]=await sample();
   assert.deepEqual(immediate,open);
@@ -173,9 +195,17 @@ async function checkIssuePicker({page,l,menu,mobile}) {
 for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
   test("RC projects, drafts and sidebar at "+width,async t=>{
     const browser=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
-    t.after(()=>browser.close());
+    let page,completed=false;
+    t.after(async ()=>{
+      // Optional, local-only failure evidence from the isolated fixture.
+      const dir=process.env.RC_PROJECT_EVIDENCE;
+      if(dir && page && !completed) await page.screenshot({
+        path:path.join(dir,"projects-"+width+".png"),timeout:3000
+      }).catch(()=>{});
+      await browser.close();
+    });
     const mobile=width<600,manager=role==="MANAGER",calls=[],errors=[];
-    const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
     page.on("pageerror",e=>errors.push(e.message));
     const orders=[{kind:"parts",pallet:"P-RC",box:"B-RC"}];
     let deny=false,drop=mobile?"projects.css":"projects.js",cssPending,releaseCss;
@@ -354,5 +384,6 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     await l("#refresh-machines").click();
     await page.locator('iframe[data-module-key="dafu"]').waitFor({state:"detached"});
     assert.ok(await dock.isVisible());
+    completed=true;
   });
 }
