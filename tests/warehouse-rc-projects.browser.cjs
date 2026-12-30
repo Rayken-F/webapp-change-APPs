@@ -283,9 +283,9 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     await fits();
     if(mobile){
       const cdp=await page.context().newCDPSession(page);
-      const swipe=async (from,to,open)=>{
+      const swipe=async (from,to,open,y=350)=>{
         for(let i=0;i<=7;i++)await cdp.send("Input.dispatchTouchEvent",{
-          type:i?"touchMove":"touchStart",touchPoints:[{x:from+(to-from)*i/7,y:350}]
+          type:i?"touchMove":"touchStart",touchPoints:[{x:from+(to-from)*i/7,y}]
         });
         await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
         await l("#menu[aria-expanded="+open+"]").waitFor({state:"attached"});
@@ -293,6 +293,17 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
         assert.equal(await l("#shell").evaluate(x=>x.inert),open);
       };
       await swipe(26,240,true);await swipe(245,45,false);
+      // An immediate reversal can hit the backdrop instead of the list.
+      // Also test a swipe starting on a button in the settled scroll area.
+      await swipe(26,240,true);
+      await l("#sideList").evaluate(el=>Promise.all(el.getAnimations().map(a=>a.finished)));
+      for(const target of ["#sideList","#show-issues"]){
+        assert.equal(await l(target).evaluate(el=>getComputedStyle(el).touchAction),"pan-y pinch-zoom");
+      }
+      const button=await l("#show-issues").boundingBox();
+      assert.ok(button.width>210);
+      const start=Math.round(button.x+button.width-30);
+      await swipe(start,start-200,false,Math.round(button.y+button.height/2));
       await l("#menu").click();await l("#dismiss").click();
     }else{
       const railWidth=()=>l("#rail").evaluate(async x=>{
