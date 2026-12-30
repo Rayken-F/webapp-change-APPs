@@ -226,6 +226,7 @@ function createWarehouseProjects(host,identity,back) {
     $("collapse").setAttribute("aria-label",word);
   };
   const selector=$("selector"),switchButton=$("switch");
+  let closingFold;
   function picker(open){
     if (open === !selector.inert) return;
     if(open){
@@ -243,8 +244,16 @@ function createWarehouseProjects(host,identity,back) {
     if (!open) {
       const fold=selector.getAnimations().find(a=>a.transitionProperty==="grid-template-rows");
       if (fold) {
+        closingFold=fold;
         root.style.overflowAnchor="none";
-        const restore=()=>{root.style.overflowAnchor="";};
+        // finished may run before layout and scroll anchoring for the last
+        // frame. Keep the guard through that paint, even after a long task.
+        // Never scroll again here: the user may have moved in the meantime.
+        const restore=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if (closingFold!==fold) return;
+          root.style.overflowAnchor="";
+          closingFold=null;
+        }));
         fold.finished.then(restore,restore);
       }
     }
