@@ -6,7 +6,7 @@ function createWarehouse(host) {
   const cfg = window.DS_PORTAL_CONFIG;
   const PHOTO_DEPLOYMENT = "";
   const PHOTO_SERVICE = "rc-photo-1";
-  const PREVIEW_DEPLOYMENT = "";
+  const PREVIEW_DEPLOYMENT = "AKfycbwwc79it4Pf1nibXtq5rfQPpGYxNxeH_WYRulrMzWwTJqpDFhKrwKl6bydQBj7RBiKUuQ";
   const PREVIEW_SERVICE = "rc-preview-1";
   const $ = id => document.getElementById(id);
   const messages = {
