@@ -24,6 +24,9 @@ function createWarehouse(host) {
     PHOTO_DATA:"雲端照片與登記內容不符，已停止。請洽管理員。",
     PHOTO_TICKET:"找不到相符的機番和異常單，請更新清單。",
     PHOTO_MISSING:"OneDrive 上找不到這張照片，請洽管理員。",
+    PHOTO_RESERVED:"這批編號已預留給其他照片，請核對批次。",
+    PHOTO_EXPIRED:"預留已逾期或裝置時間不符，請核對 OneDrive 後重新選取。",
+    PHOTO_LIMIT:"本單可用的照片編號不足，請聯絡管理員。",
     PHOTO_INPUT:"照片無法讀取，請改選其他照片。",
     PHOTO_SERVICE:"照片服務暫時無法使用，請稍後重試。",
     PREVIEW_NETWORK:"連線中斷，未收到預覽服務回覆（P01）。",
@@ -138,7 +141,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-projects05-share1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-projects05-reserve1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -410,7 +413,7 @@ function createWarehouse(host) {
       previewReady:!!PREVIEW_DEPLOYMENT,
       async drivePreviews(account,op,args={}) {
         if (!active() || s.account!==account) throw failure("SESSION");
-        if (!PREVIEW_DEPLOYMENT || !["index","preview","save"].includes(op)) throw failure("PREVIEW_OFFLINE");
+        if (!PREVIEW_DEPLOYMENT || !["index","preview","save","reserve"].includes(op)) throw failure("PREVIEW_OFFLINE");
         const request=(action,body)=>{
           if (!active() || s.account!==account) throw failure("SESSION");
           return query(s,action,{...body,service:PREVIEW_SERVICE,project:"dafu-f18p9-s1",account,role:s.role},PREVIEW_SERVICE);

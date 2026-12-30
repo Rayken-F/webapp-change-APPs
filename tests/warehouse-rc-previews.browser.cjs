@@ -13,6 +13,7 @@ function mock(){
   const pics=new Map();
   const reply={...data,...identity,service:"rc-preview-1"};
   return {setup(){},post(b){
+    if(b.action==="reserve")return {...reply,first:Math.max(0,...pics.keys(),b.minimum-1)+1,count:b.count,batch:b.batch};
     if(b.action==="index")return {...reply,photos:[{...identity,numbers:[...pics.keys()]}]};
     if(b.action==="preview"&&b.numbers.some(n=>!pics.has(n)))return {...reply,ok:false,code:"PHOTO_MISSING"};
     if(b.action==="preview")return {...reply,images:b.numbers.map(number=>({number,image:pics.get(number)}))};
@@ -53,8 +54,9 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
         assert.equal(u.href,"https://script.google.com/macros/s/"+endpoint+"/exec");
         assert.equal(b.service,"rc-preview-1");assert.equal(b.session_token,token);
         assert.equal(b.project,"dafu-f18p9-s1");assert.equal(b.role,user.role);assert.equal(b.account,user.account);
-        assert.ok(["index","save","preview"].includes(b.action));
+        assert.ok(["index","save","preview","reserve"].includes(b.action));
         if(b.action!=="index")for(const [k,v] of Object.entries(identity))assert.equal(b[k],v);
+        if(b.action==="reserve"){assert.equal(b.count,1);assert.equal(b.minimum,8);assert.ok(!b.image);}
         if(b.action==="save"){
           attempts.push(b.number);
           const failure=faults.shift();
@@ -155,6 +157,7 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
   assert.equal(writes.length,before);
   await done.tap();await done.waitFor({state:"hidden"});
   assert.equal(writes.at(-1).number,8);
+  assert.match(writes.at(-1).batch,/^\d{13}-[a-f0-9]{32}$/);
   await l("#rc-photo-close").click();await mobile.shots.nth(2).waitFor();
   const local=await device(true,false);
   await local.select([b,a]);await local.info.filter({hasText:"雲端尚未連線"}).waitFor();
