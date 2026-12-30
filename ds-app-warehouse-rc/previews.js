@@ -109,9 +109,16 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
         progress((cloud?"儲存預覽圖":"整理本頁預覽")+" "+(i+1)+" / "+rows.length+"…");
         const name=filename(r,number);
         if (cloud) {
-          const data=await call("save",{...identity(r),name,number,image:url.slice(jpeg.length)});
-          if (!matches(r,data) || data.number!==number || data.name!==name)
-            throw Error("沒有收到正確的預覽圖回覆。");
+          if (!row.confirmed) {
+            try {
+              const data=await call("save",{...identity(r),name,number,image:url.slice(jpeg.length)});
+              if (!matches(r,data) || data.number!==number || data.name!==name)
+                throw Error("沒有收到正確的預覽圖回覆。");
+              row.confirmed=true;
+            } catch(err) {
+              throw Error(name+" 尚未確認，已確認 "+i+" / "+rows.length+" 張。"+err.message);
+            }
+          }
         } else if (list(r).includes(number) && cache.get(key(r)+"/"+number)!==url) {
           throw Error(name+" 已有不同的預覽圖，未覆蓋。");
         }
@@ -176,7 +183,7 @@ window.createRCPreviews=function({bridge,account,byId,element,action,resize,rend
         await save(r,rows,text=>info.textContent=text);
         dialog.close();
       } catch(err) {
-        info.textContent=err.message+" 已存的預覽圖會保留。";
+        info.textContent=err.message+" 選取的照片仍在此視窗。";
         confirm.textContent="重試儲存"; lock(false);
       }
     };

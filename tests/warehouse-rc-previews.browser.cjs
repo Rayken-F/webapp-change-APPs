@@ -14,6 +14,7 @@ function mock(){
   const reply={...data,...identity,service:"rc-preview-1"};
   return {setup(){},post(b){
     if(b.action==="index")return {...reply,photos:[{...identity,numbers:[...pics.keys()]}]};
+    if(b.action==="preview"&&b.numbers.some(n=>!pics.has(n)))return {...reply,ok:false,code:"PHOTO_MISSING"};
     if(b.action==="preview")return {...reply,images:b.numbers.map(number=>({number,image:pics.get(number)}))};
     if(pics.has(b.number)&&pics.get(b.number)!==b.image)return {...reply,ok:false,code:"PHOTO_CONFLICT"};
     pics.set(b.number,b.image);
@@ -26,7 +27,7 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
   const server=process.env.RC_PREVIEW_FIXTURE?require(process.env.RC_PREVIEW_FIXTURE)(()=>data):mock();
   server.setup();
   const errors=[],writes=[],reads=[];
-  let drop=false;
+  let drop=false, faults=[], attempts=[];
   async function device(mobile,connected=true){
     const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:980},
       isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
@@ -54,6 +55,13 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
         assert.equal(b.project,"dafu-f18p9-s1");assert.equal(b.role,user.role);assert.equal(b.account,user.account);
         assert.ok(["index","save","preview"].includes(b.action));
         if(b.action!=="index")for(const [k,v] of Object.entries(identity))assert.equal(b[k],v);
+        if(b.action==="save"){
+          attempts.push(b.number);
+          const failure=faults.shift();
+          if(failure==="busy")return reply({...data,service:b.service,ok:false,code:"PHOTO_SERVICE"});
+          if(failure==="offline")return route.abort("failed");
+          if(failure==="html")return route.fulfill({contentType:"text/html",body:"<html>unavailable</html>"});
+        }
         const result=server.post(b);
         if(b.action==="save"){
           assert.match(b.image,/^\/9j\//);assert.ok(b.image.length<=320000);
@@ -100,10 +108,17 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
   assert.equal(writes.length,0);
   await pc.select([b,a]);await pc.info.filter({hasText:"已配對 2 張"}).waitFor();
   assert.deepEqual(await pc.l("#rc-import-strip figcaption").allTextContents(),["01","02"]);
-  drop=true;await pc.save.click();
-  await pc.save.filter({hasText:"重試儲存"}).waitFor();await pc.save.click();
+  // First response lost after commit. Second slot unavailable twice before commit.
+  drop=true;faults=[null,"busy","busy"];await pc.save.click();
+  await pc.save.filter({hasText:"重試儲存"}).waitFor();
+  assert.match(await pc.info.innerText(),/WH-000001_02.jpg.*1 \/ 2.*P05/);
+  assert.deepEqual(attempts,[1,2,2]);
+  assert.deepEqual(reads,[[1],[2],[2]]);
+  // Manual retry skips confirmed 01. Retry only an authenticated missing slot.
+  faults=["offline"];await pc.save.click();
   await pc.shots.nth(1).waitFor();
-  assert.deepEqual(writes.map(w=>w.name),[a.name,a.name,b.name]);
+  assert.deepEqual(writes.map(w=>w.name),[a.name,b.name]);
+  assert.deepEqual(attempts,[1,2,2,2,2]);
   assert.notEqual(writes[0].image,a.buffer.toString("base64"));
   const capture=async (d,name)=>{
     await d.shots.last().scrollIntoViewIfNeeded();
@@ -111,8 +126,10 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
     if(process.env.RC_SHOTS)await d.page.screenshot({path:path.join(process.env.RC_SHOTS,"RC-drive-"+name+".png")});
   };
   await capture(pc,"desktop");
-  await pc.select([{...b,name:a.name}]);await pc.info.filter({hasText:"已配對"}).waitFor();await pc.save.click();
-  await pc.info.filter({hasText:"未覆蓋"}).waitFor();await pc.l("#rc-import-close").click();
+  faults=["html"];await pc.select([{...b,name:a.name}]);await pc.info.filter({hasText:"已配對"}).waitFor();await pc.save.click();
+  await pc.info.filter({hasText:"未覆蓋"}).waitFor();
+  assert.equal(attempts.length,6);assert.equal(writes.length,2);
+  await pc.l("#rc-import-close").click();
   const mobile=await device(true);
   await mobile.shots.nth(1).waitFor();
   assert.deepEqual(reads.at(-1),[1,2]);
@@ -124,7 +141,7 @@ test("RC JPG match, private previews, new device, attachment and local fallback"
   assert.equal(await img.evaluate(async el=>{await el.decode();return el.naturalWidth;}),960);
   assert.equal(await img.getAttribute("src"),"data:image/jpeg;base64,"+writes[0].image);
   await l("#issue-cloud-gallery button").filter({hasText:"下一張"}).tap();await img.waitFor();
-  assert.equal(await img.getAttribute("src"),"data:image/jpeg;base64,"+writes[2].image);
+  assert.equal(await img.getAttribute("src"),"data:image/jpeg;base64,"+writes[1].image);
   await l("#issue-cloud-close").click();
   assert.ok(await mobile.shots.first().evaluate(()=>!JSON.stringify(localStorage).includes("/9j/")));
   const before=writes.length;

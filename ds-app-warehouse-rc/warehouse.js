@@ -26,6 +26,12 @@ function createWarehouse(host) {
     PHOTO_MISSING:"OneDrive 上找不到這張照片，請洽管理員。",
     PHOTO_INPUT:"照片無法讀取，請改選其他照片。",
     PHOTO_SERVICE:"照片服務暫時無法使用，請稍後重試。",
+    PREVIEW_NETWORK:"連線中斷，未收到預覽服務回覆（P01）。",
+    PREVIEW_TIMEOUT:"等待預覽服務回覆逾時（P02）。",
+    PREVIEW_HTTP:"預覽服務未正常回應（P03）。",
+    PREVIEW_FORMAT:"預覽服務回覆格式不符（P04）。",
+    PREVIEW_SERVICE:"預覽後端未完成處理（P05）。",
+    PREVIEW_VERIFY:"無法核對儲存結果（P06）。",
     PREVIEW_OFFLINE:"RC 預覽服務尚未完成設定。",
     PREVIEW_CONFLICT:"這個編號已有不同的預覽圖，未覆蓋。請先核對 OneDrive 檔名。",
     PREVIEW_MISSING:"未找到這張預覽圖，請更新異常單。",
@@ -83,12 +89,16 @@ function createWarehouse(host) {
         body:JSON.stringify({...args,action,version:VERSION,session_token:s.token}),
         credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal:controller.signal
       });
-      if (!response.ok) throw failure(photo?"PHOTO_SERVICE":"BACKEND");
-      const data = await response.json();
+      if (!response.ok) throw failure(drive?"PREVIEW_HTTP":photo?"PHOTO_SERVICE":"BACKEND");
+      const data = await response.json().catch(err=>{
+        if (drive) throw failure("PREVIEW_FORMAT");
+        throw err;
+      });
+      if (drive && data?.service!==PREVIEW_SERVICE) throw failure("PREVIEW_FORMAT");
       if (photo && data?.service!==(drive?PREVIEW_SERVICE:PHOTO_SERVICE)) throw failure("PHOTO_SERVICE");
       if (data?.version !== VERSION) throw failure("INVALID");
       if (drive && data.ok!==true) {
-        const codes={PHOTO_AUTH:"PREVIEW_OFFLINE",PHOTO_CONFLICT:"PREVIEW_CONFLICT",PHOTO_MISSING:"PREVIEW_MISSING"};
+        const codes={PHOTO_SERVICE:"PREVIEW_SERVICE",PHOTO_AUTH:"PREVIEW_OFFLINE",PHOTO_CONFLICT:"PREVIEW_CONFLICT",PHOTO_MISSING:"PREVIEW_MISSING"};
         throw failure(Object.hasOwn(codes,data.code)?codes[data.code]:data.code);
       }
       if (data.ok !== true) throw Object.assign(failure(data.code),{badRow:data.badRow});
@@ -101,6 +111,10 @@ function createWarehouse(host) {
       s.checkedAt=Date.now();
       return data;
     } catch (err) {
+      if (photo===PREVIEW_SERVICE) {
+        if (controller.signal.aborted) throw failure("PREVIEW_TIMEOUT");
+        if (!Object.hasOwn(messages,err?.code)) throw failure("PREVIEW_NETWORK");
+      }
       if (photo && (controller.signal.aborted || !err?.code)) throw failure("PHOTO_SERVICE");
       throw Object.assign(failure(controller.signal.aborted ? "TIMEOUT" : err?.code),{badRow:err?.badRow});
     } finally {
@@ -397,8 +411,39 @@ function createWarehouse(host) {
       async drivePreviews(account,op,args={}) {
         if (!active() || s.account!==account) throw failure("SESSION");
         if (!PREVIEW_DEPLOYMENT || !["index","preview","save"].includes(op)) throw failure("PREVIEW_OFFLINE");
+        const request=(action,body)=>{
+          if (!active() || s.account!==account) throw failure("SESSION");
+          return query(s,action,{...body,service:PREVIEW_SERVICE,project:"dafu-f18p9-s1",account,role:s.role},PREVIEW_SERVICE);
+        };
+        const uncertain=err=>["PREVIEW_NETWORK","PREVIEW_TIMEOUT","PREVIEW_HTTP","PREVIEW_FORMAT","PREVIEW_SERVICE","BUSY"].includes(err.code);
+        // A failed response can follow a successful Drive write. Check the exact slot before any resend.
+        async function confirmed() {
+          const {id,machine,at,number,name,image}=args;
+          let data;
+          try { data=await request("preview",{id,machine,at,numbers:[number]}); }
+          catch (err) {
+            if (err.code==="PREVIEW_MISSING") return null;
+            throw err;
+          }
+          if (data.id!==id || data.machine!==machine || data.at!==at || !Array.isArray(data.images) ||
+              data.images.length!==1 || data.images[0]?.number!==number || typeof data.images[0].image!=="string")
+            throw failure("PREVIEW_VERIFY");
+          if (data.images[0].image!==image) throw failure("PREVIEW_CONFLICT");
+          return {id,machine,at,number,name};
+        }
         try {
-          return await query(s,op,{...args,service:PREVIEW_SERVICE,project:"dafu-f18p9-s1",account,role:s.role},PREVIEW_SERVICE);
+          if (op!=="save") return await request(op,args);
+          for (let attempt=0;attempt<2;attempt++) {
+            try { return await request(op,args); }
+            catch (err) {
+              if (!uncertain(err)) throw err;
+              const result=await confirmed();
+              if (result) return result;
+              if (attempt) throw err;
+              // Only an authenticated missing-slot response permits a single automatic resend.
+              await new Promise(resolve=>setTimeout(resolve,700));
+            }
+          }
         } catch (error) {
           if (active() && invalidSession(error)) failed(s,error);
           throw error;
