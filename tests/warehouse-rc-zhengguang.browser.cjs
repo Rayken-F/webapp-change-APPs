@@ -9,9 +9,9 @@ const columns=["專案代號","請購單號","請購日期","品號","品名","�
 const sample=["ZG-001","3101-00000001","115/08/07","00012","直流電源供應器","24V / 5A","21.500","18.000","0.000",
   "115/09/17","115/09/14","Y","N","Y","測試廠商"];
 const useWebkit=process.env.ENGINE==="webkit";
-for (const excel of [false,true])
+for (const mode of ["入料 KEY IN","Excel 匯入","掃碼查詢"])
 for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
-  test((excel?"正光 Excel 匯入 · ":"正光入料 KEY IN · ")+width,async t=>{
+  test("正光 "+mode+" · "+width,async t=>{
     const browser=useWebkit?await webkit.launch():await chromium.launch({
       executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
     t.after(()=>browser.close());
@@ -65,7 +65,12 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     const before=calls.slice();
     await switchTo("trial");
     await menu("intake");
-    if (excel) {
+    if (mode==="掃碼查詢") {
+      await checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before});
+      assert.deepEqual(errors,[]);
+      return;
+    }
+    if (mode==="Excel 匯入") {
       await checkExcel({l,switchTo,menu,snap,values});
       assert.deepEqual(calls,before);
       assert.deepEqual(errors,[]);
@@ -100,11 +105,13 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     await inputs.nth(6).fill("21.5");
     await inputs.nth(10).fill("1150914");
     await l(".purchaseForm button").filter({hasText:"套用並續填"}).click();
+    await l(".purchaseForm .note").filter({hasText:"本機已儲存"}).waitFor();
     assert.deepEqual(await values(),[...sample.slice(0,3),...Array(12).fill("")]);
     await inputs.nth(3).fill("00013");
     await inputs.nth(4).fill("模組");
     await apply.click();
     const rows=l("#content .rowLink");
+    await rows.nth(1).waitFor();
     assert.equal(await rows.count(),2);
     await snap("list");
     const search=l("#content input[type=search]");
@@ -132,6 +139,7 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     assert.deepEqual(await values(),[...sample.slice(0,14),"測試廠商 B"]);
     page.once("dialog",dialog=>dialog.accept());
     await l(".purchaseForm button").filter({hasText:"移除這筆"}).click();
+    await l("#popup").waitFor({state:"hidden"});
     await search.fill("");
     assert.equal(await rows.count(),1);
     await rows.click();
@@ -148,6 +156,67 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     assert.deepEqual(calls,before);
     assert.deepEqual(errors,[]);
   });
+}
+
+async function checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before}){
+  const scan=l("#zg-scan"),cards=l(".scanRecord"),tabs=l(".purchaseTabs button");
+  const fields=[0,1,3,4,5,6,14];
+  const read=async(code,key="Enter")=>{
+    await scan.pressSequentially(code);
+    await scan.press(key);
+    assert.ok(await scan.evaluate(e=>e===e.getRootNode().activeElement));
+  };
+  const valid=path.join(__dirname,"fixtures","zg-import.xlsx");
+  await l("#tools .importExcel").click();
+  await l(".excelImport input[type=file]").setInputFiles(valid);
+  await l(".excelImport .primary").click();
+  await l("#popup").waitFor({state:"hidden"});
+  await tabs.last().click();
+  await read("00012");
+  assert.deepEqual(await cards.locator("dt").allTextContents(),fields.map(i=>columns[i]));
+  assert.deepEqual(await cards.locator("dd").allTextContents(),fields.map(i=>sample[i]));
+  await snap("barcode");
+  await read("12","Tab");
+  assert.equal(await cards.count(),0);
+  assert.match(await l(".scanStatus").innerText(),/查無/);
+  await tabs.first().click();
+  await l("#tools .primary").click();
+  await inputs.nth(1).fill("3101-00000002");
+  await inputs.nth(3).fill(sample[3]);
+  await inputs.nth(3).press("Enter");
+  assert.ok(await inputs.nth(4).evaluate(el=>el===el.getRootNode().activeElement));
+  await inputs.nth(4).fill(sample[4]);
+  await inputs.nth(5).fill("24V / 8A");
+  await inputs.nth(6).fill("0");
+  await inputs.nth(7).fill("9527");
+  await inputs.nth(14).fill("測試廠商 B");
+  await apply.click();
+  await l("#popup").waitFor({state:"hidden"});
+  assert.deepEqual(calls,before);
+  await page.reload();
+  await page.click("#navMore");await page.click("#openField");
+  await l(".machine-link").first().waitFor();
+  const reloaded=calls.slice();
+  await switchTo("trial");
+  await menu("intake");
+  await tabs.last().click();
+  await read("00012","Tab");
+  assert.equal(await cards.count(),2);
+  assert.deepEqual(await cards.first().locator("dd").allTextContents(),
+    [sample[0],"3101-00000002",sample[3],sample[4],"24V / 8A","0.000","測試廠商 B"]);
+  assert.deepEqual(await cards.last().locator("dd").allTextContents(),fields.map(i=>sample[i]));
+  assert.doesNotMatch(await l("#content").innerText(),/9527|採購數量|未交數量|請購日期|確認碼/);
+  for (const s of ["body",".scanBar",".scanRecord"])
+    assert.ok(await l(s).first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),s+" overflows");
+  await snap("barcode-multi");
+  await scan.press("Escape");
+  assert.equal(await cards.count(),0);
+  await scan.fill("00012");
+  await l(".scanBar button").click();
+  assert.equal(await cards.count(),2);
+  await switchTo("existing");
+  assert.equal(await scan.count(),0);
+  assert.deepEqual(calls,reloaded);
 }
 
 async function checkExcel({l,switchTo,menu,snap,values}){
@@ -202,6 +271,7 @@ async function checkExcel({l,switchTo,menu,snap,values}){
   await open();
   assert.match(await load(valid),/待匯入 11 筆/);
   await apply.click();
+  await rows.nth(10).waitFor();
   assert.equal(await rows.count(),11);
   await rows.first().click();
   assert.deepEqual(await values(),sample);
@@ -211,6 +281,7 @@ async function checkExcel({l,switchTo,menu,snap,values}){
   assert.ok(await apply.isDisabled());
   assert.match(await change(4),/待匯入 1 筆 · 保留原有 11/);
   await apply.click();
+  await rows.nth(11).waitFor();
   assert.equal(await rows.count(),12);
   await open();
   assert.match(await load({name:"bad.xlsx",mimeType:"application/octet-stream",buffer:Buffer.from("invalid")}),/不完整/);
