@@ -28,6 +28,7 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
       }
       if(req.method()!=="POST")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
       const b=req.postDataJSON(),reply=json=>route.fulfill({json});
+      if (b.service==="zg-rc-1") return reply({service:b.service,version:"0.9.1",action:b.action,ok:true,user:{account:"DEMO",role},rows:[]});
       calls.push(b.action||b.api);
       if(b.api==="workstation_home_data")return reply({ok:true,priorities:[],rtMaster:[]});
       if(b.api)return reply({ok:true,user:{account:"DEMO",displayName:"測試帳號",role:"USER"},
@@ -65,6 +66,7 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     const before=calls.slice();
     await switchTo("trial");
     await menu("intake");
+    await l("#zg-local").click();
     if (mode==="掃碼查詢") {
       await checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before});
       assert.deepEqual(errors,[]);
@@ -217,6 +219,7 @@ async function checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before}){
   const reloaded=calls.slice();
   await switchTo("trial");
   await menu("intake");
+  await l("#zg-local").click();
   await tabs.last().click();
   await read("00012","Tab");
   assert.equal(await cards.count(),1);

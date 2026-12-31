@@ -3,6 +3,7 @@ function createWarehouse(host) {
   const VERSION = "0.9.1"; // Backend contract. Machine and parts queries are joined in memory.
   // Only the reviewed test deployment may receive the DS session. Never take a URL from storage or the address bar.
   const DEPLOYMENT = "AKfycbzdZFbOqZWQoS7k-ZIz0WMaeOyoAdMf6TI2OTT2SP83VsqdU2kT8OON3irqi5R-x342";
+  const ZG_DEPLOYMENT = "AKfycbzCz2cJRRF1_HEYT2CLh3Bisss_k31rIWluZXIYaDlPqA2pU1pk2wx9dkJFe2fFLpirCQ";
   const cfg = window.DS_PORTAL_CONFIG;
   const PHOTO_DEPLOYMENT = "";
   const PHOTO_SERVICE = "rc-photo-1";
@@ -10,6 +11,15 @@ function createWarehouse(host) {
   const PREVIEW_SERVICE = "rc-preview-1";
   const $ = id => document.getElementById(id);
   const messages = {
+    ZG_SETUP:"正光共用庫尚未啟用，請由管理員執行首次設定。",
+    ZG_PRIVATE:"無法確認正光資料表為擁有者私人檔案，已暫停存取。",
+    ZG_DATA:"共用資料格式異常，請聯絡管理員核對歷程。",
+    ZG_INPUT:"請核對必填欄位及資料格式，每批最多 5,000 筆。",
+    ZG_STALE:"這筆明細已被其他人修改或移除。請關閉視窗並更新共用清單。",
+    ZG_DUP:"品號重複，整批未儲存。請更新共用清單再核對。",
+    ZG_FORBIDDEN:"只有倉管主管可以管理共用明細。",
+    ZG_UNCERTAIN:"尚未確認寫入結果。請先更新共用清單核對，再決定是否重送。",
+    ZG_SERVICE:"無法連線到正光共用庫，請檢查網路及首次授權。",
     DENIED:"帳號未啟用或未開放倉管權限。請確認權限表的 Y 欄。",
     ROLE:"請在權限表 Z 欄選擇 OPERATOR 或 MANAGER。",
     SESSION:"登入狀態已失效，請重新使用 DS 帳號登入。",
@@ -141,7 +151,7 @@ function createWarehouse(host) {
     const {stock,bundle,results,ack,...plan}=data;
     return {...plan,balances};
   }
-  const MODULE="./warehouse.html?v=091-zg-unique1&ds_shell=1";
+  const MODULE="./warehouse.html?v=091-zg-shared1&ds_shell=1";
   const requests=new Set();
   let session,frame,blocked=false;
   const button=$("openField"), retry=$("retryField");
@@ -408,6 +418,45 @@ function createWarehouse(host) {
       },
       listDafuIssues(account,force=false) {
         return read(account,"list",force);
+      },
+      async zgShared(account,action,args={}) {
+        if (!active() || account!==s.account) throw failure("SESSION");
+        if (!["lookup","list","add","edit","remove","import"].includes(action) ||
+            (action!=="lookup" && s.role!=="MANAGER")) throw failure("ZG_FORBIDDEN");
+        const service="zg-rc-1", writing=action!=="lookup" && action!=="list";
+        const controller=new AbortController();
+        requests.add(controller);
+        const timer=setTimeout(()=>controller.abort(),60000);
+        const unavailable=()=>failure(writing?"ZG_UNCERTAIN":"ZG_SERVICE");
+        try {
+          const res=await fetch("https://script.google.com/macros/s/"+ZG_DEPLOYMENT+"/exec",{
+            method:"POST",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",
+            headers:{"Content-Type":"text/plain;charset=utf-8"},signal:controller.signal,
+            body:JSON.stringify({...args,service,scope:"zhengguang",action,account,role:s.role,version:VERSION,session_token:s.token})
+          });
+          if (!res.ok) throw unavailable();
+          const data=await res.json();
+          if (!active()) throw failure("SESSION");
+          if (data?.version!==VERSION || data.service!==service) throw unavailable();
+          if (data.ok!==true) {
+            if (data.code==="ZG_SERVICE" || !Object.hasOwn(messages,data.code)) throw unavailable();
+            const error=failure(data.code);
+            if (data.code==="ZG_DUP" && data.part) error.message="「"+data.part+"」"+error.message;
+            throw error;
+          }
+          if (data.action!==action || !data.user) throw unavailable();
+          requireIdentity(s,data.user);
+          if (action==="lookup") {
+            if (data.row!==null && data.row?.part!==args.part) throw unavailable();
+          } else if (!Array.isArray(data.rows)) throw unavailable();
+          return data;
+        } catch (error) {
+          if (active() && invalidSession(error)) failed(s,error);
+          throw Object.hasOwn(messages,error.code)?error:unavailable();
+        } finally {
+          clearTimeout(timer);
+          requests.delete(controller);
+        }
       },
       photoReady:!!PHOTO_DEPLOYMENT,
       previewReady:!!PREVIEW_DEPLOYMENT,

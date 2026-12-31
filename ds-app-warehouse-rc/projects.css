@@ -832,3 +832,21 @@
   .purchaseScan .scanInput .icon {display:none}
   .projects .scanResults .pager button {padding-inline:8px}
 }
+
+/* 正光 RC · keep the source switch separate from the list and lookup views. */
+.projects .zgSource {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+.projects .zgSource button,.projects #zg-camera {padding:10px 14px;font-size:14px;min-height:44px}
+.projects .zgChoice {display:flex;padding:4px;gap:2px;background:#17132a85;border:1px solid var(--line);border-radius:15px;margin-right:auto}
+.projects .zgChoice button {border-color:transparent;background:none;color:var(--muted)}
+.projects .zgChoice button[aria-pressed=true] {background:linear-gradient(115deg,#514380,#393261);border-color:#bca2f388;color:#fff}
+.projects #zg-shared[aria-pressed=true] {color:#97f6e2;border-color:#73dac873;background:#61e5d216}
+.projects #zg-camera {display:flex;gap:8px;align-items:center;margin-top:12px;color:#d5bdff}
+.projects .zgVideo {display:block;width:100%;max-height:55dvh;margin:14px auto;object-fit:contain;border-radius:12px;background:#110f1e}
+.projects .zgVideo[hidden] {display:none}
+@media(max-width:510px) {
+  .projects .zgSource {gap:8px;margin-bottom:12px}
+  .projects .zgSource button {padding:9px 10px;font-size:13px}
+  .projects .zgChoice {width:100%}
+  .projects .zgChoice button {flex:1}
+}
+.projects .zgNotice {margin-bottom:14px}

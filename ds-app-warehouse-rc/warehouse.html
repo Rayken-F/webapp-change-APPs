@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>鼎世倉儲管理 · RC 多專案 V0.5 · 0.9.1</title>
-  <link rel="preload" as="style" href="./projects.css?v=091-zg-unique1">
+  <link rel="preload" as="style" href="./projects.css?v=091-zg-shared1">
 
 
 
@@ -1553,7 +1553,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
   <div id="warehouse-loading" role="status"><b aria-hidden="true">DS</b>正在載入倉儲…</div>
   <p id="authorization-message" class="authorization-message" role="status" hidden>請從「DS 工作台 → 更多 → 鼎世倉儲管理」開啟。</p>
 <template id="projects-template">
-<link rel="stylesheet" href="./projects.css?v=091-zg-unique1">
+<link rel="stylesheet" href="./projects.css?v=091-zg-shared1">
 <div class="projects" hidden>
 <svg xmlns="http://www.w3.org/2000/svg" class="assets" aria-hidden="true">
 <defs>
@@ -1649,7 +1649,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
         <button id="hidePicker" class="quiet" aria-label="收起專案">✕</button>
       </div>
     </div>
-    <p id="picker-hint" class="note">大福與現場 BETA 共用測試庫存及紀錄。正光請購明細保留在本機，其餘試填限本分頁。</p>
+    <p id="picker-hint" class="note">大福與現場 BETA 共用測試庫存及紀錄。正光入料 KEY IN 可共用請購明細，本機試填另存。</p>
     <section id="cards" aria-label="客戶與專案"></section>
     </div>
   </section>
@@ -2256,7 +2256,7 @@ html.rc-drawer,html.rc-drawer body{overflow:hidden;overscroll-behavior:none}
 
   </div>
   </div>
-<script src="./projects.js?v=091-zg-unique1"></script>
+<script src="./projects.js?v=091-zg-shared1"></script>
 <script src="./previews.js?v=091-projects05-reserve2"></script>
 <script>(() => {
 function fieldBridge() {
@@ -2271,7 +2271,7 @@ function fieldBridge() {
   if(!identity?.profile.permissions?.dafu_warehouse_enabled || identity.version!=="0.9.1" || !api.move) return null;
   window.DS_PORTAL_CONTEXT={embedded:true};
   denied.hidden=true;
-  const projects = createWarehouseProjects($("dafu-module"),identity,api.back);
+  const projects = createWarehouseProjects($("dafu-module"),identity,api.back,api.zgShared);
   const toTop=$("field-to-top");
   function syncToTop(){
     const hide=window.scrollY<160;
