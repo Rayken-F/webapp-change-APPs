@@ -107,6 +107,12 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     await l(".purchaseForm button").filter({hasText:"套用並續填"}).click();
     await l(".purchaseForm .note").filter({hasText:"本機已儲存"}).waitFor();
     assert.deepEqual(await values(),[...sample.slice(0,3),...Array(12).fill("")]);
+    await inputs.nth(3).fill(" 00012 ");
+    await l(".purchaseForm button").filter({hasText:"套用並續填"}).click();
+    assert.match(await l(".purchaseForm .error").innerText(),/00012.*3101-00000001.*重複/);
+    assert.equal(await inputs.nth(3).getAttribute("aria-invalid"),"true");
+    await fits();
+    await snap("duplicate-continue");
     await inputs.nth(3).fill("00013");
     await inputs.nth(4).fill("模組");
     await apply.click();
@@ -125,6 +131,10 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     await l(".purchaseForm button").filter({hasText:"取消"}).click();
     await rows.click();
     assert.deepEqual(await values(),sample);
+    await inputs.nth(3).fill("00013");
+    await apply.click();
+    assert.match(await l(".purchaseForm .error").innerText(),/00013.*重複/);
+    await inputs.nth(3).fill(sample[3]);
     await inputs.nth(14).fill("測試廠商 B");
     await apply.click();
     await menu("inventory");
@@ -184,6 +194,14 @@ async function checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before}){
   await inputs.nth(1).fill("3101-00000002");
   await inputs.nth(3).fill(sample[3]);
   await inputs.nth(3).press("Enter");
+  assert.ok(await inputs.nth(3).evaluate(el=>el===el.getRootNode().activeElement));
+  assert.match(await l(".purchaseForm .error").innerText(),/00012.*3101-00000001.*重複/);
+  await inputs.nth(3).fill(" 00012 ");
+  await apply.click();
+  assert.match(await l(".purchaseForm .error").innerText(),/00012.*重複/);
+  assert.equal(await inputs.nth(1).inputValue(),"3101-00000002");
+  await inputs.nth(3).fill("12");
+  await inputs.nth(3).press("Enter");
   assert.ok(await inputs.nth(4).evaluate(el=>el===el.getRootNode().activeElement));
   await inputs.nth(4).fill(sample[4]);
   await inputs.nth(5).fill("24V / 8A");
@@ -201,19 +219,20 @@ async function checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before}){
   await menu("intake");
   await tabs.last().click();
   await read("00012","Tab");
-  assert.equal(await cards.count(),2);
-  assert.deepEqual(await cards.first().locator("dd").allTextContents(),
-    [sample[0],"3101-00000002",sample[3],sample[4],"24V / 8A","0.000","測試廠商 B"]);
-  assert.deepEqual(await cards.last().locator("dd").allTextContents(),fields.map(i=>sample[i]));
+  assert.equal(await cards.count(),1);
+  assert.deepEqual(await cards.locator("dd").allTextContents(),fields.map(i=>sample[i]));
+  await read("12");
+  assert.deepEqual(await cards.locator("dd").allTextContents(),
+    [sample[0],"3101-00000002","12",sample[4],"24V / 8A","0.000","測試廠商 B"]);
   assert.doesNotMatch(await l("#content").innerText(),/9527|採購數量|未交數量|請購日期|確認碼/);
   for (const s of ["body",".scanBar",".scanRecord"])
     assert.ok(await l(s).first().evaluate(el=>el.scrollWidth<=el.clientWidth+1),s+" overflows");
-  await snap("barcode-multi");
+  await snap("barcode-unique");
   await scan.press("Escape");
   assert.equal(await cards.count(),0);
   await scan.fill("00012");
   await l(".scanBar button").click();
-  assert.equal(await cards.count(),2);
+  assert.equal(await cards.count(),1);
   await switchTo("existing");
   assert.equal(await scan.count(),0);
   assert.deepEqual(calls,reloaded);
@@ -279,6 +298,30 @@ async function checkExcel({l,switchTo,menu,snap,values}){
   await open();
   assert.match(await load(valid),/沒有新明細/);
   assert.ok(await apply.isDisabled());
+  // The same D must be caught across other requests, even in a mixed sheet
+  // containing otherwise valid additions. No partial saves.
+  const XLSX=require("../ds-app-warehouse-rc/vendor/xlsx-0.20.3.min.js");
+  const workbook=XLSX.utils.book_new();
+  const conflict=XLSX.utils.aoa_to_sheet([columns,
+    ["ZG-001","NEW","","X-1"],
+    ["ZG-001","OTHER",""," 00012 "],
+    ["ZG-002","NEW",""," X-1 "],
+    ["ZG-001","NEW","","X-1","改品名"]]);
+  XLSX.utils.book_append_sheet(workbook,conflict,"重號");
+  const file={name:"duplicate.xlsx",mimeType:"application/octet-stream",buffer:Buffer.from(XLSX.write(workbook,{type:"buffer",bookType:"xlsx"}))};
+  assert.match(await load(file),/3 列錯誤.*整批/);
+  const issues=await l(".excelIssues li").allTextContents();
+  assert.match(issues[0],/第 3 列.*00012.*本機.*3101-00000001/);
+  assert.match(issues[1],/第 4 列.*X-1.*第 2 列/);
+  assert.match(issues[2],/第 5 列.*X-1.*第 2 列/);
+  assert.ok(await apply.isDisabled());
+  assert.equal(await l(".excelRows").count(),0);
+  await fits();
+  await snap("excel-duplicate");
+  await l("#close").click();
+  assert.equal(await rows.count(),11);
+  await open();
+  assert.match(await load(valid),/沒有新明細/);
   assert.match(await change(4),/待匯入 1 筆 · 保留原有 11/);
   await apply.click();
   await rows.nth(11).waitFor();
