@@ -1,4 +1,4 @@
-// Project navigation owns presentation and temporary trials only. The existing
+// Project navigation owns presentation, trials and local 正光 requisitions. The existing
 // warehouse module retains all authenticated reads, writes and offline queues.
 function createWarehouseProjects(host,identity,back) {
   "use strict";
@@ -100,6 +100,7 @@ function createWarehouseProjects(host,identity,back) {
       if (clientFilter && p.client!==clientFilter) continue;
       const live = p===original, selected = p===current;
       const btn = button("",()=>selectProject(p,true),"project "+(live ? "existing" : "trial"));
+      btn.disabled=!live && !booksReady;
       btn.setAttribute("aria-pressed",selected);
       const info = el("span","cardInfo");
       const head = el("span","client",p.client);
@@ -347,6 +348,7 @@ function createWarehouseProjects(host,identity,back) {
       const entry=button("",()=>{
         selectProject(project,true);
       },"jumpTo","projectFolder");
+      entry.disabled=project!==original && !booksReady;
       entry.append(el("strong","",project.client),pill(project.name||"待建檔",""));
       entry.setAttribute("aria-pressed",project===p);
       if(project===p)entry.append(icon("check"));
@@ -410,6 +412,7 @@ function createWarehouseProjects(host,identity,back) {
     mode.toggleAttribute("data-trial",p!==original);
     $("project-note").textContent=p===original?
       "大福與現場 BETA 共用測試庫存及紀錄 · 前端 0.9.1 · 後端 "+identity.version:
+      p.client==="正光" ? "正光請購明細保留在本機瀏覽器，依登入帳號區分。其他試填內容重新整理後清除。" :
       "僅供試填，不會寫入大福帳本。重新整理後清除。";
     if (inLedger()) {
       content.replaceChildren();
@@ -448,7 +451,7 @@ function createWarehouseProjects(host,identity,back) {
   }
   function manage(){
     const box=el("div","management");
-    box.append(el("p","note","主管預覽 · 新增及編輯只會變更本頁試填內容。"));
+    box.append(el("p","note","正光請購明細儲存在本機。其他試填資料只保留在本分頁。"));
     for(const p of projects){
       const row=el("div","projectRow");
       const left=el("div","projectAbout");
@@ -465,12 +468,104 @@ function createWarehouseProjects(host,identity,back) {
     }
     content.replaceChildren(box);
   }
+  // Only 正光 purchase rows survive a reload. Do not persist the project object,
+  // the live ledger, session credentials, stock, or the original workbook.
+  let booksReady=false,booksDB=null;
+  const bookError="無法讀取本機請購明細。請確認瀏覽器允許網站儲存資料，再重新整理。";
+  const account=user.account;
+  pending.bookId="primary";
+  function openBooks(){
+    return new Promise((resolve,reject)=>{
+      if (!account) return reject();
+      const request=indexedDB.open("ds-warehouse-rc-zhengguang",1);
+      request.onupgradeneeded=()=>{
+        const store=request.result.createObjectStore("purchases",{keyPath:["account","id"]});
+        store.createIndex("account","account");
+        store.createIndex("projectName",["account","nameKey"],{unique:true});
+      };
+      request.onblocked=request.onerror=()=>reject();
+      request.onsuccess=()=>{
+        const db=request.result;
+        if (booksReady) {db.close();return;}
+        db.onversionchange=()=>db.close();
+        const read=db.transaction("purchases").objectStore("purchases").index("account").getAll(account);
+        read.onerror=()=>reject();
+        read.onsuccess=()=>resolve({db,books:read.result});
+      };
+    });
+  }
+  async function restoreBooks(){
+    $("add").disabled=true;
+    try {
+      const {db,books}=await openBooks();
+      for (const book of books) {
+        const p=book.id==="primary"?pending:makeProject("正光",book.name);
+        Object.assign(p,{name:book.name,bookId:book.id,revision:book.revision,requisitions:book.rows});
+        if (p!==pending) projects.push(p);
+      }
+      booksDB=db;
+    } catch {
+      // A storage failure must not block the original authenticated warehouse.
+      $("picker-hint").textContent=bookError;
+    }
+    booksReady=true;
+    $("add").disabled=false;
+    if (!selector.inert) renderCards();
+    if (compact.matches) renderRail();
+    if (current.tab==="manage") render();
+  }
+  // Compare the saved revision and commit in the same read/write transaction.
+  // A stale tab must not undo a newer edit, import or deletion.
+  function writeBook(p,name,rows){
+    return new Promise((resolve,reject)=>{
+      const id=p.bookId || crypto.randomUUID();
+      const revision=rows.length?crypto.randomUUID():undefined;
+      const tx=booksDB.transaction("purchases","readwrite");
+      const store=tx.objectStore("purchases");
+      const read=store.get([account,id]);
+      let conflict=false;
+      read.onsuccess=()=>{
+        if (read.result?.revision!==p.revision) {
+          conflict=true;
+          tx.abort();
+          return;
+        }
+        if (rows.length) store.put({account,id,revision,name,nameKey:name.toUpperCase(),rows});
+        else store.delete([account,id]);
+      };
+      tx.onabort=()=>reject(conflict||tx.error?.name==="ConstraintError"?"conflict":"storage");
+      tx.oncomplete=()=>resolve({bookId:id,revision,name,requisitions:rows});
+    });
+  }
+  async function saveBook(p,name,rows,error){
+    if (body.inert) return false;
+    if (!booksDB) {error.textContent=bookError;return false;}
+    body.inert=true;
+    $("close").disabled=true;
+    popup.oncancel=event=>event.preventDefault();
+    try {
+      Object.assign(p,await writeBook(p,name,rows));
+      delete p.queries.intake;
+      return true;
+    } catch (e) {
+      error.className="error";
+      error.textContent=e==="conflict"?"其他分頁已變更此專案，未覆蓋資料。請重新整理再試。":
+        "本機儲存失敗，未套用變更。請確認瀏覽器儲存空間與網站權限。";
+      return false;
+    } finally {
+      body.inert=false;
+      $("close").disabled=false;
+      popup.oncancel=null;
+    }
+  }
+  restoreBooks();
+
   // Each row belongs only to its trial. Quantities here are independent of stock.
   const purchaseFields = [
     ["project","專案代號","例如 ZG-001",true],
     ["request","請購單號","請輸入請購單號",true],
     ["requested","請購日期","date"],
-    ["part","品號","請輸入品號",true],
+    ["part","品號","掃描條碼或輸入品號",true],
     ["product","品名","請輸入品名"],
     ["spec","規格","型號或規格"],
     ["requiredQty","請購數量","qty"],
@@ -522,7 +617,7 @@ function createWarehouseProjects(host,identity,back) {
   function importPurchases(p) {
     showDialog("正光 · 匯入 Excel");
     const box=el("div","excelImport"),scroll=el("div","excelScroll");
-    const note=el("p","note","只在本機讀取，確認後加入正光試填清單。重新整理後清除，不影響庫存。");
+    const note=el("p","note","確認後將明細儲存在這台裝置的瀏覽器。品號即條碼，請保留前導零。不會變更庫存。");
     const file=el("input"),pick=el("label","excelPick");
     file.type="file";
     file.accept=".xlsx,.xls";
@@ -679,19 +774,112 @@ function createWarehouseProjects(host,identity,back) {
       draw();
       apply.disabled=false;
     }
-    function commit() {
+    async function commit() {
       if (!active() || !ready.length || apply.disabled) return;
       apply.disabled=true;
-      p.name ||= ready[0].values.project;
-      p.requisitions=ready.map(row=>row.values).concat(p.requisitions);
-      delete p.queries.intake;
+      const rows=ready.map(row=>row.values).concat(p.requisitions);
+      if (!await saveBook(p,p.name||rows[0].project,rows,status)) {
+        apply.disabled=false;
+        return;
+      }
       popup.close();
       render();
       $("titleRow").scrollIntoView({block:"nearest"});
     }
   }
+  // D is the barcode. Match the entire text, including leading zeroes.
+  // Restrict the read-only view to A, B, D, E, F, G, O even for repeated parts.
+  function scanPurchases(records) {
+    const fields=["project","request","part","product","spec","requiredQty","vendor"]
+      .map(key=>purchaseFields.find(field=>field[0]===key));
+    const panel=el("section","purchaseScan"), form=el("form","scanBar");
+    const label=el("label","","掃描品號條碼"),wrap=el("div","scanInput"),input=el("input");
+    input.id=label.htmlFor="zg-scan";
+    input.placeholder="掃描或輸入完整品號";
+    input.autocomplete="off";
+    input.autocapitalize="off";
+    input.spellcheck=false;
+    input.enterKeyHint="search";
+    const search=el("button","primary","查詢");
+    search.type="submit";
+    wrap.append(icon("intake"),input);
+    form.append(label,wrap,search);
+    const hint=el("p","note","掃描槍請使用鍵盤模式，結尾設定 Enter 或 Tab。查詢不會入庫或扣庫。");
+    const status=el("p","scanStatus"),results=el("div","scanResults");
+    status.setAttribute("role","status");
+    panel.append(form,hint,status,results);
+    content.replaceChildren(panel);
+    const reset=()=>{
+      results.replaceChildren();
+      status.textContent=records.length?"":"尚無請購明細，請先到「請購明細」建檔或匯入 Excel。";
+      status.className="scanStatus";
+    };
+    function lookup(){
+      reset();
+      const code=input.value.trim();
+      input.focus({preventScroll:true});
+      input.select();
+      if (!code || !records.length) return;
+      const matches=records.filter(record=>record.part===code);
+      if (!matches.length) {
+        status.classList.add("miss");
+        status.textContent="查無此品號，請確認條碼與目前的正光專案。";
+        return;
+      }
+      status.textContent=matches.length===1?"找到 1 筆請購明細":
+        "同品號共 "+matches.length+" 筆，請核對專案代號及請購單號。";
+      const size=10;
+      let offset=0;
+      function draw(){
+        results.replaceChildren();
+        for (const row of matches.slice(offset,offset+size)) {
+          const card=el("dl","scanRecord");
+          for (const [key,title] of fields){
+            const field=el("div","scan-"+key);
+            field.append(el("dt","",title),el("dd","",row[key]||"—"));
+            card.append(field);
+          }
+          results.append(card);
+        }
+        if (matches.length>size) {
+          const pager=el("div","pager");
+          const move=n=>{offset+=n;draw();form.scrollIntoView({block:"center"});input.focus({preventScroll:true});input.select();};
+          const prev=button("上一頁",()=>move(-size)),next=button("下一頁",()=>move(size));
+          prev.disabled=!offset;
+          next.disabled=offset+size>=matches.length;
+          pager.append(prev,el("span","",offset/size+1+" / "+Math.ceil(matches.length/size)),next);
+          results.append(pager);
+        }
+      }
+      draw();
+    }
+    form.onsubmit=e=>{e.preventDefault();lookup();};
+    input.oninput=reset;
+    input.onkeydown=e=>{
+      if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key==="Escape") {input.value="";reset();}
+      if (e.key==="Tab" && input.value.trim() && !status.textContent) {
+        e.preventDefault();
+        lookup();
+      }
+    };
+    reset();
+    input.focus({preventScroll:true});
+  }
   function purchaseIntake(p) {
+    if (!booksDB) {
+      content.replaceChildren(el("p","empty",booksReady?bookError:"正在讀取本機請購明細…"));
+      return;
+    }
     const records=p.requisitions??=[];
+    const tabs=el("div","subnav purchaseTabs");
+    for (const [scan,title] of [[false,"請購明細"],[true,"掃碼查詢"]]) {
+      const tab=button(title,()=>{p.scan=scan;render();},"sub",scan?"intake":null);
+      tab.setAttribute("aria-pressed",!!p.scan===scan);
+      tabs.append(tab);
+    }
+    $("summary").append(tabs);
+    if (p.scan) return scanPurchases(records);
     tools.append(button("匯入 Excel",()=>importPurchases(p),"action importExcel","folder"));
     tools.append(button(records.length?"新增明細":"試填預覽",()=>editPurchase(p),"primary",records.length?"plus":"edit"));
     if (!records.length) {
@@ -701,7 +889,7 @@ function createWarehouseProjects(host,identity,back) {
         button("新增請購明細",()=>editPurchase(p),"outline","plus"));
       content.replaceChildren(empty);
     } else {
-      $("summary").append(el("p","note","點選明細可查看或修改試填內容。請購、採購及未交數量不會變更庫存。"));
+      $("summary").append(el("p","note","已存於本機。點選明細可修改，或選「掃碼查詢」依品號查詢。請購數量不會變更庫存。"));
       const rows=records.map(record=>{
         const row=[record.request,record.project,record.part,record.product,record.requiredQty,record.orderedQty,record.openQty,record.vendor];
         row.extra=Object.values(record).join(" ");
@@ -714,12 +902,11 @@ function createWarehouseProjects(host,identity,back) {
     if (p.data.stock.length) intake(true);
   }
   function editPurchase(p,record) {
-    const records=p.requisitions;
     showDialog(p.client+(record?" · 編輯請購明細":" · 試填預覽"));
     const form=el("form","purchaseForm"),grid=el("div","purchaseGrid");
     form.autocomplete="off";
     form.noValidate=true;
-    const note=el("p","note",(!p.name?"首次以專案代號作為專案名稱。":"")+"＊ 為必填。日期可輸入 1150807 或 20260807。重新整理後清除。");
+    const note=el("p","note",(!p.name?"首次以專案代號作為專案名稱。":"")+"＊ 為必填。品號即條碼。明細只儲存在本機瀏覽器，重新整理後保留。");
     const error=el("p","error");
     error.setAttribute("role","alert");
     const fields={};
@@ -738,7 +925,7 @@ function createWarehouseProjects(host,identity,back) {
         if (kind==="qty") input.inputMode="decimal";
         if (kind==="date") input.inputMode="numeric";
       }
-      input.value=record?.[key]??(key==="project"?records[0]?.project??"":"");
+      input.value=record?.[key]??(key==="project"?p.requisitions[0]?.project??"":"");
       input.oninput=()=>{
         if (input.getAttribute("aria-invalid")==="true") {
           input.removeAttribute("aria-invalid");
@@ -749,15 +936,20 @@ function createWarehouseProjects(host,identity,back) {
       label.append(input);
       grid.append(label);
     }
+    fields.part.onkeydown=e=>{
+      if (e.key==="Enter" && !e.isComposing) {
+        e.preventDefault();
+        fields.product.focus();
+      }
+    };
     const actions=el("div","formActions");
-    const apply=el("button","primary","套用預覽");
+    const apply=el("button","primary","儲存明細");
     apply.type="submit";
     actions.append(button("取消",()=>popup.close()));
     if (record) {
-      const remove=button("移除這筆",()=>{
+      const remove=button("移除這筆",async()=>{
         if (!window.confirm("確定移除這筆請購明細？")) return;
-        records.splice(records.indexOf(record),1);
-        delete p.queries.intake;
+        if (!await saveBook(p,p.name,p.requisitions.filter(row=>row!==record),error)) return;
         popup.close();
         render();
       },"quiet");
@@ -774,7 +966,7 @@ function createWarehouseProjects(host,identity,back) {
       input.setAttribute("aria-invalid","true");
       input.focus();
     }
-    function save(again) {
+    async function save(again) {
       const values={};
       for (const input of Object.values(fields)) input.removeAttribute("aria-invalid");
       for (const field of purchaseFields) {
@@ -783,10 +975,8 @@ function createWarehouseProjects(host,identity,back) {
         catch (e) {return fail(fields[key],e.message);}
       }
       if (nameTaken(p,values.project)) return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
-      p.name ||= values.project;
-      if (record) Object.assign(record,values);
-      else records.unshift(values);
-      delete p.queries.intake;
+      const records=record?p.requisitions.map(row=>row===record?values:row):[values,...p.requisitions];
+      if (!await saveBook(p,p.name||values.project,records,error)) return;
       render();
       if (!again) {
         popup.close();
@@ -794,7 +984,7 @@ function createWarehouseProjects(host,identity,back) {
         return;
       }
       error.textContent="";
-      note.textContent="已套用 "+records.length+" 筆明細。已保留請購單資料，可繼續填寫下一個品號。";
+      note.textContent="本機已儲存 "+records.length+" 筆明細。已保留請購單資料，可繼續掃描下一個品號。";
       for (const [key,input] of Object.entries(fields))
         input.value=["project","request","requested"].includes(key)?values[key]:"";
       grid.scrollTop=0;
@@ -973,10 +1163,14 @@ function createWarehouseProjects(host,identity,back) {
   function discard(p) {
     if (p===original || !manager) return;
     showDialog(p===pending?"清除試填":"移除試填專案");
-    body.append(el("p","","確定清除「"+p.client+" / "+p.name+"」的試填資料？這個動作無法復原。"));
+    const error=el("p","error");
+    error.setAttribute("role","alert");
+    body.append(el("p","","確定清除「"+p.client+" / "+p.name+"」的試填資料？"+
+      (p.revision?"本機的 "+p.requisitions.length+" 筆請購明細也會刪除。":"")+"這個動作無法復原。"),error);
     const actions = el("div","formActions");
-    actions.append(button("保留",()=>popup.close()),button("確認清除",()=>{
-      if (p===pending) Object.assign(p,makeProject(p.client,""),{requisitions:[],draft:null,intake:null});
+    actions.append(button("保留",()=>popup.close()),button("確認清除",async()=>{
+      if (p.revision && !await saveBook(p,p.name,[],error)) return;
+      if (p===pending) Object.assign(p,makeProject(p.client,""),{requisitions:[],draft:null,intake:null,scan:false});
       else projects.splice(projects.indexOf(p),1);
       popup.close();
       selectProject(p===pending ? p : original);
@@ -988,7 +1182,7 @@ function createWarehouseProjects(host,identity,back) {
     showDialog(!p ? "新增試填專案" : p.client+" · 試填預覽");
     const form = el("form");
     form.autocomplete = "off";
-    const note = el("p","note","只在此分頁預覽。切換專案會保留內容，重新整理後清除。");
+    const note = el("p","note","機台與料件只在此分頁預覽，重新整理後清除。正光請購明細另存於本機。");
     const names = el("div","names");
     function field(parent,title,value,placeholder,required=false) {
       const label = el("label","",title);
@@ -1040,7 +1234,7 @@ function createWarehouseProjects(host,identity,back) {
     actions.append(button("取消",()=>popup.close()),submit);
     form.append(error,actions);
     body.append(form);
-    form.onsubmit = event=>{
+    form.onsubmit = async event=>{
       event.preventDefault();
       const fail = (input,text)=>{error.textContent=text; input.focus();};
       const clientName = client.value.trim(), projectName = name.value.trim();
@@ -1075,6 +1269,8 @@ function createWarehouseProjects(host,identity,back) {
       data.machines = draft.machines.map(([id,model])=>[id,model,"","","",""]);
       data.stock = draft.stock.map(([id,item,q,unit])=>[id,item,"","",q===""?"待盤點":q,unit]);
       const preferred = focusKey || target.tab;
+      if (target.revision && projectName!==target.name &&
+          !await saveBook(target,projectName,target.requisitions,error)) return;
       Object.assign(target,{name:projectName,draft,data,queries:{},intake:null,tab:data[preferred]?.length ? preferred :
         data.machines.length ? "machines" : data.stock.length ? "stock" : "machines"});
       if (!projects.includes(target)) projects.push(target);

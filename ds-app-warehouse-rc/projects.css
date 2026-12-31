@@ -793,3 +793,42 @@
   .excelRows summary {gap:7px;padding:11px 9px}
   .excelImport .formActions {margin-top:7px;padding-top:11px}
 }
+
+/* 正光 · D 欄品號查詢 */
+.projects .purchaseTabs {margin-bottom:14px}
+.purchaseScan {padding:clamp(16px,2.4vw,28px)}
+.purchaseScan .scanBar {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px}
+.purchaseScan .scanBar label {grid-column:1/-1;font-size:16px;font-weight:650}
+.purchaseScan .scanInput {display:flex;align-items:center;gap:12px;padding:0 14px;border-radius:12px;border:1px solid #baa4ff52;background:#18152d;color:var(--light)}
+.purchaseScan .scanInput:focus-within {border-color:#85dfd5;box-shadow:0 0 0 2px #8cdedc33}
+.projects .scanInput input {border:0;outline:none;background:none;min-width:0;margin:0;padding:12px 0;font-size:17px;color:var(--text)}
+.purchaseScan .scanBar button {padding-inline:26px}
+.purchaseScan .note {margin-top:10px}
+.scanStatus:not(:empty) {margin-top:22px;color:var(--green);font-weight:600}
+.scanStatus.miss {color:#ffd49b}
+.scanResults {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.scanResults:not(:empty) {margin-top:12px}
+.projects dl.scanRecord {
+  margin:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 24px;
+  border:1px solid #cbb1ff35;border-radius:16px;padding:20px 22px;background:linear-gradient(110deg,#57437c4f,#17172f4a);
+}
+.projects .scanRecord :is(dt,dd) {padding:0;border:none;overflow-wrap:anywhere}
+.projects .scanRecord dt {font-size:14px}
+.projects .scanRecord dd {margin-top:5px;font-size:17px;font-weight:600}
+.scan-part dd {color:#d5bdff}
+.scan-requiredQty dd {color:var(--green)}
+.scan-spec {grid-column:span 2}
+@media(max-width:800px) {
+  .projects dl.scanRecord {grid-template-columns:repeat(2,minmax(0,1fr));padding:16px;gap:15px}
+  .projects .scanRecord dd {font-size:16px}
+  .projects .scanBar button {padding-inline:16px}
+  .purchaseScan .scanInput {padding:0 9px;gap:8px}
+  .projects .scanInput input {font-size:16px}
+  .projects .scanResults .pager {padding:0;gap:10px}
+}
+@media(max-width:380px) {
+  .purchaseScan .scanBar {column-gap:7px}
+  .projects .scanBar button {padding-inline:10px}
+  .purchaseScan .scanInput .icon {display:none}
+  .projects .scanResults .pager button {padding-inline:8px}
+}
