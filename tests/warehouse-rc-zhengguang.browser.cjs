@@ -75,12 +75,15 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
       if(i>=11&&i<=13)await input.selectOption(sample[i]);
       else await input.fill(sample[i]);
     }
+    assert.equal(await l(".purchaseForm .error").textContent(),"");
+    assert.equal(await inputs.first().getAttribute("aria-invalid"),null);
     await inputs.first().focus();
     await snap("filled");
     await inputs.nth(2).fill("115/02/29");
     await apply.click();
     assert.match(await l("#popup .error").innerText(),/請購日期/);
     await inputs.nth(2).fill("2026-08-07");
+    assert.equal(await l(".purchaseForm .error").textContent(),"");
     for (const invalid of ["-1","1.0011","1e9"]) {
       await inputs.nth(8).fill(invalid);
       await apply.click();

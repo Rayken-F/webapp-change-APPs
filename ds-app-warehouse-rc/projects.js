@@ -540,6 +540,12 @@ function createWarehouseProjects(host,identity,back) {
         if (kind==="date") input.inputMode="numeric";
       }
       input.value=record?.[key]??(key==="project"?records[0]?.project??"":"");
+      input.oninput=()=>{
+        if (input.getAttribute("aria-invalid")==="true") {
+          input.removeAttribute("aria-invalid");
+          error.textContent="";
+        }
+      };
       fields[key]=input;
       label.append(input);
       grid.append(label);
