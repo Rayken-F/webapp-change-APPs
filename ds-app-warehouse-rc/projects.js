@@ -514,6 +514,18 @@ function createWarehouseProjects(host,identity,back) {
     if (compact.matches) renderRail();
     if (current.tab==="manage") render();
   }
+  // Old trial books may already have duplicate barcodes. Keep them readable
+  // and allow corrections, but never increase a duplicate count on disk.
+  function addsDuplicate(previous,rows) {
+    const counts=new Map(),saved=new Map();
+    for (const {part} of previous) saved.set(part,(saved.get(part)||0)+1);
+    for (const {part} of rows) {
+      const count=(counts.get(part)||0)+1;
+      if (count>1 && count>(saved.get(part)||0)) return true;
+      counts.set(part,count);
+    }
+    return false;
+  }
   // Compare the saved revision and commit in the same read/write transaction.
   // A stale tab must not undo a newer edit, import or deletion.
   function writeBook(p,name,rows){
@@ -523,17 +535,18 @@ function createWarehouseProjects(host,identity,back) {
       const tx=booksDB.transaction("purchases","readwrite");
       const store=tx.objectStore("purchases");
       const read=store.get([account,id]);
-      let conflict=false;
+      let failure;
       read.onsuccess=()=>{
-        if (read.result?.revision!==p.revision) {
-          conflict=true;
+        if (read.result?.revision!==p.revision) failure="conflict";
+        else if (addsDuplicate(read.result?.rows||[],rows)) failure="duplicate";
+        if (failure) {
           tx.abort();
           return;
         }
         if (rows.length) store.put({account,id,revision,name,nameKey:name.toUpperCase(),rows});
         else store.delete([account,id]);
       };
-      tx.onabort=()=>reject(conflict||tx.error?.name==="ConstraintError"?"conflict":"storage");
+      tx.onabort=()=>reject(failure || (tx.error?.name==="ConstraintError"?"conflict":"storage"));
       tx.oncomplete=()=>resolve({bookId:id,revision,name,requisitions:rows});
     });
   }
@@ -550,6 +563,7 @@ function createWarehouseProjects(host,identity,back) {
     } catch (e) {
       error.className="error";
       error.textContent=e==="conflict"?"其他分頁已變更此專案，未覆蓋資料。請重新整理再試。":
+        e==="duplicate"?"品號重複，未儲存變更。請核對本專案的請購明細。":
         "本機儲存失敗，未套用變更。請確認瀏覽器儲存空間與網站權限。";
       return false;
     } finally {
@@ -617,7 +631,7 @@ function createWarehouseProjects(host,identity,back) {
   function importPurchases(p) {
     showDialog("正光 · 匯入 Excel");
     const box=el("div","excelImport"),scroll=el("div","excelScroll");
-    const note=el("p","note","確認後將明細儲存在這台裝置的瀏覽器。品號即條碼，請保留前導零。不會變更庫存。");
+    const note=el("p","note","同一專案內品號不可重複，請保留前導零。完全相同的列會略過，同品號內容不同時整批暫停。明細只存於本機，不會變更庫存。");
     const file=el("input"),pick=el("label","excelPick");
     file.type="file";
     file.accept=".xlsx,.xls";
@@ -703,8 +717,12 @@ function createWarehouseProjects(host,identity,back) {
       } catch {fail("無法啟動 Excel 讀取工具，請確認瀏覽器支援並重試。");}
     }
     function preview({header,columns,rows,formulas}) {
-      const signature=record=>JSON.stringify(purchaseFields.map(([key])=>record[key]));
-      const seen=new Set(p.requisitions.map(signature)),issues=[],duplicates=[];
+      const seen=new Map(),issues=[],duplicates=[];
+      for (const values of p.requisitions) {
+        const existing=seen.get(values.part);
+        if (existing) existing.multiple=true;
+        else seen.set(values.part,{values});
+      }
       for (const row of rows) {
         const {values,errors,line}=row;
         for (const field of purchaseFields) {
@@ -716,9 +734,18 @@ function createWarehouseProjects(host,identity,back) {
           issues.push("第 "+line+" 列 · "+errors.join(" "));
           continue;
         }
-        const id=signature(values);
-        if (seen.has(id)) {duplicates.push(line);continue;}
-        seen.add(id);
+        const prior=seen.get(values.part);
+        if (prior) {
+          if (!prior.multiple && purchaseFields.every(([key])=>prior.values[key]===values[key])) {
+            duplicates.push(line);
+            continue;
+          }
+          const source=prior.line?"與第 "+prior.line+" 列重複":
+            prior.multiple?"在本機已有多筆明細":"與本機請購單「"+prior.values.request+"」重複";
+          issues.push("第 "+line+" 列 · 品號「"+values.part+"」"+source+"，請核對明細。");
+          continue;
+        }
+        seen.set(values.part,row);
         ready.push(row);
       }
       const missing=purchaseFields.filter((_,i)=>!columns[i]).map(([,title])=>title);
@@ -906,7 +933,7 @@ function createWarehouseProjects(host,identity,back) {
     const form=el("form","purchaseForm"),grid=el("div","purchaseGrid");
     form.autocomplete="off";
     form.noValidate=true;
-    const note=el("p","note",(!p.name?"首次以專案代號作為專案名稱。":"")+"＊ 為必填。品號即條碼。明細只儲存在本機瀏覽器，重新整理後保留。");
+    const note=el("p","note",(!p.name?"首次以專案代號作為專案名稱。":"")+"＊ 為必填。品號即條碼，同一專案內不可重複。明細只儲存在本機瀏覽器，重新整理後保留。");
     const error=el("p","error");
     error.setAttribute("role","alert");
     const fields={};
@@ -936,10 +963,17 @@ function createWarehouseProjects(host,identity,back) {
       label.append(input);
       grid.append(label);
     }
+    function duplicatePart(part) {
+      const other=p.requisitions.find(row=>row!==record && row.part===part);
+      if (!other) return false;
+      fail(fields.part,"品號「"+part+"」與請購單「"+other.request+"」重複。請更換品號或編輯原明細。");
+      fields.part.select();
+      return true;
+    }
     fields.part.onkeydown=e=>{
       if (e.key==="Enter" && !e.isComposing) {
         e.preventDefault();
-        fields.product.focus();
+        if (!duplicatePart(fields.part.value.trim())) fields.product.focus();
       }
     };
     const actions=el("div","formActions");
@@ -975,6 +1009,7 @@ function createWarehouseProjects(host,identity,back) {
         catch (e) {return fail(fields[key],e.message);}
       }
       if (nameTaken(p,values.project)) return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
+      if (duplicatePart(values.part)) return;
       const records=record?p.requisitions.map(row=>row===record?values:row):[values,...p.requisitions];
       if (!await saveBook(p,p.name||values.project,records,error)) return;
       render();
