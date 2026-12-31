@@ -741,3 +741,55 @@
   .projects dialog[open]:has(.purchaseForm) {display:block;overflow:auto}
   .projects .purchaseGrid {overflow:visible}
 }
+
+/* 正光 Excel 匯入 */
+.projects dialog[open]:has(.excelImport) {
+  display:flex;flex-direction:column;max-height:94dvh;width:min(720px,94vw);overflow:hidden;
+}
+.projects #body:has(.excelImport),.excelImport {display:flex;flex-direction:column;min-height:0}
+.excelScroll {
+  min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  margin:0 -8px;padding:0 8px 5px;
+}
+.excelPick {
+  display:grid;position:relative;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 14px;
+  margin-top:16px;padding:17px 18px;border-radius:15px;cursor:pointer;
+  border:1px dashed #b79be1a8;background:linear-gradient(110deg,#9d75ec24,#7346db0c);
+}
+.excelPick:hover {border-color:var(--light);background-color:#a081ff12}
+.excelPick:focus-within {outline:2px solid #8cdedc;outline-offset:-2px}
+.excelPick input {position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.excelPick input::file-selector-button {cursor:pointer}
+.excelPick .icon {width:31px;height:31px;grid-row:1/3;color:var(--light)}
+.excelImport .filename,.excelHelp,.excelRows small {font-size:13px;color:var(--muted)}
+.excelHelp {display:flex;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-top:9px}
+.excelHelp a {color:var(--light);text-underline-offset:3px}
+.excelSheet {display:flex;align-items:center;gap:16px;margin-top:12px;white-space:nowrap}
+.excelSheet select {min-width:0;flex:1}
+.excelImport [role=status]:not(:empty) {margin:16px 0 9px}
+.excelCount {font-size:17px;color:var(--green);font-weight:650}
+.excelResult {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.excelResult h3 {font-size:15px;margin-top:6px}
+.excelResult details {border-radius:10px;background:#17132a80}
+.excelResult summary {cursor:pointer;padding:10px 12px;font-size:14px;color:var(--light)}
+.excelRows summary {display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.25fr) auto;gap:12px;align-items:center}
+.excelRows summary:after {content:"＋";font-size:16px}
+.excelRows details[open] summary:after {content:"－"}
+.excelRows summary span {color:var(--text)}
+.excelRows details+details {margin-top:5px}
+.excelResult summary:hover {background:#b392f911;border-radius:10px}
+.excelResult dl {font-size:14px;margin:0;padding:0 14px 8px;grid-template-columns:96px minmax(0,1fr)}
+.excelResult :is(dt,dd) {padding:7px 0}
+.excelResult .pager {padding:3px 0 0;gap:14px;font-size:14px}
+.excelWarn {color:#ffda9d;font-size:14px}
+.excelIssues {padding-left:20px;margin:0;font-size:14px;color:#ffd0d8;line-height:1.8}
+.excelImport .formActions {border-top:1px solid var(--line);margin-top:12px;padding-top:14px}
+@media(max-width:600px) {
+  .projects #titleRow:has(.importExcel) {flex-wrap:wrap;gap:9px}
+  .projects #tools .importExcel {font-size:13px;padding:6px 9px}
+  .projects dialog:has(.excelImport) {padding:15px}
+  .excelImport .note,.excelHelp,.excelImport .filename {font-size:13px}
+  .excelImport .excelPick {padding:12px;gap:4px 10px}
+  .excelRows summary {gap:7px;padding:11px 9px}
+  .excelImport .formActions {margin-top:7px;padding-top:11px}
+}
