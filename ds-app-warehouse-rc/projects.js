@@ -1,4 +1,4 @@
-// Project navigation owns presentation, trials and local 正光 requisitions. The existing
+// Project navigation owns presentation, trials and 正光 requisitions. The existing
 // warehouse module retains all authenticated reads, writes and offline queues.
 function createWarehouseProjects(host,identity,back,sharedRequest) {
   "use strict";
@@ -349,13 +349,14 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         selectProject(project,true);
       },"jumpTo","projectFolder");
       entry.disabled=project!==original && !booksReady;
-      entry.append(el("strong","",project.client),pill(project.name||"待建檔",""));
+      entry.append(el("strong","",project.client),pill(project.name||(project===pending?"正光請購":"待建檔"),""));
       entry.setAttribute("aria-pressed",project===p);
       if(project===p)entry.append(icon("check"));
       $("jumpList").append(entry);
     }
-    $("current").replaceChildren(pill(p.client,"customer"),pill("/","slash"),pill(p.name||"待建檔","name"));
-    $("switch").title="切換專案 · "+p.client+" / "+(p.name||"待建檔");
+    const title=p.client==="正光" && p.tab==="intake" && !p.local?"共用請購":p.name||"待建檔";
+    $("current").replaceChildren(pill(p.client,"customer"),pill("/","slash"),pill(title,"name"));
+    $("switch").title="切換專案 · "+p.client+" / "+title;
     $("sidebarArt").replaceChildren(icon(p===original?"warehouse":"cases"));
     $("nav").replaceChildren();
     $("settings").replaceChildren();
@@ -579,7 +580,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
 
   // One controlled catalog across all 正光 project codes. Never cache it in the local trial database.
   const shared={client:"正光",name:"正光共用庫",shared:true,scan:!manager,queries:{},tab:"intake"};
-  async function saveShared(action,rows,record,error) {
+  async function saveShared(action,rows,record,error,omitted=0) {
     if (!manager || body.inert) return false;
     body.inert=true;
     $("close").disabled=true;
@@ -591,7 +592,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       const reply=await sharedRequest(account,action,args);
       shared.requisitions=reply.rows;
       delete shared.queries.intake;
-      shared.notice=action==="import"?"已新增 "+reply.added+" 筆，略過 "+reply.skipped+" 筆已存在的明細。":
+      shared.notice=action==="import"?"已新增 "+reply.added+" 筆，略過 "+(omitted+reply.skipped)+" 筆相同明細。":
         action==="remove"?"已從共用清單移除，歷程已保留。":"已儲存至正光共用庫。";
       return true;
     } catch(e) {
@@ -664,7 +665,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     showDialog(localRows?"移轉至正光共用庫":p.shared?"正光共用庫 · 匯入 Excel":"正光 · 匯入 Excel");
     const box=el("div","excelImport"),scroll=el("div","excelScroll");
     const note=el("p","note",p.shared?
-      (localRows?"確認後才會複製至共用庫，原本的本機明細會保留。":"匯入至正光共用庫，請保留品號前導零。")+
+      (localRows?"確認後才會複製「"+origin.name+"」至共用庫，原本的本機明細會保留。":"匯入至正光共用庫，請保留品號前導零。")+
       "品號跨專案代號唯一。相同明細略過，同品號內容不同時整批暫停。":
       "同一專案內品號不可重複，請保留前導零。完全相同的列會略過，同品號內容不同時整批暫停。明細只存於本機，不會變更庫存。");
     const file=el("input"),pick=el("label","excelPick");
@@ -694,7 +695,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     box.append(scroll,actions);
     body.append(box);
 
-    let worker,timer,ready=[];
+    let worker,timer,ready=[],omitted=0;
     const active=()=>popup.open && box.isConnected && current===origin && current.tab==="intake";
     function stop() {
       clearTimeout(timer);
@@ -790,6 +791,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         seen.set(values.part,row);
         ready.push(row);
       }
+      omitted=duplicates.length;
       const missing=purchaseFields.filter((_,i)=>!columns[i]).map(([,title])=>title);
       const info=el("details","excelMapping"),mapping=el("dl");
       info.append(el("summary","",(localRows?"本機明細":"第 "+header+" 列表頭")+" · 已對應 "+(15-missing.length)+" / 15 欄"));
@@ -847,7 +849,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       if (!active() || !ready.length || apply.disabled) return;
       apply.disabled=true;
       const rows=ready.map(row=>row.values);
-      if (!await (p.shared?saveShared("import",rows,null,status):
+      if (!await (p.shared?saveShared("import",rows,null,status,omitted):
         saveBook(p,p.name||rows[0].project,rows.concat(p.requisitions),status))) {
         apply.disabled=false;
         return;
@@ -1073,10 +1075,11 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       }
       if (origin.requisitions?.length) {
         const migrate=button("移轉本機 "+origin.requisitions.length+" 筆",()=>importPurchases(p,origin.requisitions));
+        migrate.title="移轉本機專案「"+origin.name+"」的請購明細";
         migrate.id="zg-migrate";
         bar.append(migrate);
       }
-      const info=el("p","note",p.notice||"正光所有專案代號共用一份明細。點選明細可編輯，品號不可重複。");
+      const info=el("p","note zgNotice",p.notice||"正光所有專案代號共用一份明細。點選明細可編輯，品號不可重複。");
       info.setAttribute("role","status");
       $("summary").append(info);
       p.notice="";
@@ -1193,6 +1196,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         $("titleRow").scrollIntoView({block:"nearest"});
         return;
       }
+      error.className="error";
       error.textContent="";
       note.textContent=(p.shared?"共用庫":"本機")+"已儲存 "+p.requisitions.length+" 筆明細。已保留請購單資料，可繼續掃描下一個品號。";
       for (const [key,input] of Object.entries(fields))

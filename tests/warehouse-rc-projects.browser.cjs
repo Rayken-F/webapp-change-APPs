@@ -233,6 +233,11 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
         return reply({ok:true,user:{account:"DEMO",displayName:"測試帳號",role:"USER"},
           permissions:{home_enabled:true,dafu_warehouse_enabled:true},sessionToken:"fixture",expiresAt:"2099-01-01 08:00:00"});
       }
+      if (b.service==="zg-rc-1") {
+        assert.equal(b.action,"list");
+        assert.ok(manager);
+        return reply({service:b.service,version:"0.9.1",action:b.action,ok:true,user:{account:"DEMO",role},rows:[]});
+      }
       calls.push(b.action);
       if(deny)return reply({ok:false,version:"0.9.1",code:"DENIED"});
       return reply({ok:true,version:"0.9.1",user:{account:"DEMO",role,displayName:"測試帳號"},
@@ -367,6 +372,7 @@ for (const [width,height,role] of [[1440,900,"MANAGER"],[390,844,"OPERATOR"]]){
     await menu("inventory");
     assert.match(await l("#content").innerText(),/123/);
     await menu("intake");
+    await l("#zg-local").click();
     await l(".entry input").first().fill("DEMO-ONLY");
     await l(".entry button").click();
     assert.match(await l("#body").innerText(),/RC-試填/);
