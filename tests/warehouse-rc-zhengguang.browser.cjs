@@ -9,8 +9,9 @@ const columns=["專案代號","請購單號","請購日期","品號","品名","�
 const sample=["ZG-001","3101-00000001","115/08/07","00012","直流電源供應器","24V / 5A","21.500","18.000","0.000",
   "115/09/17","115/09/14","Y","N","Y","測試廠商"];
 const useWebkit=process.env.ENGINE==="webkit";
+for (const excel of [false,true])
 for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
-  test("正光入料 KEY IN · "+width,async t=>{
+  test((excel?"正光 Excel 匯入 · ":"正光入料 KEY IN · ")+width,async t=>{
     const browser=useWebkit?await webkit.launch():await chromium.launch({
       executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
     t.after(()=>browser.close());
@@ -18,7 +19,7 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
     page.setDefaultTimeout(8000);
     page.on("pageerror",e=>errors.push(e.message));
-    await page.route("**/*",async route=>{
+    await page.context().route("**/*",async route=>{
       const req=route.request(),u=new URL(req.url());
       if(u.origin===origin) {
         const file=path.join(root,u.pathname,u.pathname.endsWith("/")?"index.html":"");
@@ -64,6 +65,12 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     const before=calls.slice();
     await switchTo("trial");
     await menu("intake");
+    if (excel) {
+      await checkExcel({l,switchTo,menu,snap,values});
+      assert.deepEqual(calls,before);
+      assert.deepEqual(errors,[]);
+      return;
+    }
     await l("#tools .primary").click();
     assert.deepEqual(await grid.locator("label").evaluateAll(labels=>labels.map(x=>x.firstChild.textContent)),columns);
     await fits();
@@ -141,4 +148,80 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     assert.deepEqual(calls,before);
     assert.deepEqual(errors,[]);
   });
+}
+
+async function checkExcel({l,switchTo,menu,snap,values}){
+  const choose=l(".excelImport input[type=file]"),status=l(".excelImport [role=status]");
+  const apply=l(".excelImport .primary"),rows=l("#content .rowLink"),sheet=l(".excelSheet select");
+  const valid=path.join(__dirname,"fixtures","zg-import.xlsx");
+  const open=async()=>l("#tools .importExcel").click();
+  async function finished() {
+    await status.filter({hasNotText:"正在讀取"}).waitFor({state:"visible"});
+    return status.textContent();
+  }
+  async function load(file) {
+    await choose.setInputFiles(file);
+    return finished();
+  }
+  async function change(index) {
+    await sheet.selectOption(String(index));
+    return finished();
+  }
+  async function fits() {
+    for (const s of ["body","#titleRow","#popup",".excelScroll"]) {
+      assert.ok(await l(s).evaluate(el=>el.scrollWidth<=el.clientWidth+1),s+" overflows");
+    }
+  }
+  await open();
+  await snap("excel-start");
+  assert.equal(await apply.isDisabled(),true);
+  assert.match(await load(path.join(root,"ds-app-warehouse-rc","zg-purchase-template.xlsx")),/找不到可匯入/);
+  assert.equal(await apply.isDisabled(),true);
+  assert.match(await load(valid),/待匯入 11 筆/);
+  assert.equal(await l(".excelMapping dt").count(),15);
+  assert.match(await l(".excelMapping").innerText(),/第 3 列表頭.*15 \/ 15/);
+  assert.match(await l(".excelWarn").innerText(),/略過 1 筆/);
+  await fits();
+  await snap("excel-preview");
+  const first=l(".excelRows details").first();
+  await first.locator("summary").click();
+  assert.deepEqual(await first.locator("dd").allTextContents(),sample);
+  await fits();
+  await l(".excelResult .pager button").last().click();
+  assert.equal(await l(".excelRows details").count(),3);
+  assert.match(await change(1),/1 列錯誤/);
+  assert.match(await l(".excelIssues").innerText(),/第 4 列.*請購日期.*請購數量.*採購數量.*採購請填/);
+  assert.equal(await apply.isDisabled(),true);
+  await snap("excel-errors");
+  assert.match(await change(2),/缺少必填欄位.*請購單號/);
+  assert.match(await change(3),/重複欄位.*品號/);
+  assert.match(await change(4),/待匯入 1 筆/);
+  assert.match(await l(".excelWarn").textContent(),/留白/);
+  await l("#close").click();
+  assert.equal(await rows.count(),0);
+  await open();
+  assert.match(await load(valid),/待匯入 11 筆/);
+  await apply.click();
+  assert.equal(await rows.count(),11);
+  await rows.first().click();
+  assert.deepEqual(await values(),sample);
+  await l("#close").click();
+  await open();
+  assert.match(await load(valid),/沒有新明細/);
+  assert.ok(await apply.isDisabled());
+  assert.match(await change(4),/待匯入 1 筆 · 保留原有 11/);
+  await apply.click();
+  assert.equal(await rows.count(),12);
+  await open();
+  assert.match(await load({name:"bad.xlsx",mimeType:"application/octet-stream",buffer:Buffer.from("invalid")}),/不完整/);
+  assert.ok(await apply.isDisabled());
+  await l("#close").click();
+  await switchTo("existing");
+  assert.equal(await l("#machine-search").inputValue(),"MC1");
+  assert.equal(await l("#tools .importExcel:visible").count(),0);
+  await switchTo("trial");
+  await menu("intake");
+  assert.equal(await rows.count(),12);
+  await l("#content input[type=search]").fill("00012");
+  assert.equal(await rows.count(),1);
 }

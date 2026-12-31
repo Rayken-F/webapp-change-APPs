@@ -492,8 +492,207 @@ function createWarehouseProjects(host,identity,back) {
     if (year<1912 || year>2910 || check.getUTCFullYear()!==year || check.getUTCMonth()!==month-1 || check.getUTCDate()!==day) return "";
     return [year-1911,String(month).padStart(2,"0"),String(day).padStart(2,"0")].join("/");
   }
+  // Manual entry and Excel import share the same field checks and stored formats.
+  function purchaseValue([key,title,kind,required],raw) {
+    let value=raw.trim();
+    if (!value) {
+      if (required) throw new RangeError("請填寫"+title+"。");
+      return "";
+    }
+    if (kind==="date") {
+      value=purchaseDate(value);
+      if (!value) throw new RangeError(title+"無效，請填寫有效日期，例如 115/08/07。");
+    } else if (kind==="qty") {
+      if (/^\d{1,3}(,\d{3})+(\.\d{1,3})?$/.test(value)) value=value.replaceAll(",","");
+      if (!/^\d{1,16}(?:\.\d{1,3})?$/.test(value)) throw new RangeError(title+"請填非負數，整數最多 16 位，小數最多 3 位。");
+      const [whole,fraction=""]=value.split(".");
+      value=whole+"."+fraction.padEnd(3,"0");
+    } else if (kind==="flag") {
+      value=value.toUpperCase();
+      if (value!=="Y" && value!=="N") throw new RangeError(title+"請填 Y、N 或留白。");
+    } else {
+      value=value.replace(/[\r\n]+/g," ");
+      if (value.length>(key==="spec"||key==="product"?200:80)) throw new RangeError(title+"超過欄位長度。");
+    }
+    return value;
+  }
+  function nameTaken(p,code) {
+    return !p.name && projects.some(other=>other!==p && other.client===p.client && other.name.toUpperCase()===code.toUpperCase());
+  }
+  function importPurchases(p) {
+    showDialog("正光 · 匯入 Excel");
+    const box=el("div","excelImport"),scroll=el("div","excelScroll");
+    const note=el("p","note","只在本機讀取，確認後加入正光試填清單。重新整理後清除，不影響庫存。");
+    const file=el("input"),pick=el("label","excelPick");
+    file.type="file";
+    file.accept=".xlsx,.xls";
+    file.setAttribute("aria-label","選擇 Excel 檔案");
+    const filename=el("span","filename","支援 .xlsx、.xls，檔案上限 8 MB，每張表最多 5,000 筆");
+    pick.append(icon("folder"),el("strong","","選擇 Excel 檔案"),filename,file);
+    const sheet=el("select"),sheetLabel=el("label","excelSheet","工作表");
+    sheet.setAttribute("aria-label","選擇工作表");
+    sheetLabel.append(sheet);
+    sheetLabel.hidden=true;
+    const template=el("a","","下載空白範本");
+    template.href="./zg-purchase-template.xlsx";
+    template.download="正光請購明細.xlsx";
+    const help=el("div","excelHelp");
+    help.append(el("span","","必填欄位為專案代號、請購單號、品號。欄位順序可調整。"),template);
+    const result=el("div","excelResult"),status=el("p","note");
+    status.setAttribute("role","status");
+    const actions=el("div","formActions");
+    const apply=button("確認匯入",commit,"primary");
+    apply.disabled=true;
+    actions.append(button("取消",()=>popup.close()),apply);
+    scroll.append(note,pick,help,sheetLabel,status,result);
+    box.append(scroll,actions);
+    body.append(box);
+
+    let worker,timer,ready=[];
+    const active=()=>popup.open && box.isConnected && current===p && p.tab==="intake";
+    function stop() {
+      clearTimeout(timer);
+      worker?.terminate();
+      worker=null;
+    }
+    popup.addEventListener("close",()=>{
+      stop();
+      ready=[];
+      box.remove();
+    },{once:true});
+    function fail(message) {
+      stop();
+      ready=[];
+      apply.disabled=true;
+      result.replaceChildren();
+      status.className="error";
+      status.textContent=message;
+    }
+    file.onchange=()=>{
+      const chosen=file.files[0];
+      if (!chosen) return;
+      file.value="";
+      filename.textContent=chosen.name;
+      sheetLabel.hidden=true;
+      sheet.replaceChildren();
+      sheet.onchange=()=>load(chosen,Number(sheet.value));
+      load(chosen,0);
+    };
+    function load(chosen,index) {
+      stop();
+      ready=[];
+      apply.disabled=true;
+      result.replaceChildren();
+      status.className="note";
+      status.textContent="正在讀取並核對欄位…";
+      if (!/\.xlsx?$/i.test(chosen.name)) return fail("請選擇 .xlsx 或 .xls 活頁簿。");
+      if (chosen.size>8*1024*1024) return fail("檔案超過 8 MB，請分成較小的活頁簿。");
+      try {
+        const task=new Worker("./zg-excel-worker.js?v=091-zg-excel1");
+        worker=task;
+        timer=setTimeout(()=>fail("讀取逾時，請縮小檔案後再試。"),30000);
+        task.onerror=()=>{if (worker===task && active()) fail("無法啟動 Excel 讀取工具，請重新選擇檔案。");};
+        task.onmessage=({data})=>{
+          if (worker!==task || !active()) return;
+          if (data.error) return fail(data.error);
+          if (data.names) {
+            sheet.replaceChildren(...data.names.map((name,i)=>new Option(name,String(i))));
+            sheet.value=String(index);
+            sheetLabel.hidden=data.names.length<2;
+            return;
+          }
+          stop();
+          preview(data);
+        };
+        task.postMessage({file:chosen,index,fields:purchaseFields});
+      } catch {fail("無法啟動 Excel 讀取工具，請確認瀏覽器支援並重試。");}
+    }
+    function preview({header,columns,rows,formulas}) {
+      const signature=record=>JSON.stringify(purchaseFields.map(([key])=>record[key]));
+      const seen=new Set(p.requisitions.map(signature)),issues=[],duplicates=[];
+      for (const row of rows) {
+        const {values,errors,line}=row;
+        for (const field of purchaseFields) {
+          const key=field[0];
+          try { values[key]=purchaseValue(field,values[key]); }
+          catch (err) {errors.push(err.message);}
+        }
+        if (errors.length) {
+          issues.push("第 "+line+" 列 · "+errors.join(" "));
+          continue;
+        }
+        const id=signature(values);
+        if (seen.has(id)) {duplicates.push(line);continue;}
+        seen.add(id);
+        ready.push(row);
+      }
+      const missing=purchaseFields.filter((_,i)=>!columns[i]).map(([,title])=>title);
+      const info=el("details","excelMapping"),mapping=el("dl");
+      info.append(el("summary","","第 "+header+" 列表頭 · 已對應 "+(15-missing.length)+" / 15 欄"));
+      purchaseFields.forEach(([,title],i)=>mapping.append(el("dt","",title),el("dd","",columns[i]||"留白")));
+      info.append(mapping);
+      result.append(info);
+      if (missing.length) result.append(el("p","excelWarn","未對應的欄位將留白："+missing.join("、")+"。"));
+      if (formulas) result.append(el("p","excelWarn","有 "+formulas+" 格公式，只讀取檔案內已儲存的結果，不重算公式。"));
+      if (duplicates.length) result.append(el("p","excelWarn","略過 "+duplicates.length+" 筆全欄相同的明細（第 "+duplicates.slice(0,10).join("、")+(duplicates.length>10?"…":"")+" 列）。"));
+      if (issues.length) {
+        status.className="error";
+        status.textContent="有 "+issues.length+" 列錯誤，整批尚未匯入。請修正 Excel 後重新選檔。";
+        const list=el("ul","excelIssues");
+        for (const message of issues.slice(0,50)) list.append(el("li","",message));
+        if (issues.length>50) list.append(el("li","","僅顯示前 50 列錯誤。"));
+        result.append(list);
+        ready=[];
+        return;
+      }
+      if (!ready.length) {
+        status.textContent=duplicates.length?"沒有新明細。原有清單已保留。":"找不到可匯入的明細，請確認表頭下方有資料。";
+        return;
+      }
+      if (nameTaken(p,ready[0].values.project)) return fail("正光已有同名專案，請切換至該專案再匯入。");
+      const projectsCount=new Set(ready.map(r=>r.values.project)).size;
+      status.textContent="待匯入 "+ready.length+" 筆 · 保留原有 "+p.requisitions.length+" 筆";
+      status.className="excelCount";
+      if (!p.name || projectsCount>1) result.append(el("p","note","共 "+projectsCount+" 個專案代號，將加入「正光 / "+(p.name||ready[0].values.project)+"」。"));
+      const sample=el("div","excelRows"),pager=el("div","pager");
+      result.append(el("h3","","明細預覽"),sample,pager);
+      let page=0;
+      const limit=8;
+      function draw() {
+        sample.replaceChildren();
+        for (const {values,line} of ready.slice(page*limit,(page+1)*limit)) {
+          const item=el("details"),head=el("summary");
+          head.append(el("small","","第 "+line+" 列"),el("strong","",values.part),el("span","",values.product||values.request));
+          const details=el("dl");
+          purchaseFields.forEach(([key,title])=>details.append(el("dt","",title),el("dd","",values[key]||"—")));
+          item.append(head,details);
+          sample.append(item);
+        }
+        prev.disabled=page===0;
+        next.disabled=(page+1)*limit>=ready.length;
+        count.textContent=(page+1)+" / "+Math.ceil(ready.length/limit);
+      }
+      const change=delta=>{page+=delta;draw();sample.scrollIntoView({block:"nearest"});};
+      const prev=button("上一頁",()=>change(-1)),next=button("下一頁",()=>change(1)),count=el("span");
+      pager.hidden=ready.length<=limit;
+      pager.append(prev,count,next);
+      draw();
+      apply.disabled=false;
+    }
+    function commit() {
+      if (!active() || !ready.length || apply.disabled) return;
+      apply.disabled=true;
+      p.name ||= ready[0].values.project;
+      p.requisitions=ready.map(row=>row.values).concat(p.requisitions);
+      delete p.queries.intake;
+      popup.close();
+      render();
+      $("titleRow").scrollIntoView({block:"nearest"});
+    }
+  }
   function purchaseIntake(p) {
     const records=p.requisitions??=[];
+    tools.append(button("匯入 Excel",()=>importPurchases(p),"action importExcel","folder"));
     tools.append(button(records.length?"新增明細":"試填預覽",()=>editPurchase(p),"primary",records.length?"plus":"edit"));
     if (!records.length) {
       const empty=el("div","empty");
@@ -578,26 +777,13 @@ function createWarehouseProjects(host,identity,back) {
     function save(again) {
       const values={};
       for (const input of Object.values(fields)) input.removeAttribute("aria-invalid");
-      for (const [key,title,kind,required] of purchaseFields) {
-        const input=fields[key];
-        let value=input.value.trim();
-        if (required && !value) return fail(input,"請填寫"+title+"。");
-        if (kind==="date" && value) {
-          value=purchaseDate(value);
-          if (!value) return fail(input,title+"無效，請填寫有效日期，例如 115/08/07。");
-        }
-        if (kind==="qty" && value) {
-          if (!/^\d{1,16}(?:\.\d{1,3})?$/.test(value)) return fail(input,title+"請填非負數，整數最多 16 位，小數最多 3 位。");
-          const [whole,fraction=""]=value.split(".");
-          value=whole+"."+fraction.padEnd(3,"0");
-        }
-        values[key]=value;
+      for (const field of purchaseFields) {
+        const key=field[0];
+        try { values[key]=purchaseValue(field,fields[key].value); }
+        catch (e) {return fail(fields[key],e.message);}
       }
-      if (!p.name) {
-        if (projects.some(other=>other!==p && other.client===p.client && other.name.toUpperCase()===values.project.toUpperCase()))
-          return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
-        p.name=values.project;
-      }
+      if (nameTaken(p,values.project)) return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
+      p.name ||= values.project;
       if (record) Object.assign(record,values);
       else records.unshift(values);
       delete p.queries.intake;
