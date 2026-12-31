@@ -1,0 +1,141 @@
+"use strict";
+// Real RC shell, trial and navigation. All network traffic stays in the fixture.
+const {test}=require("node:test"),assert=require("node:assert/strict");
+const fs=require("node:fs"),path=require("node:path");
+const {chromium,webkit}=require("playwright");
+const root=path.resolve(__dirname,".."),origin="https://rc.test";
+const columns=["專案代號","請購單號","請購日期","品號","品名","規格","請購數量","採購數量","未交數量",
+  "需求日","預交日","採購","結案碼","確認碼","廠商名稱"];
+const sample=["ZG-001","3101-00000001","115/08/07","00012","直流電源供應器","24V / 5A","21.500","18.000","0.000",
+  "115/09/17","115/09/14","Y","N","Y","測試廠商"];
+const useWebkit=process.env.ENGINE==="webkit";
+for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
+  test("正光入料 KEY IN · "+width,async t=>{
+    const browser=useWebkit?await webkit.launch():await chromium.launch({
+      executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
+    t.after(()=>browser.close());
+    const mobile=width<600,role=mobile?"OPERATOR":"MANAGER",errors=[],calls=[];
+    const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
+    page.setDefaultTimeout(8000);
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.route("**/*",async route=>{
+      const req=route.request(),u=new URL(req.url());
+      if(u.origin===origin) {
+        const file=path.join(root,u.pathname,u.pathname.endsWith("/")?"index.html":"");
+        if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.abort();
+        return route.fulfill({path:file});
+      }
+      if(req.method()!=="POST")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
+      const b=req.postDataJSON(),reply=json=>route.fulfill({json});
+      calls.push(b.action||b.api);
+      if(b.api==="workstation_home_data")return reply({ok:true,priorities:[],rtMaster:[]});
+      if(b.api)return reply({ok:true,user:{account:"DEMO",displayName:"測試帳號",role:"USER"},
+        permissions:{home_enabled:true,dafu_warehouse_enabled:true},sessionToken:"fixture",expiresAt:"2099-01-01 08:00:00"});
+      return reply({ok:true,version:"0.9.1",user:{account:"DEMO",role,displayName:"測試帳號"},
+        canReview:!mobile,canCompletePickup:!mobile,stock:Array.from({length:412},(_,i)=>[String(i).padStart(5,"0"),"PCS",10,"",0]),
+        sequence:0,base:null,items:[],notices:[],machines:[
+          {machine:"MC1",model:"1378",orders:[],shipping:{equipment:{status:"Processing"}}}]});
+    });
+    const f=page.frameLocator('iframe[data-module-key="dafu"]'),l=s=>f.locator(s);
+    const menu=async key=>{
+      if(mobile)await l("#menu").click();
+      await l("#show-"+key).click();
+    };
+    const switchTo=async key=>{
+      await l("#switch").click();
+      await l(".project."+key).click();
+    };
+    const snap=async name=>{
+      if (process.env.ZG_EVIDENCE) await page.screenshot({path:path.join(process.env.ZG_EVIDENCE,name+"-"+width+".png")});
+    };
+    const grid=l(".purchaseGrid"),inputs=grid.locator("input, select");
+    const values=()=>inputs.evaluateAll(nodes=>nodes.map(e=>e.value));
+    const apply=l(".purchaseForm [type=submit]");
+    const fits=async()=>{
+      for (const selector of ["body","#popup",".purchaseGrid",".purchaseForm .formActions"]) {
+        assert.ok(await l(selector).evaluate(el=>el.scrollWidth<=el.clientWidth+1),selector+" overflows");
+      }
+    };
+    await page.goto(origin+"/ds-app-warehouse-rc/");
+    await page.fill("#loginAccount","DEMO");await page.fill("#loginPassword","fixture");
+    await page.click("#loginBtn");await page.click("#navMore");await page.click("#openField");
+    await l(".machine-link").first().waitFor();
+    await l("#machine-search").fill("MC1");
+    const before=calls.slice();
+    await switchTo("trial");
+    await menu("intake");
+    await l("#tools .primary").click();
+    assert.deepEqual(await grid.locator("label").evaluateAll(labels=>labels.map(x=>x.firstChild.textContent)),columns);
+    await fits();
+    await snap("blank");
+    await apply.click();
+    assert.match(await l("#popup .error").innerText(),/專案代號/);
+    for (let i=0;i<columns.length;i++) {
+      const input=inputs.nth(i);
+      if(i>=11&&i<=13)await input.selectOption(sample[i]);
+      else await input.fill(sample[i]);
+    }
+    await inputs.first().focus();
+    await snap("filled");
+    await inputs.nth(2).fill("115/02/29");
+    await apply.click();
+    assert.match(await l("#popup .error").innerText(),/請購日期/);
+    await inputs.nth(2).fill("2026-08-07");
+    for (const invalid of ["-1","1.0011","1e9"]) {
+      await inputs.nth(8).fill(invalid);
+      await apply.click();
+      assert.match(await l("#popup .error").innerText(),/未交數量/);
+    }
+    await inputs.nth(8).fill("0");
+    await inputs.nth(6).fill("21.5");
+    await inputs.nth(10).fill("1150914");
+    await l(".purchaseForm button").filter({hasText:"套用並續填"}).click();
+    assert.deepEqual(await values(),[...sample.slice(0,3),...Array(12).fill("")]);
+    await inputs.nth(3).fill("00013");
+    await inputs.nth(4).fill("模組");
+    await apply.click();
+    const rows=l("#content .rowLink");
+    assert.equal(await rows.count(),2);
+    await snap("list");
+    const search=l("#content input[type=search]");
+    await search.fill("zg-001 00012");
+    assert.equal(await rows.count(),1);
+    await rows.click();
+    assert.deepEqual(await values(),sample);
+    await fits();
+    await snap("entry");
+    await inputs.nth(3).fill("CANCEL");
+    await l(".purchaseForm button").filter({hasText:"取消"}).click();
+    await rows.click();
+    assert.deepEqual(await values(),sample);
+    await inputs.nth(14).fill("測試廠商 B");
+    await apply.click();
+    await menu("inventory");
+    assert.match(await l("#content").innerText(),/待建檔/);
+    await menu("intake");
+    await switchTo("existing");
+    assert.equal(await l("#machine-search").inputValue(),"MC1");
+    await switchTo("trial");
+    await menu("intake");
+    await search.fill("廠商 B");
+    await rows.click();
+    assert.deepEqual(await values(),[...sample.slice(0,14),"測試廠商 B"]);
+    page.once("dialog",dialog=>dialog.accept());
+    await l(".purchaseForm button").filter({hasText:"移除這筆"}).click();
+    await search.fill("");
+    assert.equal(await rows.count(),1);
+    await rows.click();
+    assert.equal((await values())[3],"00013");
+    await l("#close").click();
+    if (!mobile) {
+      await menu("manage");
+      await l(".projectRow button").filter({hasText:"清除試填"}).click();
+      await l("#popup .danger").click();
+      await menu("intake");
+      assert.equal(await rows.count(),0);
+      assert.match(await l("#content").innerText(),/請購明細待建檔/);
+    }
+    assert.deepEqual(calls,before);
+    assert.deepEqual(errors,[]);
+  });
+}

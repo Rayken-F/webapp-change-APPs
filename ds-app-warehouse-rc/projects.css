@@ -696,3 +696,48 @@
   #drawer-user{display:block;font-weight:500;font-size:12px;color:#c7bee3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #rail .brand strong{min-width:0}
 }
+
+/* 正光入料試填。標題及操作列固定在明細捲動區外。 */
+.projects dialog:has(.purchaseForm) {
+  width:min(820px,94vw);overflow:hidden;max-height:94dvh;
+}
+.projects dialog[open]:has(.purchaseForm) {
+  display:flex;flex-direction:column;
+}
+.projects #body:has(.purchaseForm),.projects .purchaseForm {
+  display:flex;flex-direction:column;min-height:0;
+}
+.purchaseGrid {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px;
+  padding:16px 7px;margin:14px -7px 0;overflow:auto;overscroll-behavior:contain;
+  border-block:1px solid var(--line);scroll-padding-block:14px;
+}
+.purchaseGrid .requiredMark {color:#e4b2ff;margin-left:3px;font-size:12px}
+.projects .purchaseGrid :is(input,select) {
+  margin-top:5px;width:100%;min-width:0;height:44px;
+  border:1px solid #ac91e44d;border-radius:10px;background-color:#18152d;
+  font-size:15px;font-weight:400;padding:8px 10px;
+}
+.projects table.intake :is(th,td):nth-child(2) {width:16%}
+.projects table.intake :is(th,td):nth-child(3) {width:15%}
+.projects table.intake :is(th,td):nth-child(5) {width:15%}
+.projects .purchaseGrid [aria-invalid=true] {border-color:#ff9fb9}
+.projects .purchaseForm .error:empty {display:none}
+.projects .purchaseForm .formActions {margin-top:16px}
+.projects .purchaseForm .quiet {margin-right:auto;color:#ffb1c1}
+.projects #content>.results+.intakePanel,.projects #content>.empty+.intakePanel {border-top:1px solid var(--line)}
+@media(max-width:660px) {
+  .projects dialog:has(.purchaseForm) {padding:15px}
+  .purchaseGrid {grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 9px}
+  .purchaseGrid label {grid-column:span 3}
+  .purchaseGrid label:is([data-field=project],[data-field=request],[data-field=openQty],[data-field=vendor]) {grid-column:1/-1}
+  .purchaseGrid label:has(select) {grid-column:span 2}
+  .projects .purchaseGrid :is(input,select) {font-size:16px;padding-inline:7px}
+  .projects .purchaseForm .formActions {gap:6px}
+  .projects .purchaseForm button {font-size:14px;padding:8px;min-height:44px}
+  .projects .purchaseForm .note,.projects .purchaseForm .error {font-size:13px}
+}
+@media(max-height:470px) {
+  .projects dialog[open]:has(.purchaseForm) {display:block;overflow:auto}
+  .projects .purchaseGrid {overflow:visible}
+}
