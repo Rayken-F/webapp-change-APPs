@@ -57,6 +57,7 @@ function createWarehouseProjects(host,identity,back) {
   }
 
   const views = {
+    intake: {title:"請購明細", fields:["請購單號","專案代號","品號","品名","請購數量","採購數量","未交數量","廠商名稱"], filter:7, hint:"搜尋專案代號、請購單號、品號、品名或廠商"},
     machines: {title:"機台清單", fields:["機番","機型","生產起始日期","交機日期","設備狀態","單品狀態"], badges:[4,5], filter:4, hint:"搜尋機番、機型、P 單或 B 單"},
     stock: {title:"庫存總覽", fields:["料件編號","品名規格","大類","製番／追番","剩餘庫存","單位"], filter:2, hint:"搜尋料號、品名、製番或追番"},
     shipping: {title:"出貨與提貨", fields:["機番","出貨類別","P 單號","B 單號","目前狀態"], badges:[4], filter:4, hint:"搜尋機番、P 單或 B 單"},
@@ -430,6 +431,7 @@ function createWarehouseProjects(host,identity,back) {
       $("summary").append(el("p","note","點機番查看履歷或登錄出貨。主管可從「機台清單 → 提貨完成」確認交付。"));
       return showTable();
     }
+    if (p.tab==="intake" && p.client==="正光") return purchaseIntake(p);
     tools.append(button(p.name?"編輯試填":"試填預覽",()=>edit(p),"primary","edit"));
     if(p.tab==="stock"||p.tab==="counts"){
       const tabs=el("div","subnav");
@@ -463,7 +465,159 @@ function createWarehouseProjects(host,identity,back) {
     }
     content.replaceChildren(box);
   }
-  function intake(){
+  // Each row belongs only to its trial. Quantities here are independent of stock.
+  const purchaseFields = [
+    ["project","專案代號","例如 ZG-001",true],
+    ["request","請購單號","請輸入請購單號",true],
+    ["requested","請購日期","date"],
+    ["part","品號","請輸入品號",true],
+    ["product","品名","請輸入品名"],
+    ["spec","規格","型號或規格"],
+    ["requiredQty","請購數量","qty"],
+    ["orderedQty","採購數量","qty"],
+    ["openQty","未交數量","qty"],
+    ["needed","需求日","date"],
+    ["expected","預交日","date"],
+    ["purchased","採購","flag"],
+    ["closed","結案碼","flag"],
+    ["confirmed","確認碼","flag"],
+    ["vendor","廠商名稱","請輸入廠商名稱"]
+  ];
+  function purchaseDate(value) {
+    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,2})$/.exec(value)
+      || /^(\d{3,4})(\d{2})(\d{2})$/.exec(value);
+    if (!parts) return "";
+    const year=Number(parts[1])+(parts[1].length===4?0:1911), month=Number(parts[2]), day=Number(parts[3]);
+    const check=new Date(Date.UTC(year,month-1,day));
+    if (year<1912 || year>2910 || check.getUTCFullYear()!==year || check.getUTCMonth()!==month-1 || check.getUTCDate()!==day) return "";
+    return [year-1911,String(month).padStart(2,"0"),String(day).padStart(2,"0")].join("/");
+  }
+  function purchaseIntake(p) {
+    const records=p.requisitions??=[];
+    tools.append(button(records.length?"新增明細":"試填預覽",()=>editPurchase(p),"primary",records.length?"plus":"edit"));
+    if (!records.length) {
+      const empty=el("div","empty");
+      empty.append(icon("intake"),el("h3","","請購明細待建檔"),
+        el("p","","填寫請購單與料件資料，可在同一張請購單下新增多個品號。"),
+        button("新增請購明細",()=>editPurchase(p),"outline","plus"));
+      content.replaceChildren(empty);
+    } else {
+      $("summary").append(el("p","note","點選明細可查看或修改試填內容。請購、採購及未交數量不會變更庫存。"));
+      const rows=records.map(record=>{
+        const row=[record.request,record.project,record.part,record.product,record.requiredQty,record.orderedQty,record.openQty,record.vendor];
+        row.extra=Object.values(record).join(" ");
+        row.record=record;
+        return row;
+      });
+      showTable(rows);
+    }
+    // Preserve the barcode preview for an existing trial parts list.
+    if (p.data.stock.length) intake(true);
+  }
+  function editPurchase(p,record) {
+    const records=p.requisitions;
+    showDialog(p.client+(record?" · 編輯請購明細":" · 試填預覽"));
+    const form=el("form","purchaseForm"),grid=el("div","purchaseGrid");
+    form.autocomplete="off";
+    form.noValidate=true;
+    const note=el("p","note",(!p.name?"首次以專案代號作為專案名稱。":"")+"＊ 為必填。日期可輸入 1150807 或 20260807。重新整理後清除。");
+    const error=el("p","error");
+    error.setAttribute("role","alert");
+    const fields={};
+    for (const [key,title,kind,required] of purchaseFields) {
+      const label=el("label","",title);
+      label.dataset.field=key;
+      if (required) label.append(el("span","requiredMark","＊"));
+      const input=el(kind==="flag"?"select":"input");
+      input.name=key;
+      input.required=!!required;
+      if (kind==="flag") {
+        input.append(new Option("未填",""),new Option("Y","Y"),new Option("N","N"));
+      } else {
+        input.placeholder=kind==="date"?"115/08/07":kind==="qty"?"0.000":kind;
+        if (kind!=="qty" && kind!=="date") input.maxLength=key==="spec"||key==="product"?200:80;
+        if (kind==="qty") input.inputMode="decimal";
+        if (kind==="date") input.inputMode="numeric";
+      }
+      input.value=record?.[key]??(key==="project"?records[0]?.project??"":"");
+      input.oninput=()=>{
+        if (input.getAttribute("aria-invalid")==="true") {
+          input.removeAttribute("aria-invalid");
+          error.textContent="";
+        }
+      };
+      fields[key]=input;
+      label.append(input);
+      grid.append(label);
+    }
+    const actions=el("div","formActions");
+    const apply=el("button","primary","套用預覽");
+    apply.type="submit";
+    actions.append(button("取消",()=>popup.close()));
+    if (record) {
+      const remove=button("移除這筆",()=>{
+        if (!window.confirm("確定移除這筆請購明細？")) return;
+        records.splice(records.indexOf(record),1);
+        delete p.queries.intake;
+        popup.close();
+        render();
+      },"quiet");
+      actions.prepend(remove);
+    } else {
+      actions.append(button("套用並續填",()=>save(true)));
+    }
+    actions.append(apply);
+    form.append(note,grid,error,actions);
+    body.append(form);
+    form.onsubmit=event=>{event.preventDefault();save(false);};
+    function fail(input,message) {
+      error.textContent=message;
+      input.setAttribute("aria-invalid","true");
+      input.focus();
+    }
+    function save(again) {
+      const values={};
+      for (const input of Object.values(fields)) input.removeAttribute("aria-invalid");
+      for (const [key,title,kind,required] of purchaseFields) {
+        const input=fields[key];
+        let value=input.value.trim();
+        if (required && !value) return fail(input,"請填寫"+title+"。");
+        if (kind==="date" && value) {
+          value=purchaseDate(value);
+          if (!value) return fail(input,title+"無效，請填寫有效日期，例如 115/08/07。");
+        }
+        if (kind==="qty" && value) {
+          if (!/^\d{1,16}(?:\.\d{1,3})?$/.test(value)) return fail(input,title+"請填非負數，整數最多 16 位，小數最多 3 位。");
+          const [whole,fraction=""]=value.split(".");
+          value=whole+"."+fraction.padEnd(3,"0");
+        }
+        values[key]=value;
+      }
+      if (!p.name) {
+        if (projects.some(other=>other!==p && other.client===p.client && other.name.toUpperCase()===values.project.toUpperCase()))
+          return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
+        p.name=values.project;
+      }
+      if (record) Object.assign(record,values);
+      else records.unshift(values);
+      delete p.queries.intake;
+      render();
+      if (!again) {
+        popup.close();
+        $("titleRow").scrollIntoView({block:"nearest"});
+        return;
+      }
+      error.textContent="";
+      note.textContent="已套用 "+records.length+" 筆明細。已保留請購單資料，可繼續填寫下一個品號。";
+      for (const [key,input] of Object.entries(fields))
+        input.value=["project","request","requested"].includes(key)?values[key]:"";
+      grid.scrollTop=0;
+      fields.part.focus();
+    }
+    fields[record?"part":"project"].focus();
+  }
+
+  function intake(append=false){
     const p=current;
     if(!p.data.stock.length){
       const empty=el("div","empty");
@@ -498,7 +652,8 @@ function createWarehouseProjects(host,identity,back) {
     result.type="submit";form.append(result);
     const note=el("p","note","本頁只預覽入料內容，不會送出或改變庫存。");
     panel.append(note,form);
-    content.replaceChildren(panel);
+    if (append) content.append(panel);
+    else content.replaceChildren(panel);
     form.onsubmit=e=>{
       e.preventDefault();
       if(!barcode.value.trim())return barcode.focus();
@@ -526,8 +681,8 @@ function createWarehouseProjects(host,identity,back) {
     content.replaceChildren(empty);
   }
   const pageSize = 30;
-  function showTable() {
-    const p = current, key = p.tab, v = views[key], rows = p.data[key];
+  function showTable(rows=current.data[current.tab]) {
+    const p = current, key = p.tab, v = views[key];
     const q = p.queries[key] ??= {text:"",filter:"",page:0};
     const controls = el("div","controls");
     const search = el("label","search");
@@ -588,6 +743,7 @@ function createWarehouseProjects(host,identity,back) {
             operations.openMachine(r[0]);
             return;
           }
+          if (key==="intake") return editPurchase(p,r.record);
           showDialog(String(r[0]));
           body.append(el("p","hint",p.client+" / "+p.name+" · "+v.title));
           const dl = el("dl");
@@ -634,7 +790,7 @@ function createWarehouseProjects(host,identity,back) {
     body.append(el("p","","確定清除「"+p.client+" / "+p.name+"」的試填資料？這個動作無法復原。"));
     const actions = el("div","formActions");
     actions.append(button("保留",()=>popup.close()),button("確認清除",()=>{
-      if (p===pending) Object.assign(p,makeProject(p.client,""));
+      if (p===pending) Object.assign(p,makeProject(p.client,""),{requisitions:[],draft:null,intake:null});
       else projects.splice(projects.indexOf(p),1);
       popup.close();
       selectProject(p===pending ? p : original);
