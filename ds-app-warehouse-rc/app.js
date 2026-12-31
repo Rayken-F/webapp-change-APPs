@@ -140,7 +140,7 @@ function ensureModuleFrame(key,url,title){
     frame.title=title||key;
 
     frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");
-    if(key==="dafu") frame.setAttribute("allow","web-share 'self'");
+    if(key==="dafu") frame.setAttribute("allow","web-share 'self'; camera 'self'");
     frame.src=moduleUrl(url);
     host.appendChild(frame);
   }
@@ -579,7 +579,7 @@ function warehouseIdentity(){
 window.DS_PORTAL_BRIDGE=Object.freeze({getProfile:()=>state.profile});
 const warehouse=createWarehouse({
   identity:warehouseIdentity,
-  enter:()=>openModule("dafu","./warehouse.html?v=091-zg-unique1","鼎世倉儲管理","more"),
+  enter:()=>openModule("dafu","./warehouse.html?v=091-zg-shared1","鼎世倉儲管理","more"),
   back:()=>switchView("more"),
   expired:()=>endSession("登入已失效，請重新登入。")
 });
