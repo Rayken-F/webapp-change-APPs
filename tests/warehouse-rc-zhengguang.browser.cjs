@@ -308,7 +308,7 @@ async function checkExcel({l,switchTo,menu,snap,values}){
     ["ZG-002","NEW",""," X-1 "],
     ["ZG-001","NEW","","X-1","改品名"]]);
   XLSX.utils.book_append_sheet(workbook,conflict,"重號");
-  const file={name:"duplicate.xlsx",mimeType:"application/octet-stream",buffer:XLSX.write(workbook,{type:"buffer",bookType:"xlsx"})};
+  const file={name:"duplicate.xlsx",mimeType:"application/octet-stream",buffer:Buffer.from(XLSX.write(workbook,{type:"buffer",bookType:"xlsx"}))};
   assert.match(await load(file),/3 列錯誤.*整批/);
   const issues=await l(".excelIssues li").allTextContents();
   assert.match(issues[0],/第 3 列.*00012.*本機.*3101-00000001/);
