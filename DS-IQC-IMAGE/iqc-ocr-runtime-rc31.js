@@ -1,8 +1,8 @@
 if(window.IqcProduction?.allowed){
-/* IQC V1.3.1 / REJECT-REMOVE-20261007. Loaded before intake/legacy click handlers. */
+/* IQC V1.3.2 / LOCAL-ONLY-20261217. Loaded before intake/legacy click handlers. */
 (function(){
   "use strict";
-  const BUILD="IQC V1.3.1 / REJECT-REMOVE-20261007",DB=window.IqcProduction.key("ds_iqc_image_rc_v1"),ACTIVE=window.IqcProduction.key("ds_iqc_image_rc_active_batch");
+  const BUILD="IQC V1.3.2 / LOCAL-ONLY-20261217",DB=window.IqcProduction.key("ds_iqc_image_rc_v1"),ACTIVE=window.IqcProduction.key("ds_iqc_image_rc_active_batch");
   const LOG=window.IqcProduction.key("ds_iqc_ocr_rc31_diagnostics"),LIB="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
   const WORKER=new URL("./iqc-ocr-worker-rc31.js?v=20260924-9",document.currentScript.src).href;
   const CORE="https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1";
@@ -33,7 +33,7 @@ if(window.IqcProduction?.allowed){
     if(code==="IMAGE_READ_ERROR")return "本機照片內容無法讀取，原批次與結果保留；請保留原照片並複製辨識紀錄";
     if(code==="IMAGE_PREPROCESS_ERROR")return "照片前處理失敗，照片與結果保留；請複製辨識紀錄";
     if(/^WORKER_/.test(code))return `${workerLabel(code)}，照片保留；請複製辨識紀錄`;
-    return /TIMEOUT/.test(code)?"等候逾時，已停止舊引擎；照片保留，請重試":code==="CANCELLED"?"已停止，照片與完成結果保留":code==="LIB_LOAD"?"OCR 程式下載失敗，請檢查網路後重試":code==="DECODE_ERROR"?"照片無法解碼，請改用原始 JPEG／PNG 照片":code==="NO_TEXT"?"引擎已完成辨識，但沒有讀到可用文字；請檢查照片或手動補辨識":/^STORAGE_/.test(code)?"本機儲存失敗，請保留原照片並複製辨識紀錄":code==="OTHER_TAB_BUSY"?"另一個 IQC 影像分頁正在處理照片，請先完成或停止該分頁":"辨識中斷，已停止舊引擎；請複製辨識紀錄或重試";
+    return /TIMEOUT/.test(code)?"等候逾時，已停止舊引擎；照片保留，請重試":code==="CANCELLED"?"已停止，照片與完成結果保留":code==="LIB_LOAD"?"OCR 程式下載失敗，請檢查網路後重試":code==="DECODE_ERROR"?"照片無法解碼，請改用原始 JPEG／PNG 照片":code==="NO_TEXT"?"引擎已完成辨識，但沒有讀到可用文字；請檢查照片或手動補登":/^STORAGE_/.test(code)?"本機儲存失敗，請保留原照片並複製辨識紀錄":code==="OTHER_TAB_BUSY"?"另一個 IQC 影像分頁正在處理照片，請先完成或停止該分頁":"辨識中斷，已停止舊引擎；請複製辨識紀錄或重試";
   }
   function workerLabel(code){return ({WORKER_ASSET_NETWORK:"辨識資源下載中斷",WORKER_MODEL:"辨識模型載入失敗",WORKER_MEMORY:"辨識記憶體錯誤",WORKER_IMAGE:"辨識引擎讀圖失敗",WORKER_WASM:"辨識核心執行失敗",WORKER_ENGINE:"辨識引擎回報錯誤",WORKER_CRASH:"辨識程序中斷",WORKER_MESSAGE:"辨識程序通訊失敗"})[code]||"辨識程序中斷";}
   const {fault:fail,workerFault,recoverable}=window.IqcOcrEngine31;
@@ -127,7 +127,7 @@ if(window.IqcProduction?.allowed){
     record({stage:kind,outcome:"started"});paint();return run;
   }
   function cancel(reason="USER_STOP"){
-    const run=operation;if(!run||run.kind==="cloud"||run.kind==="submission")return;
+    const run=operation;if(!run||run.kind==="submission")return;
     record({stage:"cancel",reason});queuedStart=null;actionMessage="正在停止，照片保留";run.cancelled=true;run.abort.abort();stopPhoto("CANCELLED");engine.dispose("CANCELLED");progress("正在停止；已保存的照片與完成結果會保留。");
   }
   async function exclusive(run,work){
@@ -160,7 +160,7 @@ if(window.IqcProduction?.allowed){
       if(["save_photos","open_panel","edit_batch","review"].includes(operation.kind)){
         queuedStart={after:operation.id,photoId};actionMessage="已排定｜照片保存後自動開始";progress("已收到開始指令，照片保存／整理完成後會自動辨識，不需要連按。");paint();
       }else if(operation.kind==="local_ocr")progress(`已在辨識第 ${currentPhoto||1} 張，請稍候；不用再按開始。`);
-      else progress("正在補辨識，完成後可再開始本機辨識。");
+      else progress("請等目前操作完成後再開始本機辨識。");
       return;
     }
     actionMessage="已收到開始指令，準備中…";progress("已收到開始指令，正在準備照片…");runBatch(photoId);
@@ -297,7 +297,7 @@ if(window.IqcProduction?.allowed){
             rc31RawPasses:result.passes,rc31Quality:result.quality,rc31Order:result.order,localFailure:found?"":"NO_CTN",ocrBuild:BUILD,updatedAt:now()});
           if(found)done++;else failed++;record({stage:"photo_saved",outcome:found?"ok":"needs_review",candidates:found,passes:result.passes.length});await refresh();
         }catch(e){
-          // Keep any earlier valid result. A failed retry must not erase it or its Cloud result.
+          // Keep any earlier valid result. A failed retry must not erase it.
           const keep=original.status==="RECOGNIZED"&&rules.structuralState(original.ocrText).found>0;
           const partial=!keep&&task.partial;
           const code=typeof e?.code==="string"?e.code:task.phase==="image"?"IMAGE_PREPROCESS_ERROR":"WORKER_ERROR";
@@ -323,15 +323,15 @@ if(window.IqcProduction?.allowed){
     const panel=$("iqcImageRc");if(!panel)return;
     text("iqcRcAnalyze",queuedStart?"已排定，保存後開始":operation?.kind==="local_ocr"?"辨識中…":operation?"保存／整理後開始辨識":"開始辨識");
     ["iqcRcAnalyze","iqc31StartTop"].forEach(id=>{if($(id)){$(id).disabled=false;$(id).setAttribute("aria-busy",String(!!operation));if(id!=="iqcRcAnalyze")text(id,$("iqcRcAnalyze").textContent);}});
-    ["iqcRcNewBatch","iqcRcCameraBtn","iqcRcGalleryBtn","iqcRcCameraInput","iqcRcGalleryInput","iqcHybridSyncBtn"].forEach(id=>{if($(id))$(id).disabled=!!operation;});
+    ["iqcRcNewBatch","iqcRcCameraBtn","iqcRcGalleryBtn","iqcRcCameraInput","iqcRcGalleryInput"].forEach(id=>{if($(id))$(id).disabled=!!operation;});
     panel.querySelectorAll("[data-photo-delete],[data-ocr31-photo],[data-review-photo],[data-review-quality],[data-merge-rt],[data-ctn-restore]").forEach(e=>{e.disabled=!!operation;});
     window.__DS_IQC_BATCHES31?.paint(!!operation);
-    if($("iqc31Cancel"))$("iqc31Cancel").disabled=!operation||["cloud","review","edit_batch","submission"].includes(operation.kind);
+    if($("iqc31Cancel"))$("iqc31Cancel").disabled=!operation||["review","edit_batch","submission"].includes(operation.kind);
     updateLive();
     if(window.__DS_IQC_SUBMIT31?.ready())window.__DS_IQC_SUBMIT31.paint();
     else for(const id of ["iqcRcCommit","iqcRcSyncPending"])if($(id))$(id).disabled=true;
     window.__DS_IQC_REVIEW31?.paintSelection();
-    text("iqcRcOcrBadge",operation?({local_ocr:"本機辨識中",save_photos:"保存照片中",cloud:"補辨識中"}[operation.kind]||"處理中"):"V1.3.1｜本機辨識");
+    text("iqcRcOcrBadge",operation?({local_ocr:"本機辨識中",save_photos:"保存照片中"}[operation.kind]||"處理中"):"V1.3.2｜本機辨識");
   }
   function installUi(){
     const button=$("iqcRcAnalyze"),panel=$("iqcImageRc");if(!button||!panel)return;
@@ -345,7 +345,7 @@ if(window.IqcProduction?.allowed){
       const style=document.createElement("style");style.textContent="#iqcImageRc [data-ocr31-photo]{grid-column:2 / 4;justify-self:start}#iqc31LogText{background:#08112f;color:#dbe8ff}#iqc31Tools{font-size:13px}#iqcImageRc #iqcRcAnalyze{display:none!important}#iqcRcAnalyze,#iqc31StartTop,#iqcImageRc [data-ocr31-photo]{touch-action:manipulation;min-height:48px;min-width:150px}";document.head.appendChild(style);
       style.textContent+='#iqcImageRc .iqc31-photo-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}#iqcImageRc .iqc31-photo-actions>.iqc-rc-btn{min-width:0;min-height:52px;padding:8px 4px;font-size:clamp(11px,3.4vw,14px);line-height:1.4;white-space:normal;overflow-wrap:anywhere}';
       const tools=document.createElement("div");tools.id="iqc31Tools";tools.className="iqc-rc-note";
-      tools.innerHTML='<strong>IQC V1.3.1 / REJECT-REMOVE-20261007</strong><p>初次使用需下載辨識核心與英數字模型。</p><button id="iqc31Cancel" class="iqc-rc-btn" type="button">停止本輪辨識</button><details><summary>辨識紀錄</summary><p>紀錄不含帳密、照片或 CTN；保留最近 100 個處理事件。</p><button id="iqc31Copy" class="iqc-rc-btn" type="button">複製辨識紀錄</button><textarea id="iqc31LogText" readonly rows="7" style="width:100%;box-sizing:border-box;font-size:12px" aria-label="辨識紀錄"></textarea></details>';
+      tools.innerHTML='<strong>IQC V1.3.2 / LOCAL-ONLY-20261217</strong><p>初次使用需下載辨識核心與英數字模型。</p><button id="iqc31Cancel" class="iqc-rc-btn" type="button">停止本輪辨識</button><details><summary>辨識紀錄</summary><p>紀錄不含帳密、照片或 CTN；保留最近 100 個處理事件。</p><button id="iqc31Copy" class="iqc-rc-btn" type="button">複製辨識紀錄</button><textarea id="iqc31LogText" readonly rows="7" style="width:100%;box-sizing:border-box;font-size:12px" aria-label="辨識紀錄"></textarea></details>';
       const review=document.createElement("p");review.textContent="請逐筆核對 CTN、RT 與數量；辨識結果仍可能有字元誤讀。";tools.appendChild(review);
       button.parentElement.insertAdjacentElement("afterend",tools);
       $("iqc31LogText").value=JSON.stringify(diagnosticSnapshot(),null,2);
@@ -357,10 +357,8 @@ if(window.IqcProduction?.allowed){
       const style=document.createElement("style");style.textContent='#iqcImageRc .iqc-rc-top{gap:0 8px;padding:4px 0}#iqcImageRc .iqc-rc-top>div:first-child>small{display:none}#iqcImageRc .iqc-rc-top h2{font-size:16px}#iqc31Live{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;font-size:12px;line-height:1.4}#iqc31LiveCount{min-width:0}#iqc31LiveDetails{flex:none}#iqc31LiveDetails summary{cursor:pointer;min-height:40px;display:flex;align-items:center;padding:0 5px;border-radius:8px;color:#c8dcf2}#iqc31LiveDetails summary::before{content:"▸";margin-right:4px}#iqc31LiveDetails[open] summary::before{content:"▾"}.iqc31-live-menu{position:absolute;left:0;right:0;top:100%;padding:10px;background:#101b42;border:1px solid #526394;border-radius:12px;box-shadow:0 8px 18px #02072288}#iqc31LivePhase{color:#c8dcf2;overflow-wrap:anywhere}#iqc31Live .iqc-rc-row{gap:5px;margin-top:8px}#iqc31Live button{min-height:42px;font-size:12px;padding:5px 8px}';document.head.appendChild(style);
       text("iqc31LivePhase",progressMessage);
     }
-    const heading=panel.querySelector(".iqc-rc-top h2");if(heading&&heading.textContent!=="📷 IQC 圖像辨識 V1.3.1")heading.textContent="📷 IQC 圖像辨識 V1.3.1";
+    const heading=panel.querySelector(".iqc-rc-top h2");if(heading&&heading.textContent!=="📷 IQC 圖像辨識 V1.3.2")heading.textContent="📷 IQC 圖像辨識 V1.3.2";
     const gallery=$("iqcRcGalleryInput");if(gallery)gallery.multiple=true;
-    text("iqcHybridSyncBtn","補辨識缺漏（Cloud）");
-    const hint=$("iqcHybridHint");if(hint&&!hint.dataset.rc31){hint.dataset.rc31="1";text("iqcHybridHint","目前使用本機辨識，Cloud 輔助尚未啟用。");}
     panel.querySelectorAll("[data-photo-delete]").forEach(del=>{
       const card=del.closest(".iqc-photo");if(card&&!card.querySelector("[data-ocr31-photo]")){
         const retry=document.createElement("button");retry.type="button";retry.className="iqc-rc-btn";retry.dataset.ocr31Photo=del.dataset.photoDelete;retry.textContent="重新辨識";card.appendChild(retry);
@@ -419,8 +417,6 @@ if(window.IqcProduction?.allowed){
     excludeCtn:(ctn,restore=false)=>reviewOperation(list=>{let legacy={};try{legacy=JSON.parse(localStorage.getItem(window.IqcProduction.key("ds_iqc_v8_meta_override_")+activeBatch())||'{}');}catch(_){}const model=window.IqcReviewModel31;return model.excludeReviews(list,ctn,restore,model.legacyDecisions(list,legacy));}),
     mergeReviews:(keys,meta)=>reviewOperation(list=>{let legacy={};try{legacy=JSON.parse(localStorage.getItem(window.IqcProduction.key("ds_iqc_v8_meta_override_")+activeBatch())||'{}');}catch(_){}const model=window.IqcReviewModel31;return model.mergeReviews(list,keys,meta,model.legacyDecisions(list,legacy));}),
     readPhotos:(batch=activeBatch())=>photos(batch),readPhoto:getPhoto,writePhoto:put,
-    claimCloud(manual){if(!manual||operation)return false;return !!claim("cloud");},
-    releaseCloud(){const run=operation;if(run?.kind==="cloud")finish(run);},
     diagnostics:diagnosticSnapshot};
   // A native touch sequence may outlive its compatibility pointer sequence.
   // Start only on a completed stationary gesture, never on pointer/touch down.
