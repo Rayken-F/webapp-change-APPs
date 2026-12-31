@@ -114,9 +114,9 @@
           if(i<photos.length-1){setProgress(`第 ${i+1} 張已結束，釋放 OCR 資源後再處理下一張…`);await sleep(BETWEEN_PHOTO_MS);}
         }
       }
-      setProgress(`完成：Local 成功 ${success} 張、失敗 ${failed} 張；是否需要 Cloud 交由 V21 依資料缺口判定。`,100);
+      setProgress(`完成：Local 成功 ${success} 張、失敗 ${failed} 張；如有缺漏，請人工核對。`,100);
       setBadge(failed?`Local ${success}/${photos.length}｜${failed} 張待補`:`Local ${success}/${photos.length} 完成`,false,!failed);
-      toastMsg(failed?`本機 OCR 完成：${success} 張成功、${failed} 張待第二讀者`:`本機 OCR ${success} 張全部完成`);
+      toastMsg(failed?`本機 OCR 完成：${success} 張成功、${failed} 張待核對`:`本機 OCR ${success} 張全部完成`);
     }catch(err){
       const message=String(err?.message||err||"UNKNOWN_BATCH_ERROR");
       console.error("[IQC V25 batch]",err);

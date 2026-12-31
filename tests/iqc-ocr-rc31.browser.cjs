@@ -12,7 +12,7 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  const browser=process.env.DS_WEBKIT==='1'?await webkit.launch({headless:true}):await chromium.launch({headless:true,executablePath:process.env.EDGE_EXECUTABLE||undefined});
  try{
  const context=await browser.newContext({viewport:{width:402,height:874},isMobile:true,hasTouch:true,serviceWorkers:'block'});
- let business=0,cloudPhotos=0,workerRequests=0,blockWorker=false,blockLibrary=false,bootstrapRejectOnce=false;const errors=[],network=[];
+ let business=0,cloudChecks=0,cloudPhotos=0,workerRequests=0,blockWorker=false,blockLibrary=false,bootstrapRejectOnce=false;const errors=[],network=[];
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
   if(u.origin===origin){if(u.pathname.endsWith('iqc-ocr-worker-rc31.js')){workerRequests++;if(blockWorker)return route.abort();if(bootstrapRejectOnce){bootstrapRejectOnce=false;return route.fulfill({contentType:'text/javascript',body:`self.addEventListener('message',e=>{if(e.data?.action==='load'){e.stopImmediatePropagation();Promise.reject(new Error('WebAssembly bootstrap failure SECRET_TEST'));}});\n`+fs.readFileSync(path.join(root,u.pathname),'utf8')});}}return route.continue();}
@@ -24,7 +24,7 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
    const p=route.request().method()==='POST'?JSON.parse(route.request().postData()):Object.fromEntries(u.searchParams);
    let out={ok:true,items:[],regions:[],priorities:[]};
    if(p.api==='workstation_login'||p.api==='workstation_bootstrap')out={ok:true,sessionToken:'SYNTHETIC_ONLY',user:{account:'TEST',displayName:'測試',role:'ADMIN'},permissions:{home_enabled:true,daily_report_enabled:true,grinding_enabled:true,iqc_correction_enabled:true}};
-   else if(p.api==='portal_iqc_cloud_ocr_status_rc')out={ok:true,ready:true,enabled:true,configured:true};
+   else if(p.api==='portal_iqc_cloud_ocr_status_rc'){cloudChecks++;out={ok:true,ready:true,enabled:true,configured:true};}
    else if(p.api==='portal_iqc_cloud_ocr_rc'){cloudPhotos++;out={ok:true,status:'DONE',text:'113374 CYLINDER OCYL 7209 TOTAL 2\nAB12CDE\nFG34HIJ'};}
    else if(p.api==='portal_rt_master')out={ok:true,items:[{rtNo:'113374',description:'X40S',unit:'支',rtType:'loose'}]};
    else if(p.api==='iqc_regions')out={ok:true,regions:[{code:'TEST_REGION',name:'測試區域'}]};
@@ -61,7 +61,7 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  const image={name:'synthetic-honeywell.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')};fs.writeFileSync(path.join(artifacts,'synthetic-honeywell.png'),image.buffer);
  await page.evaluate(()=>{const original=HTMLCanvasElement.prototype.toBlob;let first=true;HTMLCanvasElement.prototype.toBlob=function(callback,...args){const delay=first?1800:0;first=false;return original.call(this,b=>setTimeout(()=>callback(b),delay),...args);};});
  const start=Date.now();await page.locator('#iqcRcGalleryInput').setInputFiles([image,image,image]);
- await page.locator('#iqcRcAnalyze').tap();await page.locator('#iqcRcAnalyze').tap();
+ await page.locator('#iqc31StartTop').tap();await page.locator('#iqc31StartTop').tap();
  await page.waitForFunction(()=>window.__DS_IQC_RC31.diagnostics().events.some(e=>e.stage==='local_ocr'&&e.outcome==='finished')&&!window.__DS_IQC_RC31.isBusy(),{},{timeout:150000});
  ok('touch start during photo saving queues one OCR run without repeated clicking',await page.evaluate(()=>window.__DS_IQC_RC31.diagnostics().events.filter(e=>e.stage==='local_ocr'&&e.outcome==='started').length===1));
  if((await dbPhotos(page)).length!==3)console.log('INGESTFAIL '+JSON.stringify({photos:await dbPhotos(page),diagnostics:await page.evaluate(()=>window.__DS_IQC_RC31.diagnostics()),text:await page.locator('#iqcRcProgressText').textContent()}));
@@ -72,8 +72,8 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  const initialWorkers=workerRequests;
  ok('three photos share one serial worker initialization',initialWorkers===1);ok('raw OCR passes remain available locally',photos.every(p=>p.rc31RawPasses?.length));
  ok('Cloud never automatically received a photo',cloudPhotos===0);
- await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());ok('repeat start preserves already completed results',workerRequests===initialWorkers&&(await dbPhotos(page)).every((p,i)=>p.updatedAt===photos[i].updatedAt));
- await page.locator('#iqcRcGalleryInput').setInputFiles(image);await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
+ await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());ok('repeat start preserves already completed results',workerRequests===initialWorkers&&(await dbPhotos(page)).every((p,i)=>p.updatedAt===photos[i].updatedAt));
+ await page.locator('#iqcRcGalleryInput').setInputFiles(image);await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
  photos=await dbPhotos(page);ok('later fourth photo reuses the healthy engine',photos.length===4&&photos.every(p=>p.status==='RECOGNIZED')&&workerRequests===initialWorkers);
  const keep=photos[0].ocrText;
  await page.evaluate(()=>{window.originalWorkerPost=Worker.prototype.postMessage;Worker.prototype.postMessage=function(message,...args){if(message?.action==='recognize')return;return window.originalWorkerPost.call(this,message,...args);};});
@@ -90,16 +90,18 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  blockWorker=false;await page.locator('[data-ocr31-photo]').first().click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});ok('first photo retry recovers after failed startup',(await dbPhotos(page))[0].localFailure==='');
  await page.locator('#iqcRcNewBatch').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());ok('new batch can be created without deleting earlier photos',(await dbPhotos(page)).length===0);
  const blank=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=400;c.height=300;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,400,300);return c.toDataURL('image/png').split(',')[1];});
- await page.locator('#iqcRcGalleryInput').setInputFiles({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(blank,'base64')});await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
+ await page.locator('#iqcRcGalleryInput').setInputFiles({name:'blank.png',mimeType:'image/png',buffer:Buffer.from(blank,'base64')});await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
  ok('unreadable image is distinct from startup failure',(await dbPhotos(page))[0].localFailure==='NO_TEXT');
  ok('failed local result still does not trigger automatic Cloud upload',cloudPhotos===0);
- await page.locator('#iqcHybridSyncBtn').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:20000});
- ok('manual selective Cloud request updates exactly one photo',cloudPhotos===1&&(await dbPhotos(page))[0].aiStatus==='AI_VERIFIED');
+ ok('no cloud UI or upload controller even on local failure',await page.locator('#iqcHybridV15Card,#iqcHybridSyncBtn').count()===0&&await page.evaluate(()=>!window.__DS_IQC_HYBRID_V21&&!window.__DS_IQC_HYBRID_V15&&!__DS_IQC_RC31.claimCloud));
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ // Existing verified text must remain protected without invoking the old reader.
+ await page.evaluate(async()=>{const c=window.__DS_IQC_RC31,[info]=await c.readPhotos(),photo=await c.readPhoto(info.id);await c.writePhoto({...photo,aiStatus:'AI_VERIFIED',ocrText:'113374 CYLINDER OCYL 7209 TOTAL 2\nAB12CDE\nFG34HIJ',status:'RECOGNIZED'});});
  await page.locator('[data-ocr31-photo]').first().click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());ok('manual retry preserves Cloud-verified result',(await dbPhotos(page))[0].aiStatus==='AI_VERIFIED'&&(await dbPhotos(page))[0].ocrText.includes('AB12CDE'));
  await page.reload();await page.locator('#appShell').waitFor({state:'visible'});await page.locator('#navMore').click();await page.locator('#iqcImageRcTool').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());
- blockLibrary=true;await page.locator('#iqcRcGalleryInput').setInputFiles(image);await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:15000});
+ blockLibrary=true;await page.locator('#iqcRcGalleryInput').setInputFiles(image);await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:15000});
  ok('main library download failure releases busy state',(await dbPhotos(page))[1].localFailure==='LIB_LOAD');
- blockLibrary=false;await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});ok('main library download retry succeeds on the same photo',(await dbPhotos(page))[1].status==='RECOGNIZED');
+ blockLibrary=false;await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});ok('main library download retry succeeds on the same photo',(await dbPhotos(page))[1].status==='RECOGNIZED');
  // A queued submission from an earlier RC must remain untouched by the read-only trial.
  await page.evaluate(()=>new Promise(resolve=>{const r=indexedDB.open('ds_iqc_image_rc_v1',1);r.onsuccess=()=>{const db=r.result,tx=db.transaction('submissions','readwrite');tx.objectStore('submissions').put({submissionId:'TEST_KEEP_PENDING',status:'PENDING',payload:{test:true}});tx.oncomplete=()=>{db.close();resolve();};};}));
  await page.evaluate(async()=>{await window.__DS_IQC_IMAGE_RC.sync(true);window.dispatchEvent(new Event('online'));});
@@ -107,7 +109,7 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  await page.locator('#iqcRcNewBatch').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());
  const series=await page.evaluate(()=>['113374 CYLINDER OCYL 7209 TOTAL 6\nAB12CDE\nFG34HIJ','KL56MNO\nPQ78RST','UV90WXY\nZA12BCD'].map(text=>{const c=document.createElement('canvas');c.width=1500;c.height=600;const g=c.getContext('2d');g.fillStyle='white';g.fillRect(0,0,1500,600);g.fillStyle='black';g.font='32px Arial';text.split('\n').forEach((s,i)=>g.fillText(s,70,110+i*110));return c.toDataURL('image/png').split(',')[1];}));
  await page.locator('#iqcRcGalleryInput').setInputFiles(series.map((s,i)=>({name:`continuation-${i}.png`,mimeType:'image/png',buffer:Buffer.from(s,'base64')})));await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());
- await page.locator('#iqcRcAnalyze').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
+ await page.locator('#iqc31StartTop').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
  console.log('CONTINUATION '+JSON.stringify((await dbPhotos(page)).map(p=>({seq:p.seq,status:p.status,text:p.ocrText}))));
  await page.waitForFunction(()=>window.__DS_IQC_META_GROUPING_V8.getModel().reduce((n,g)=>n+g.ctns.length,0)===6,{},{timeout:5000});
  ok('all continuation candidates remain visible; absent RT awaits operator classification',await page.evaluate(()=>{const m=window.__DS_IQC_META_GROUPING_V8.getModel();return m.length===3&&m.filter(g=>!g.rt).length===2&&m.reduce((n,g)=>n+g.ctns.length,0)===6;}));
@@ -129,12 +131,12 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  await page.waitForFunction(()=>window.__DS_IQC_META_GROUPING_V8.getModel().some(g=>g.rt==='113407'));
  ok('manual decisions and originals survive reload',(await dbPhotos(page)).every((p,i)=>p.ocrText===continuationPhotos[i].ocrText)&&(await dbPhotos(page))[1].rc31Review.history.length===2);
  await page.locator('[data-review-photo="'+continuationPhotos[1].id+'"]').first().click();await page.locator('#iqc31TargetGroup').selectOption({label:'RT 113374｜OCYL｜7209'});await page.locator('[data-review-save]').click();await page.waitForFunction(()=>document.getElementById('iqc31ReviewMessage').textContent.includes('已保存'));await page.locator('[data-review-close]').click();
- await page.locator('#iqcHybridSyncBtn').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());ok('complete local batch does not incur a Cloud request',cloudPhotos===1);
+ ok('complete local batch does not incur a Cloud request',cloudPhotos===0&&cloudChecks===0);
  await page.locator('#iqc31Tools').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(artifacts,'rc31-final-edge.png')});
  await page.locator('[data-review-photo]').first().click();await page.screenshot({path:path.join(artifacts,'rc31-manual-review.png')});await page.locator('[data-review-close]').click();
  await page.locator('#iqcRcNewBatch').click();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());
  await page.locator('#iqcRcGalleryInput').setInputFiles([{name:'blank-first.png',mimeType:'image/png',buffer:Buffer.from(blank,'base64')},image,image]);await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy());
- await page.locator('#iqcRcAnalyze').tap();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
+ await page.locator('#iqc31StartTop').tap();await page.waitForFunction(()=>!window.__DS_IQC_RC31.isBusy(),{},{timeout:90000});
  const mixed=await dbPhotos(page);ok('one unreadable photo does not skip the other two, and failure stays explicit',mixed[0].localFailure==='NO_TEXT'&&mixed[0].status==='LOCAL_FAILED'&&mixed.slice(1).every(p=>p.status==='RECOGNIZED'));
 
  // Zero-candidate legacy "recognized" photos must be eligible on the next Start.
@@ -297,6 +299,7 @@ const dbPhotos=page=>page.evaluate(()=>new Promise((resolve,reject)=>{const r=in
  // The shared intake still has its original fields when used by older RC entries.
  const legacy=await context.newPage();await legacy.route(origin+'/legacy-intake-fixture',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><body><script src="/ds-app-grinding-recovery-rc/iqc-image-intake-rc-v1.js"></script></body>'}));
  await legacy.goto(origin+'/legacy-intake-fixture');ok('older RC intake keeps date/operator/status fields',await legacy.locator('#iqcRcDate,#iqcRcOperator,#iqcRcStatus').count()===3);await legacy.close();
+ ok('no cloud status or photo requests through reconnect, retries and reloads',cloudChecks===0&&cloudPhotos===0);
  ok('new queue and review paths never submit business data',business===0);
  // Abort generates a browser worker error; it must not become an uncaught page error.
  ok('no uncaught frontend errors',errors.length===0);

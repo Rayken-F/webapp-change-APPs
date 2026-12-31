@@ -23,7 +23,7 @@
       });
       const marker='<script src="./iqc-ocr-native-capture-v24.js?v=20260825-1"><\/script>';
       const injected=marker+'\n  <script src="./iqc-ocr-persistent-worker-v28.js?v=20260826-1"><\/script>';
-      let html=source.replace('IQC Hybrid Image RC v25｜測試入口','IQC Hybrid Image RC v28｜Persistent Worker 測試入口');
+      let html=source.replace('IQC 本機辨識 RC v25｜測試入口','IQC 本機辨識 RC v28｜Persistent Worker 測試入口');
       html=html.replace(marker,injected);
       if(!html.includes('iqc-ocr-persistent-worker-v28.js'))throw new Error('V28 injection marker not found');
       document.open();document.write(html);document.close();

@@ -80,7 +80,7 @@
     window.__DS_IQC_LOCAL_RETRY_PENDING_V27=true;
     try{
       setBadge(`Local 尾端補跑 ${failed.length} 張`);
-      setProgress(`第一輪完成；${failed.length} 張 Local 失敗。系統降壓 ${Math.round(RETRY_DELAY_MS/1000)} 秒後，只補跑失敗照片一次；補跑完成前暫不交 Cloud。`);
+      setProgress(`第一輪完成；${failed.length} 張 Local 失敗。系統降壓 ${Math.round(RETRY_DELAY_MS/1000)} 秒後，只補跑失敗照片一次。`);
       await sleep(RETRY_DELAY_MS);
       await runtime.runBatch();
     }catch(err){

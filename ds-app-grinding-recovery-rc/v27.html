@@ -21,9 +21,9 @@
         if(!r.ok)throw new Error('v25 base HTTP '+r.status);
         return r.text();
       });
-      const marker='<script src="./iqc-intake-runtime-v25.js?v=20260825-1"><\/script>';
-      const injected=marker+'\n  <script src="./iqc-local-late-retry-v27.js?v=20260825-2"><\/script>';
-      let html=source.replace('IQC Hybrid Image RC v25｜測試入口','IQC Hybrid Image RC v27｜Local 尾端補跑測試入口');
+      const marker='<script src="./iqc-intake-runtime-v25.js?v=local-20261217"><\/script>';
+      const injected=marker+'\n  <script src="./iqc-local-late-retry-v27.js?v=local-20261217"><\/script>';
+      let html=source.replace('IQC 本機辨識 RC v25｜測試入口','IQC 本機辨識 RC v27｜Local 尾端補跑測試入口');
       html=html.replace(marker,injected);
       if(!html.includes('iqc-local-late-retry-v27.js'))throw new Error('V27 injection marker not found');
       document.open();
