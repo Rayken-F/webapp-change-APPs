@@ -1,6 +1,6 @@
 // Project navigation owns presentation, trials and 正光 requisitions. The existing
 // warehouse module retains all authenticated reads, writes and offline queues.
-function createWarehouseProjects(host,identity,back,sharedRequest) {
+function createWarehouseProjects(host,identity,back,sharedRequest,getSession) {
   "use strict";
   const shadow = host.attachShadow({mode:"open"});
   const template=document.getElementById("projects-template").content.cloneNode(true);
@@ -405,7 +405,6 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
   }
   function render(){
     const p=current;
-    if (p.client!=="正光" || p.tab!=="intake") shared.requisitions=null;
     renderRail();
     live.hidden=!inLedger();
     $("viewer").hidden=inLedger();
@@ -580,6 +579,64 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
 
   // One controlled catalog across all 正光 project codes. Never cache it in the local trial database.
   const shared={client:"正光",name:"正光共用庫",shared:true,scan:!manager,queries:{},tab:"intake"};
+  const partUpper=value=>value.replace(/[a-z]/g,c=>c.toUpperCase());
+  const partKey=value=>partUpper(value.trim());
+  function uppercasePart(input) {
+    const next=partUpper(input.value);
+    if (input.value===next) return;
+    const {selectionStart,selectionEnd}=input;
+    input.value=next;
+    input.setSelectionRange(selectionStart,selectionEnd);
+  }
+  // One signed-in frame only. A pending read can outlive a tab, never a refresh or write.
+  function recent(entry){
+    const age=Date.now()-entry?.at;
+    return age>=0 && age<30000;
+  }
+  const reads=new Map();
+  let catalog,listing,lastScan;
+  function connected(){
+    const u=getSession()?.profile.user;
+    return navigator.onLine && u?.account===account && u.role===user.role;
+  }
+  function invalidate(){
+    catalog=listing=lastScan=null;
+    reads.clear();
+  }
+  window.addEventListener("offline",invalidate);
+  function remember(rows){
+    const index=new Map();
+    for (const row of rows) {
+      const key=partKey(row.part);
+      // Never resolve an ambiguous legacy pair by choosing an arbitrary record.
+      index.set(key,index.has(key)?null:row);
+    }
+    catalog={index,at:Date.now()};
+    shared.requisitions=rows;
+  }
+  function loadList(){
+    if (listing) return listing;
+    invalidate();
+    const pending=sharedRequest(account,"list").then(reply=>{
+      if (listing===pending && connected()) remember(reply.rows);
+    }).finally(()=>{if (listing===pending) listing=null;});
+    listing=pending;
+    return pending;
+  }
+  function lookupPart(code){
+    if (reads.has(code)) return reads.get(code);
+    if (catalog?.index.has(code)) catalog=null;
+    const pending=sharedRequest(account,"lookup",{part:code}).then(({row})=>{
+      if (reads.get(code)!==pending || !connected()) throw Error("連線已變更，請重新查詢。");
+      if (row) catalog=null;
+      return row;
+    }).finally(()=>{if (reads.get(code)===pending) reads.delete(code);});
+    reads.set(code,pending);
+    return pending;
+  }
+  function readTime(entry){
+    return new Date(entry.at).toLocaleTimeString("zh-TW",{hour12:false});
+  }
   async function saveShared(action,rows,record,error,omitted=0) {
     if (!manager || body.inert) return false;
     body.inert=true;
@@ -587,10 +644,11 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     popup.oncancel=e=>e.preventDefault();
     error.className="note";
     error.textContent="正在核對並儲存共用明細…";
+    invalidate();
     try {
       const args=record?{before:record.part,id:record.id,revision:record.revision,rows}:{rows};
       const reply=await sharedRequest(account,action,args);
-      shared.requisitions=reply.rows;
+      remember(reply.rows);
       delete shared.queries.intake;
       shared.notice=action==="import"?"已新增 "+reply.added+" 筆，略過 "+(omitted+reply.skipped)+" 筆相同明細。":
         action==="remove"?"已從共用清單移除，歷程已保留。":"已儲存至正光共用庫。";
@@ -640,6 +698,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       if (required) throw new RangeError("請填寫"+title+"。");
       return "";
     }
+    if (key==="part") value=partKey(value);
     if (kind==="date") {
       value=purchaseDate(value);
       if (!value) throw new RangeError(title+"無效，請填寫有效日期，例如 115/08/07。");
@@ -762,9 +821,9 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     function preview({header,columns,rows,formulas}) {
       const seen=new Map(),issues=[],duplicates=[];
       for (const values of p.requisitions) {
-        const existing=seen.get(values.part);
+        const existing=seen.get(partKey(values.part));
         if (existing) existing.multiple=true;
-        else seen.set(values.part,{values});
+        else seen.set(partKey(values.part),{values});
       }
       for (const row of rows) {
         const {values,errors,line}=row;
@@ -779,7 +838,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         }
         const prior=seen.get(values.part);
         if (prior) {
-          if (!prior.multiple && purchaseFields.every(([key])=>prior.values[key]===values[key])) {
+          if (!prior.multiple && purchaseFields.every(([key])=>key==="part" || prior.values[key]===values[key])) {
             duplicates.push(line);
             continue;
           }
@@ -935,7 +994,8 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     input.id=label.htmlFor="zg-scan";
     input.placeholder="掃描或輸入完整品號";
     input.autocomplete="off";
-    input.autocapitalize="off";
+    input.autocapitalize="characters";
+    input.setAttribute("autocorrect","off");
     input.spellcheck=false;
     input.enterKeyHint="search";
     const search=el("button","primary","查詢");
@@ -952,32 +1012,63 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       panel.insertBefore(camera,hint);
     }
     content.replaceChildren(panel);
-    let ticket=0;
+    let ticket=0,fromList=false;
     const reset=()=>{
       ticket++;
+      fromList=false;
+      search.textContent="查詢";
       results.replaceChildren();
       status.textContent=cloud || records.length?"":"尚無請購明細，請先到「請購明細」建檔或匯入 Excel。";
       status.className="scanStatus";
     };
-    async function lookup(focus=true){
+    async function lookup(focus=true,force=false){
       reset();
-      const serial=ticket,code=input.value.trim();
+      const serial=ticket,code=partKey(input.value);
+      input.value=code;
       if (focus) {input.focus({preventScroll:true});input.select();}
       if (!code || (!cloud && !records.length)) return;
-      let matches;
-      if (cloud) {
-        status.textContent="正在查詢正光共用庫…";
-        try {
-          const answer=await sharedRequest(account,"lookup",{part:code});
-          if (!panel.isConnected || serial!==ticket) return;
-          matches=answer.row?[answer.row]:[];
-        } catch(e) {
-          if (!panel.isConnected || serial!==ticket) return;
-          status.classList.add("miss");
-          status.textContent=e.message;
-          return;
+      if (!cloud) return display(records.filter(record=>partKey(record.part)===code));
+      const currentScan=()=>panel.isConnected && serial===ticket;
+      const requireConnection=()=>{
+        if (!connected()) throw Error("無法確認連線或登入狀態，請重新連線後再查詢。");
+      };
+      try {
+        requireConnection();
+        if (!force && manager) {
+          if (listing) {
+            status.textContent="正在核對正光共用清單…";
+            await listing;
+            if (!currentScan()) return;
+            requireConnection();
+          }
+          if (recent(catalog) && catalog.index.has(code)) {
+            const match=catalog.index.get(code);
+            if (!match) throw Error("有多筆品號僅大小寫不同，請主管核對。");
+            display([match]);
+            status.textContent+=" · "+readTime(catalog)+" 共用清單";
+            fromList=true;
+            search.textContent="重新查詢";
+            return;
+          }
         }
-      } else matches=records.filter(record=>record.part===code);
+        if (recent(lastScan) && lastScan.row.part===code) {
+          display([lastScan.row]);
+          status.textContent="上次結果（"+readTime(lastScan)+"）· 正在核對最新資料…";
+        } else status.textContent="正在查詢正光共用庫…";
+        const row=await lookupPart(code);
+        if (!currentScan()) return;
+        lastScan=row?{row,at:Date.now()}:null;
+        display(row?[row]:[]);
+      } catch(e) {
+        if (!currentScan()) return;
+        lastScan=null;
+        results.replaceChildren();
+        status.classList.add("miss");
+        status.textContent=e.message;
+      }
+    }
+    function display(matches) {
+      results.replaceChildren();
       if (!matches.length) {
         status.classList.add("miss");
         status.textContent="查無此品號，請確認條碼與目前的正光專案。";
@@ -1010,12 +1101,13 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       }
       draw();
     }
-    form.onsubmit=e=>{e.preventDefault();lookup();};
-    input.oninput=reset;
+    form.onsubmit=e=>{e.preventDefault();lookup(true,fromList);};
+    input.oninput=e=>{if (!e.isComposing) uppercasePart(input);reset();};
+    input.oncompositionend=()=>uppercasePart(input);
     input.onkeydown=e=>{
       if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (e.key==="Escape") {input.value="";reset();}
-      if (e.key==="Tab" && input.value.trim() && !status.textContent) {
+      if (e.key==="Enter" || (e.key==="Tab" && input.value.trim() && !status.textContent)) {
         e.preventDefault();
         lookup();
       }
@@ -1031,7 +1123,6 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       const control=button(title,()=>{
         if (local===!!origin.local) return;
         origin.local=local;
-        shared.requisitions=null;
         render();
       });
       control.id=local?"zg-local":"zg-shared";
@@ -1047,24 +1138,24 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     }
     const tabs=el("div","subnav purchaseTabs");
     for (const [scan,title] of [[false,"請購明細"],[true,"掃碼查詢"]]) {
-      const tab=button(title,()=>{p.scan=scan;if(p.shared) p.requisitions=null;render();},"sub",scan?"intake":null);
+      const tab=button(title,()=>{if (p.scan!==scan) {p.scan=scan;render();}},"sub",scan?"intake":null);
       tab.setAttribute("aria-pressed",!!p.scan===scan);
       tabs.append(tab);
     }
     $("summary").append(tabs);
     if (p.scan) return scanPurchases(p.requisitions||[],p.shared);
     if (p.shared) {
-      const refresh=button("更新清單",()=>{p.requisitions=null;render();},"action","refresh");
+      const refresh=button("更新清單",()=>{invalidate();render();},"action","refresh");
       refresh.id="zg-refresh";
       bar.append(refresh);
-      if (!p.requisitions) {
+      if (!recent(catalog) || !connected()) {
         const status=el("p","empty","正在讀取正光共用明細…");
         status.setAttribute("role","status");
         content.replaceChildren(status);
         refresh.disabled=true;
-        sharedRequest(account,"list").then(reply=>{
+        loadList().then(()=>{
           if (!status.isConnected) return;
-          p.requisitions=reply.rows;
+          if (!catalog) throw Error("連線已變更，請更新清單。");
           render();
         }).catch(error=>{
           if (!status.isConnected) return;
@@ -1079,7 +1170,7 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         migrate.id="zg-migrate";
         bar.append(migrate);
       }
-      const info=el("p","note zgNotice",p.notice||"正光所有專案代號共用一份明細。點選明細可編輯，品號不可重複。");
+      const info=el("p","note zgNotice",(p.notice||"點選明細可編輯，品號跨專案代號唯一。")+"　"+readTime(catalog)+" 讀取 · 按「更新清單」取得最新資料。");
       info.setAttribute("role","status");
       $("summary").append(info);
       p.notice="";
@@ -1095,12 +1186,13 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       content.replaceChildren(empty);
     } else {
       if (!p.shared) $("summary").append(el("p","note","已存於本機。點選明細可修改，或選「掃碼查詢」依品號查詢。請購數量不會變更庫存。"));
-      const rows=records.map(record=>{
+      const rows=p.shared && catalog.table || records.map(record=>{
         const row=[record.request,record.project,record.part,record.product,record.requiredQty,record.orderedQty,record.openQty,record.vendor];
-        row.extra=Object.values(record).join(" ");
+        row.searchText=(row.join(" ")+" "+Object.values(record).join(" ")).toUpperCase();
         row.record=record;
         return row;
       });
+      if (p.shared) catalog.table=rows;
       showTable(rows,p);
     }
     // Preserve the barcode preview for an existing trial parts list.
@@ -1131,7 +1223,13 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         if (kind==="date") input.inputMode="numeric";
       }
       input.value=record?.[key]??(key==="project"?p.requisitions[0]?.project??"":"");
-      input.oninput=()=>{
+      if (key==="part") {
+        input.autocapitalize="characters";
+        input.setAttribute("autocorrect","off");
+        input.oncompositionend=()=>uppercasePart(input);
+      }
+      input.oninput=e=>{
+        if (key==="part" && !e.isComposing) uppercasePart(input);
         if (input.getAttribute("aria-invalid")==="true") {
           input.removeAttribute("aria-invalid");
           error.textContent="";
@@ -1142,7 +1240,8 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
       grid.append(label);
     }
     function duplicatePart(part) {
-      const other=p.requisitions.find(row=>row!==record && row.part===part);
+      const code=partKey(part);
+      const other=p.requisitions.find(row=>row!==record && partKey(row.part)===code);
       if (!other) return false;
       fail(fields.part,"品號「"+part+"」與請購單「"+other.request+"」重複。請更換品號或編輯原明細。");
       fields.part.select();
@@ -1186,6 +1285,8 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
         try { values[key]=purchaseValue(field,fields[key].value); }
         catch (e) {return fail(fields[key],e.message);}
       }
+      // Editing another field must not silently rename an older mixed-case barcode.
+      if (record && fields.part.value===record.part) values.part=record.part;
       if (nameTaken(p,values.project)) return fail(fields.project,"正光已有同名專案，請切換專案或修改代號。");
       if (duplicatePart(values.part)) return;
       const records=record?p.requisitions.map(row=>row===record?values:row):[values,...p.requisitions];
@@ -1300,9 +1401,9 @@ function createWarehouseProjects(host,identity,back,sharedRequest) {
     const tone = new Map([["Processing","amber"],["Ready","green"],["Delivery","blue"],["待審核","amber"],["已核准","green"],["已退回","red"]]);
     function update() {
       const terms = q.text.trim().toUpperCase().split(/\s+/);
-      const matches = rows.filter(r=>{
+      const matches = !q.filter && !terms[0] ? rows : rows.filter(r=>{
         if (q.filter && q.filter!==r[v.filter]) return false;
-        const str = (r.join(" ")+" "+(r.extra||"")).toUpperCase();
+        const str = r.searchText ?? (r.join(" ")+" "+(r.extra||"")).toUpperCase();
         return terms.every(t=>str.includes(t));
       });
       count.textContent = "顯示 "+matches.length+" / "+rows.length+" 筆";

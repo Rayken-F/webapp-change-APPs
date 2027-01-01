@@ -9,13 +9,17 @@ const columns=["專案代號","請購單號","請購日期","品號","品名","�
 const sample=["ZG-001","3101-00000001","115/08/07","00012","直流電源供應器","24V / 5A","21.500","18.000","0.000",
   "115/09/17","115/09/14","Y","N","Y","測試廠商"];
 const useWebkit=process.env.ENGINE==="webkit";
-for (const mode of ["入料 KEY IN","Excel 匯入","掃碼查詢"])
+for (const mode of ["入料 KEY IN","Excel 匯入","掃碼查詢","共用庫查詢效能"])
 for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
   test("正光 "+mode+" · "+width,async t=>{
     const browser=useWebkit?await webkit.launch():await chromium.launch({
       executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]});
     t.after(()=>browser.close());
     const mobile=width<600,role=mobile?"OPERATOR":"MANAGER",errors=[],calls=[];
+    const reads=[];
+    const data={project:"ZG-RC",request:"REQ-001",part:"00ZGRC01",product:"測試支架",spec:"24V",requiredQty:"12.000",vendor:"測試廠商"};
+    const rowCount=width===1440?5000:1;
+    let failRead=false;
     const page=await browser.newPage({viewport:{width,height},isMobile:mobile,hasTouch:mobile,serviceWorkers:"block"});
     page.setDefaultTimeout(8000);
     page.on("pageerror",e=>errors.push(e.message));
@@ -28,7 +32,18 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
       }
       if(req.method()!=="POST")return route.fulfill({contentType:"text/html",body:"<!doctype html>"});
       const b=req.postDataJSON(),reply=json=>route.fulfill({json});
-      if (b.service==="zg-rc-1") return reply({service:b.service,version:"0.9.1",action:b.action,ok:true,user:{account:"DEMO",role},rows:[]});
+      if (b.service==="zg-rc-1") {
+        const result={service:b.service,version:"0.9.1",action:b.action,ok:true,user:{account:"DEMO",role},rows:[]};
+        if (mode!=="共用庫查詢效能") return reply(result);
+        reads.push([b.action,b.part]);
+        await new Promise(done=>setTimeout(done,350));
+        if (failRead) return route.abort();
+        if (b.action==="lookup") return reply({...result,row:b.part===data.part?data:null});
+        if (b.action!=="list" || mobile) return route.abort();
+        return reply({...result,rows:Array.from({length:rowCount},(_,i)=>({
+          ...data,id:String(i),revision:"1",part:i?"P-"+i:data.part,orderedQty:"5.000",openQty:"2.000"
+        }))});
+      }
       calls.push(b.action||b.api);
       if(b.api==="workstation_home_data")return reply({ok:true,priorities:[],rtMaster:[]});
       if(b.api)return reply({ok:true,user:{account:"DEMO",displayName:"測試帳號",role:"USER"},
@@ -66,6 +81,53 @@ for (const [width,height] of [[1440,900],[390,844],[320,640]]) {
     const before=calls.slice();
     await switchTo("trial");
     await menu("intake");
+    if (mode==="共用庫查詢效能") {
+      const tabs=l(".purchaseTabs button"),scan=l("#zg-scan"),results=l(".scanRecord dd");
+      const trigger=async code=>{await scan.fill(code);await scan.press("Enter");};
+      if (!mobile) {
+        await l(".rowLink").first().waitFor();
+        assert.equal(await l(".rowLink").count(),30);
+        const search=l("#content input[type=search]");
+        await search.fill("p-4999");
+        assert.equal(await l(".rowLink").count(),1);
+        for (let i=0;i<3;i++) {
+          await tabs.last().click();
+          await trigger(" 00zgRc01 ");
+          assert.deepEqual(await results.allTextContents(),Object.values(data));
+          await tabs.first().click();
+          assert.equal(await search.inputValue(),"p-4999");
+        }
+        assert.deepEqual(reads,[["list",undefined]]);
+        await l("#zg-refresh").click();
+        await l(".rowLink").first().waitFor();
+        assert.equal(reads.length,2);
+        await tabs.last().click();
+        await trigger("00zgrc01");
+        data.product="最新資料";
+        await l(".scanBar button").click();
+        await l(".scan-product dd").filter({hasText:data.product}).waitFor();
+        assert.deepEqual(reads[2],["lookup",data.part]);
+      } else {
+        await scan.fill("00zGrC01");
+        assert.equal(await scan.inputValue(),data.part);
+        await scan.evaluate(input=>{
+          for(let i=0;i<3;i++)input.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+        });
+        await results.first().waitFor();
+        assert.deepEqual(await results.allTextContents(),Object.values(data));
+        assert.deepEqual(reads,[["lookup",data.part]]);
+        failRead=true;
+        await trigger("00zgrc01");
+        await l(".scanStatus.miss").waitFor();
+        assert.equal(await results.count(),0);
+        failRead=false;
+        await trigger("zgrc01");
+        await l(".scanStatus").filter({hasText:"查無"}).waitFor();
+        assert.deepEqual(reads.slice(1),[["lookup",data.part],["lookup","ZGRC01"]]);
+      }
+      assert.deepEqual(errors,[]);
+      return;
+    }
     await l("#zg-local").click();
     if (mode==="掃碼查詢") {
       await checkScan({l,page,switchTo,menu,snap,inputs,apply,calls,before});
